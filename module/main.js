@@ -771,3 +771,8 @@ Hooks.on("collapseSidebar", (sidebar, collapsed) => {
         }
     }, { once: true });
 });
+
+//needed for interface scale changes
+Hooks.on("clientSettingChanged", (key) => {
+    if (key === "core.uiConfig" && game.dice3d?.box) game.dice3d.resizePlayArea();
+});

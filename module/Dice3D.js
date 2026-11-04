@@ -487,11 +487,12 @@ export class Dice3D {
         };
 
         if(!rollingArea) {
+            const sidebarRect = ui.sidebar.element.getBoundingClientRect();
             if (ui.sidebar.expanded) {
-                dimensions.margin.right = ui.sidebar.element.clientWidth;
+                dimensions.margin.right = Math.ceil(window.innerWidth - sidebarRect.left);
             } else {
                 const sidebarContent = ui.sidebar.element.querySelector("#sidebar-content");
-                dimensions.margin.right = sidebarContent?.clientWidth || ui.sidebar.element.clientWidth;
+                dimensions.margin.right = Math.ceil(sidebarContent?.getBoundingClientRect().width || sidebarRect.width);
             }
         } else {
             dimensions.width = rollingArea.width;
