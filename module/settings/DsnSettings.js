@@ -79,8 +79,11 @@ export class DsnSettings {
 
     //3d dice are enabled from the settings and not paused by a combat
     static isEnabled() {
-        let combatEnabled = (!game.combat || !game.combat.started) || (game.combat && game.combat.started && !game.settings.get("dice-so-nice", "disabledDuringCombat"));
-        return DsnSettings.CONFIG().visibility !== "none" && combatEnabled;
+        return DsnSettings.CONFIG().visibility !== "none" && !DsnSettings.isPausedByCombat();
+    }
+
+    static isPausedByCombat() {
+        return !!game.combat?.started && game.settings.get("dice-so-nice", "disabledDuringCombat");
     }
 
     static interactiveThrowsAvailable() {

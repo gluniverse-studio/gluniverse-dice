@@ -10,8 +10,9 @@ export class ThrowPipeline {
 
     static LEGACY_MESSAGE_MODES = { publicroll: "public", gmroll: "gm", blindroll: "blind", selfroll: "self" };
 
-    constructor({ queue, pendingThrows }) {
+    constructor({ queue, heldRolls, pendingThrows }) {
         this.queue = queue;
+        this.heldRolls = heldRolls;
         this.pendingThrows = pendingThrows;
         this.box = null;
         this.factory = null;
@@ -326,7 +327,7 @@ export class ThrowPipeline {
             setTimeout(showMessage, 2500, chatMessage);
         } else {
             const resolveOwner = RollRules.shouldResolveOwner(chatMessage.getFlag("core", "initiativeRoll"));
-            this.animateRolls(rolls, { author: chatMessage.author, speaker: chatMessage.speaker, messageId: chatMessage.id, resolveOwner }).then(() => showMessage());
+            this.animateRolls(rolls, { author: chatMessage.author, speaker: chatMessage.speaker, messageId: chatMessage.id, resolveOwner, holdIfHidden: chatMessage.author !== game.user }).then(() => showMessage());
         }
     }
 
@@ -482,8 +483,12 @@ export class ThrowPipeline {
         this._stampRole(context.roll);
         this._stampAppearance(context.roll);
 
-        if (RollRules.isHiddenNpc(speaker) || RollRules.isHiddenUser(user)) {
+        if (RollRules.isHiddenNpc(speaker)) {
             return Promise.resolve(false);
+        }
+
+        if (RollRules.isHiddenUser(user)) {
+            return options.holdIfHidden ? this._holdRoll(context.roll, user, speaker) : Promise.resolve(false);
         }
 
         let chatMessage = game.messages.get(messageID);
@@ -502,11 +507,26 @@ export class ThrowPipeline {
         //We allow the hook to modify the roll to be shown without altering the original roll reference
         //This is useful for example to show a different roll than the one made by the user without relying on the manual showForRoll method
         let hookedRoll = context.dsnRoll || context.roll;
+        if (options.holdIfHidden && !context.blind && DsnSettings.CONFIG().visibility === "none") {
+            return this._holdRoll(hookedRoll, user, speaker);
+        }
+
         let actor = ChatMessage.getSpeakerActor(speaker);
         let notation = new DiceNotation(hookedRoll, DsnSettings.ALL_CONFIG(user, actor), user);
         notation.rollTotal = options.originalRollTotal ?? hookedRoll.total ?? null;
         notation.messageId = messageID;
         return this.show(notation, context.user, synchronize, context.users, context.blind, speaker);
+    }
+
+    //we hide the rolls from other players even if the user hide the roll
+    //otherwise that player can read the result in the chat and spoil the fun
+    _holdRoll(roll, user, speaker) {
+        if (window.document.hidden || game.settings.get("dice-so-nice", "immediatelyDisplayChatMessages")) {
+            return Promise.resolve(false);
+        }
+        const actor = ChatMessage.getSpeakerActor(speaker);
+        const notation = new DiceNotation(roll, DsnSettings.ALL_CONFIG(user, actor), user);
+        return this.heldRolls.enqueue(notation, DsnSettings.ALL_CUSTOMIZATION(user, this.factory, actor));
     }
 
     //the documented entry point, see Dice3D.show
