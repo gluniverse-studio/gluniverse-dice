@@ -318,8 +318,9 @@ export class ThrowPipeline {
      * Please use the showForRoll method instead.
      * @param {ChatMessage} chatMessage
      * @param {Array<Roll>} rolls
+     * @param {number} rollIndex index of the first of these rolls in the message
      */
-    renderRolls(chatMessage, rolls) {
+    renderRolls(chatMessage, rolls, rollIndex = 0) {
         const animId = chatMessage._dice3dCurrentAnimId;
         const showMessage = () => this._revealMessage(chatMessage, animId);
 
@@ -327,8 +328,13 @@ export class ThrowPipeline {
             setTimeout(showMessage, 2500, chatMessage);
         } else {
             const resolveOwner = RollRules.shouldResolveOwner(chatMessage.getFlag("core", "initiativeRoll"));
-            this.animateRolls(rolls, { author: chatMessage.author, speaker: chatMessage.speaker, messageId: chatMessage.id, resolveOwner, holdIfHidden: chatMessage.author !== game.user }).then(() => showMessage());
+            this.animateRolls(rolls, { author: chatMessage.author, speaker: chatMessage.speaker, messageId: chatMessage.id, resolveOwner, holdIfHidden: chatMessage.author !== game.user, ...this._messageLaunch(chatMessage, rollIndex) }).then(() => showMessage());
         }
+    }
+
+    //the launch flag of a message, and a seed that is the same on every client for the fields it leaves out
+    _messageLaunch(chatMessage, seedSuffix) {
+        return { launch: chatMessage.getFlag("dice-so-nice", "launch") ?? null, launchSeed: `${chatMessage.id}:${seedSuffix}` };
     }
 
     //queue the dice of some rolls in rollOrder buckets, resolves with the result of each bucket
@@ -401,7 +407,7 @@ export class ThrowPipeline {
         return local.then(results => results.some(result => result !== false), () => false);
     }
 
-    //the roll and the four message fields that animateRoll sends to every client
+    //the roll, the four message fields and the launch that animateRoll sends to every client
     _animateRollData(roll, messageData, messageMode) {
         if (!(roll instanceof foundry.dice.Roll)) {
             const dice = roll?.dice;
@@ -426,12 +432,13 @@ export class ThrowPipeline {
             message.applyMode(game.settings.get("core", "messageMode"));
 
         const { author, speaker, whisper, blind } = message.toObject();
-        return { roll: rollData, author, speaker, whisper, blind };
+        const launch = foundry.utils.getProperty(source, "flags.dice-so-nice.launch");
+        return { roll: rollData, author, speaker, whisper, blind, launch: launch ? foundry.utils.deepClone(launch) : null, launchSeed: foundry.utils.randomID() };
     }
 
     //what this client shows for a roll sent by animateRoll, with the same rules as a chat roll
     //returns false when it shows nothing, else a promise with the result of each bucket
-    showAnimateRoll({ roll: rollData, author, speaker, whisper, blind }) {
+    showAnimateRoll({ roll: rollData, author, speaker, whisper, blind, launch, launchSeed }) {
         let roll, message;
         try {
             roll = foundry.dice.Roll.fromData(rollData);
@@ -458,7 +465,9 @@ export class ThrowPipeline {
             speaker: owner.speaker,
             ghost: !!context.roll.ghost,
             secret: !!context.roll.secret,
-            skipRollStartHook: true
+            skipRollStartHook: true,
+            launch,
+            launchSeed
         });
     }
 
@@ -515,6 +524,8 @@ export class ThrowPipeline {
         let notation = new DiceNotation(hookedRoll, DsnSettings.ALL_CONFIG(user, actor), user);
         notation.rollTotal = options.originalRollTotal ?? hookedRoll.total ?? null;
         notation.messageId = messageID;
+        notation.launch = options.launch ?? null;
+        notation.launchSeed = options.launchSeed ?? null;
         return this.show(notation, context.user, synchronize, context.users, context.blind, speaker);
     }
 

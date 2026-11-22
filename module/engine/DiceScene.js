@@ -33,7 +33,7 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
-import { LEGACY_TO_METERS } from './SceneConstants.js';
+import { LEGACY_TO_METERS, BARRIERS_SCALE } from './SceneConstants.js';
 
 //shared rendering foundation: scene, renderer, camera, lighting, shadow plane, display
 export class DiceScene {
@@ -55,6 +55,37 @@ export class DiceScene {
 		if (!DiceScene.environments.has(id))
 			await game.dice3d._readyHook;
 		return DiceScene.environments.get(id) ?? DiceScene.environments.get(DiceScene.DEFAULT_ENVIRONMENT);
+	}
+
+	//the lights of the board, also used for the pictures of renderDieImage
+	static LIGHTS = {
+		realistic: { ambient: 0xf0f0f0, ground: 0x080820, spotlight: 0xffd7a0, ambientIntensity: 1.5, intensity: 0.1 },
+		basic: { ambient: 0xffffff, ground: 0x080820, spotlight: 0xffffff, ambientIntensity: 7.0, intensity: 0.2 }
+	};
+
+	static GAMMA_SHADER = {
+		name: 'GammaCorrectionWithAlphaFixShader',
+		uniforms: {
+			tDiffuse: { value: null }
+		},
+		vertexShader: /* glsl */`
+			varying vec2 vUv;
+			void main() {
+				vUv = uv;
+				gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );
+			}`,
+		fragmentShader: /* glsl */`
+			uniform sampler2D tDiffuse;
+			varying vec2 vUv;
+			void main() {
+				vec4 tex = texture2D( tDiffuse, vUv );
+				gl_FragColor = sRGBTransferOETF( tex );
+				gl_FragColor.a = max( gl_FragColor.a, max( gl_FragColor.r, max( gl_FragColor.g, gl_FragColor.b ) ) );
+			}`
+	};
+
+	static _rendererQuality(factory) {
+		return `${factory.realisticLighting}|${factory.advancedGlass}|${factory.useHighDPI}`;
 	}
 
 	static needsFrames(object) {
@@ -93,12 +124,6 @@ export class DiceScene {
 
 		this.timer = new Timer();
 
-		this.colors = {
-			ambient: 0xf0f0f0,
-			spotlight: 0xffd7a0,
-			ground: 0x080820
-		};
-
 		this.renderer = null;
 		this.camera = null;
 		this.light = null;
@@ -121,6 +146,14 @@ export class DiceScene {
 		return new Promise(async resolve => {
 			this.scene = new Scene();
 			const cacheKey = this.config.rendererCacheKey;
+
+			//antialias, tone mapping and pixel ratio are set when a renderer is made
+			const cached = game.dice3d.dice3dRenderers[cacheKey];
+			if (cached && !cached.domElement.isConnected && cached.scopedTextureCache?.quality !== DiceScene._rendererQuality(this.dicefactory)) {
+				cached.forceContextLoss();
+				cached.dispose();
+				game.dice3d.dice3dRenderers[cacheKey] = null;
+			}
 
 			if (game.dice3d.dice3dRenderers[cacheKey] != null) {
 				this.renderer = game.dice3d.dice3dRenderers[cacheKey];
@@ -147,6 +180,7 @@ export class DiceScene {
 				const capabilities = this.renderer.capabilities;
 				this.anisotropy = capabilities.getMaxAnisotropy() < 16 ? capabilities.getMaxAnisotropy() : 16;
 				await this.loadContextScopedTextures(cacheKey);
+				this.renderer.scopedTextureCache.quality = DiceScene._rendererQuality(this.dicefactory);
 				this.dicefactory.initializeMaterials();
 				game.dice3d.dice3dRenderers[cacheKey] = this.renderer;
 			}
@@ -301,21 +335,12 @@ export class DiceScene {
 		if (this.light_amb) this.scene.remove(this.light_amb);
 		if (this.light_rect) this.scene.remove(this.light_rect);
 
-		let intensity, intensity_amb;
-		if (this.dicefactory.realisticLighting) {
-			intensity = 0.1;
-			intensity_amb = 1.5;
-		} else {
-			this.colors.spotlight = 0xffffff;
-			this.colors.ambient = 0xffffff;
-			intensity = 0.2;
-			intensity_amb = 7.0;
-		}
+		const lights = this.dicefactory.realisticLighting ? DiceScene.LIGHTS.realistic : DiceScene.LIGHTS.basic;
 
-		this.light_amb = new HemisphereLight(this.colors.ambient, this.colors.ground, intensity_amb);
+		this.light_amb = new HemisphereLight(lights.ambient, lights.ground, lights.ambientIntensity);
 		this.scene.add(this.light_amb);
 
-		this.light = new DirectionalLight(this.colors.spotlight, intensity);
+		this.light = new DirectionalLight(lights.spotlight, lights.intensity);
 		this.light.position.set(-this.display.containerWidth / 20, maxwidth * 2, -this.display.containerHeight / 20);
 		this.light.target.position.set(0, 0, 0);
 		this.light.distance = 0;
@@ -455,28 +480,7 @@ export class DiceScene {
 		const canvasSize = new Vector2(this.display.currentWidth, this.display.currentHeight);
 		this.bloomPass = new UnrealBloomPass(canvasSize, game.dice3d.uniforms.bloomStrength.value, game.dice3d.uniforms.bloomRadius.value, game.dice3d.uniforms.bloomThreshold.value);
 
-		this.gammaPass = new ShaderPass(
-			new ShaderMaterial({
-				name: 'GammaCorrectionWithAlphaFixShader',
-				uniforms: {
-					tDiffuse: { value: null }
-				},
-				vertexShader: /* glsl */`
-					varying vec2 vUv;
-					void main() {
-						vUv = uv;
-						gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );
-					}`,
-				fragmentShader: /* glsl */`
-					uniform sampler2D tDiffuse;
-					varying vec2 vUv;
-					void main() {
-						vec4 tex = texture2D( tDiffuse, vUv );
-						gl_FragColor = sRGBTransferOETF( tex );
-						gl_FragColor.a = max( gl_FragColor.a, max( gl_FragColor.r, max( gl_FragColor.g, gl_FragColor.b ) ) );
-					}`
-			})
-		);
+		this.gammaPass = new ShaderPass(DiceScene.GAMMA_SHADER);
 
 		let size = canvasSize.multiplyScalar(this.renderer.getPixelRatio());
 		let options = {
@@ -620,6 +624,36 @@ export class DiceScene {
 		this.display.innerHeight = Math.max(0, this.display.containerHeight - (m.top||0) - (m.bottom||0));
 		if (!this.display.innerWidth) this.display.innerWidth = this.display.containerWidth;
 		if (!this.display.innerHeight) this.display.innerHeight = this.display.containerHeight;
+	}
+
+	//position in the roll area: x from 0 (left wall) to 1 (right wall), y from 0 (top wall) to 1 (bottom wall)
+	areaToWorld({ x, y }) {
+		const walls = this._areaWalls();
+		return {
+			x: walls.left + x * (walls.right - walls.left),
+			z: walls.top + y * (walls.bottom - walls.top)
+		};
+	}
+
+	worldToArea(x, z) {
+		const walls = this._areaWalls();
+		return {
+			x: (x - walls.left) / (walls.right - walls.left),
+			y: (z - walls.top) / (walls.bottom - walls.top)
+		};
+	}
+
+	//same formulas as PhysicsWorker.addBarriers, which pairs the top wall (-Z) with margin.bottom
+	_areaWalls() {
+		const width = this.display.containerWidth;
+		const height = this.display.containerHeight;
+		const m = this.display.containerMargin || { top:0,bottom:0,left:0,right:0 };
+		return {
+			left: (-width + m.left * 2) * BARRIERS_SCALE,
+			right: (width - m.right * 2) * BARRIERS_SCALE,
+			top: (-height + m.bottom * 2) * BARRIERS_SCALE,
+			bottom: (height - m.top * 2) * BARRIERS_SCALE
+		};
 	}
 }
 

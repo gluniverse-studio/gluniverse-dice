@@ -37,6 +37,8 @@ export class DiceNotation {
 		this.user = user;
 		this.rollTotal = null;
 		this.messageId = null;
+		this.launch = null;
+		this.launchSeed = null;
 		
 		//First we need to prepare the data
 		rolls.dice.forEach(die => {
@@ -220,6 +222,8 @@ export class DiceNotation {
 				command.params.throws[i].dsnConfig = command.params.dsnConfig;
 				command.params.throws[i].rollTotal = command.params.rollTotal ?? null;
 				command.params.throws[i].messageId = command.params.messageId ?? null;
+				command.params.throws[i].launch = command.params.launch ?? null;
+				command.params.throws[i].launchSeed = command.params.launchSeed ?? null;
 				mergedRollCommands[i].push(command.params.throws[i]);
 			}
 		});

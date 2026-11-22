@@ -101,7 +101,7 @@ Each player's computer simulates its own throw, so the hits are different on eac
 
 ## Cleaning up when a die leaves
 
-The `DESPAWN` event is triggered once per die: when the dice are cleared, at the end of their fade out, when a persistent die is removed, and when the board is rebuilt after a window resize. Use it to drop what you keep for a die.
+The `DESPAWN` event is triggered once per die: when the dice are cleared, at the end of their fade out, when a persistent die is removed, and when the board is rebuilt (a window resize, a change of display quality). After a rebuild, persistent dice come back as new dice, with a `SPAWN` event. Use it to drop what you keep for a die.
 
 ```js
 const hits = new Map();

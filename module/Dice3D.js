@@ -21,6 +21,7 @@ import { ThrowPipeline } from './throw/ThrowPipeline.js';
 import { RollDuration } from './throw/RollDuration.js';
 import { RollRules } from './throw/RollRules.js';
 import { LEGACY_TO_METERS } from './engine/SceneConstants.js';
+import { DiePictures } from './rendering/DiePictures.js';
 /**
  * Main class to handle 3D Dice animations.
  */
@@ -346,6 +347,9 @@ export class Dice3D {
             hide: () => this._afterShow(),
             hideNow: () => this._hideCanvas()
         };
+        //resolved at the end of the startup: fonts loaded, persistent dice restored
+        this._startup = new Promise(resolve => this._startupEnded = resolve);
+        this._qualityOverride = null;
         this.pendingThrows = new PendingThrowManager();
         this.queue = new AnimationQueue({ canvasVisibility, pendingThrows: this.pendingThrows });
         //this queue is used by users hiding dices to properly delay chat message from others rolls
@@ -354,6 +358,7 @@ export class Dice3D {
         this.pipeline = new ThrowPipeline({ queue: this.queue, heldRolls: this.heldRolls, pendingThrows: this.pendingThrows });
         this.pendingThrows.pipeline = this.pipeline;
         this.pendingThrows.persistent = this.persistent;
+        this.pictures = new DiePictures({ queue: this.queue, startup: this._startup });
 
         //the units exist before the hook, its listeners reach the facade delegates
         Hooks.call("diceSoNiceInit", this);
@@ -389,6 +394,7 @@ export class Dice3D {
 
         //dev escape hatch: set game.dice3d.disableAutoRebuild = true to stop the resize handler from rebuilding the box.
         this.disableAutoRebuild = false;
+        this._rebuild = Promise.resolve();
         this.defaultShowExtraDice = DsnSettings.DEFAULT_OPTIONS.showExtraDice;
     }
 
@@ -407,22 +413,27 @@ export class Dice3D {
             Hooks.call("diceSoNiceReady", this);
             this._readyHookCalled();
             DiceSFXManager.init();
+            this._startupEnded();
         } else {
             DiceColors.loadTextures(TEXTURELIST, async (images) => {
-                DiceColors.initColorSets();
+                try {
+                    DiceColors.initColorSets();
 
-                Hooks.call("diceSoNiceReady", this);
-                this._readyHookCalled();
-                //again with the default lines packages registered in the hook
-                DiceSFXManager.init();
-                await this.DiceFactory._loadFonts();
-                await this.diceLibrary.load();
-                await CustomDiceTerms.applyDefaultAppearances();
-                await DiceLibrary.preloadAssets();
-                await this.DiceFactory.preloadPresets();
-                await this._preloadActorDocuments();
-                //restore persistent dice from flags
-                await this.persistent.restoreAll();
+                    Hooks.call("diceSoNiceReady", this);
+                    this._readyHookCalled();
+                    //again with the default lines packages registered in the hook
+                    DiceSFXManager.init();
+                    await this.DiceFactory._loadFonts();
+                    await this.diceLibrary.load();
+                    await CustomDiceTerms.applyDefaultAppearances();
+                    await DiceLibrary.preloadAssets();
+                    await this.DiceFactory.preloadPresets();
+                    await this._preloadActorDocuments();
+                    //restore persistent dice from flags
+                    await this.persistent.restoreAll();
+                } finally {
+                    this._startupEnded();
+                }
             }).finally(this._readyHookCalled);
         }
 
@@ -518,7 +529,7 @@ export class Dice3D {
     _buildDiceBox() {
         this.DiceFactory = new DiceFactory();
         CustomDiceTerms.registerPresetsInFactory(this.DiceFactory);
-        let config = DsnSettings.ALL_CONFIG();
+        let config = this._withQuality(DsnSettings.ALL_CONFIG());
         config.boxType = "board";
 
         config.dimensions = this._computeDimensions(config.rollingArea);
@@ -531,6 +542,12 @@ export class Dice3D {
         this.persistent.attach(this.box, this.DiceFactory);
         this.pipeline.attach(this.box, this.DiceFactory);
         this.pendingThrows.attach(this.box);
+        this.pictures.attach(this.box);
+    }
+
+    //the quality of setQuality goes over the saved settings, never into them, so a save can't write it
+    _withQuality(config) {
+        return { ...config, ...this._qualityOverride };
     }
 
     _computeDimensions(rollingArea) {
@@ -565,7 +582,7 @@ export class Dice3D {
         const resizeHandler = () => {
             if (this.disableAutoRebuild) return;
             //resize ended probably, lets update the canvas once the current animation is complete
-            this.queue.idle().then(() => this.resizeAndRebuild());
+            this.resizeAndRebuild();
         }
         window.addEventListener("resize", foundry.utils.debounce(resizeHandler, 1000));
     }
@@ -580,9 +597,49 @@ export class Dice3D {
 
     //Only used after a window resize
     resizeAndRebuild() {
-        if (!this.box.initialized) return;
+        return this._rebuildBox();
+    }
 
+    //needed() is called again once the dice landed, false skips the rebuild
+    _rebuildBox(needed = null) {
+        this._rebuild = this._rebuild.then(() => this._rebuildNow(needed))
+            .catch(err => console.error("[Dice So Nice] dice box rebuild failed", err));
+        return this._rebuild;
+    }
+
+    async _rebuildNow(needed) {
+        await this._startup;
+        await this.queue.settled();
+        if (!this.box.initialized || (needed && !needed())) return;
+        //until the dice are back, the persistent dice changes and the rolls wait
+        this.persistent.closeForRebuild();
+        let reopen;
+        try {
+            do {
+                await this.persistent.settled();
+                await this.queue.settled();
+            } while (this.persistent.busy());
+            if (needed && !needed()) return;
+            this.queue.hold(new Promise(resolve => reopen = resolve));
+            await this._replaceBox();
+        } finally {
+            reopen?.();
+            this.persistent.openAfterRebuild();
+        }
+    }
+
+    async _replaceBox() {
+        const keptDice = this.persistent.takeDice();
+        const oldBox = this.box;
+
+        //the hide timer of the last roll would hide the new canvas
+        clearTimeout(this.timeoutHandle);
+        this._cancelCanvasFade();
+        //in auto mode the canvas may have been raised over the windows
+        const { zIndex, display } = this.canvas.style;
         this.canvas.remove();
+        //the browser caps the number of WebGL contexts: release the old one now, not when it is garbage collected
+        this.dice3dRenderers.board.forceContextLoss();
         this.dice3dRenderers.board.dispose();
         this.dice3dRenderers.board = null;
 
@@ -591,13 +648,21 @@ export class Dice3D {
         const roleRegistryBackup = this.DiceFactory.roleRegistry;
 
         this.box.clearScene();
+        oldBox.physicsWorker.terminate();
         this._buildCanvas();
         this._buildDiceBox();
+        this.box.debugMode = oldBox.debugMode;
         this.box.soundManager.preloadSounds();
 
         // Restore previous systems and roles
         this.DiceFactory.systems = systemBackup;
         this.DiceFactory.roleRegistry = roleRegistryBackup;
+
+        this.canvas.style.zIndex = zIndex;
+        await this.box.ready;
+        await this.persistent.putBackDice(keptDice);
+        //a click on the canvas during the rebuild may have hidden it
+        this.canvas.style.display = display;
     }
 
     _installWelcomeButtons() {
@@ -819,7 +884,7 @@ export class Dice3D {
      * @param settings
      */
     update(settings) {
-        this.box.update(settings);
+        this.box.update(this._withQuality(settings));
     }
 
     /**
@@ -844,7 +909,7 @@ export class Dice3D {
      * Works like roll.toMessage: each client shows real dice, ghost dice or nothing, with the same rules as a chat roll.
      *
      * @param {Roll} roll an evaluated Roll, or an object whose dice are Foundry dice terms
-     * @param {ChatMessage|Object} messageData only author, speaker, whisper and blind are read (default: the current user, no speaker)
+     * @param {ChatMessage|Object} messageData only author, speaker, whisper, blind and the launch flag (flags["dice-so-nice"].launch) are read (default: the current user, no speaker)
      * @param {Object} options
      * @param {string} options.messageMode a chat message mode like "public", "gm", "blind" or "self" (default: the whisper and blind of messageData, else the current chat mode)
      * @returns {Promise<boolean>} resolved when the animation ends on this client, true if it showed the dice, false if not.
@@ -898,6 +963,60 @@ export class Dice3D {
             x: rect.left + (projected.x + 1) / 2 * rect.width,
             y: rect.top + (1 - projected.y) / 2 * rect.height
         };
+    }
+
+    /**
+     * Get a picture of a die, as the dice of this player look on the board
+     * @param {String} dieType - a die type, ex: "d20"
+     * @param {Object} [appearance] - `{ global?: {...}, d20?: {...} }`, same fields as a player appearance. Fields left out come from the global look of the player
+     * @param {Object} [options]
+     * @param {Number} [options.size] - width and height of the picture in pixels (default: 128)
+     * @param {Number} [options.face] - value shown on the top face (default: the highest value of the die)
+     * @returns {Promise<String|null>} a data URL, null when the 3D dice are hidden on this client
+     */
+    renderDieImage(dieType, appearance = {}, options = {}) {
+        return this.pictures.render(dieType, appearance, options);
+    }
+
+    /**
+     * Change the display quality of this client for the session. Nothing is saved: it ends on reload, with setQuality(null),
+     * or when the player saves a quality change in the Display tab. The dice in flight land first
+     * @param {String|Object|null} quality - "low", "medium" or "high", some settings of getQuality to change, or null for the player's settings
+     * @returns {Promise} resolved once the dice box runs with this quality
+     */
+    async setQuality(quality) {
+        if (quality === null || typeof quality === "string") {
+            this._qualityOverride = quality && DsnSettings.qualityPreset(quality);
+        } else {
+            this._qualityOverride = { ...this._qualityOverride };
+            for (const key of DsnSettings.QUALITY_KEYS) {
+                if (key in quality) this._qualityOverride[key] = quality[key];
+            }
+        }
+        //before the box is built, or with the 3D dice hidden
+        if (!this.box?.ready) return;
+        const changed = () => DsnSettings.qualityChanged(this._withQuality(DsnSettings.CONFIG()), this.box.config);
+        if (changed()) await this._rebuildBox(changed);
+    }
+
+    /**
+     * Get the display quality of this client
+     * @returns {Object} `{ imageQuality, bumpMapping, shadowQuality, glow, antialiasing, useHighDPI, advancedGlass, persistentDiceOutlines, temporary }`.
+     *   imageQuality is the Image Quality of the player's settings. With a quality of setQuality, it is "low", "medium" or "high" when the values are the ones of that preset, "custom" otherwise.
+     *   temporary is true while a quality of setQuality is used
+     */
+    getQuality() {
+        const config = this.box?.config ?? this._withQuality(DsnSettings.CONFIG());
+        const quality = {};
+        for (const key of DsnSettings.QUALITY_KEYS) quality[key] = config[key];
+        let imageQuality = config.imageQuality;
+        if (this._qualityOverride) {
+            imageQuality = ["low", "medium", "high"].find(name => {
+                const preset = DsnSettings.qualityPreset(name);
+                return DsnSettings.QUALITY_KEYS.every(key => preset[key] === quality[key]);
+            }) ?? "custom";
+        }
+        return { imageQuality, ...quality, temporary: !!this._qualityOverride };
     }
 
     /**

@@ -31,6 +31,21 @@ export class AnimationQueue {
         return this._currentAnimation;
     }
 
+    //idle, plus the rolls still in the accumulator
+    async settled() {
+        while (true) {
+            const animation = this._currentAnimation;
+            await animation;
+            await new Promise(resolve => setTimeout(resolve, this.nextAnimation._items.length ? 50 : 0));
+            if (animation === this._currentAnimation && !this.nextAnimation._items.length) return;
+        }
+    }
+
+    //the rolls wait for this promise
+    hold(promise) {
+        this._currentAnimation = this._currentAnimation.then(() => promise);
+    }
+
     enqueue(notation, dsnConfig) {
         notation.dsnConfig = dsnConfig;
         return new Promise((resolve, reject) => {
@@ -147,7 +162,7 @@ export class AnimationQueue {
                 }
                 mergedPersistentData = {
                     heldDice: allHeldDice,
-                    velocity: persistentItems[0].params.velocity,
+                    launches: persistentItems.map(item => ({ heldDice: item.params.heldDice, launch: item.params.launch })),
                     forcedByMesh: mergedForcedByMesh,
                     roll,
                     primaries,

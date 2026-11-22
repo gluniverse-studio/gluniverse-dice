@@ -1,7 +1,6 @@
 import {
     Quaternion,
     Raycaster,
-    Triangle,
     Vector2,
     Vector3
 } from 'three';
@@ -147,42 +146,16 @@ export class DiceEditorPreview {
     }
 
     _buildFaceNormals(diceobj) {
-        this._faceNormals = null;
         this._shapeToTypeValue = {};
-        const shapeData = DiceShapeLibrary.get(diceobj.shape);
-        if (!shapeData) return;
-
-        this._faceNormals = [];
+        this._faceNormals = DiceShapeLibrary.faceNormals(diceobj.shape);
+        if (!this._faceNormals) return;
 
         //for inherited shapes (df->d6, d3->d6, etc), values cycle
         const mapToTypeValue = (shapeFaceValue) => {
             return diceobj.values[(shapeFaceValue - 1) % diceobj.values.length];
         };
-
-        if (shapeData.type === "Cylinder") {
-            const valueFaceValues = shapeData.faceValues.filter(v => v !== 0);
-            if (valueFaceValues.length >= 2) {
-                this._faceNormals.push({ normal: new Vector3(0, 1, 0), value: valueFaceValues[1] });
-                this._faceNormals.push({ normal: new Vector3(0, -1, 0), value: valueFaceValues[0] });
-                for (const sfv of valueFaceValues) {
-                    this._shapeToTypeValue[sfv] = mapToTypeValue(sfv);
-                }
-            }
-        } else if (shapeData.vertices && shapeData.faces) {
-            const verts = shapeData.vertices.map(v => new Vector3(v[0], v[1], v[2]));
-
-            for (let i = 0; i < shapeData.faces.length; i++) {
-                const face = shapeData.faces[i];
-                const shapeFaceValue = shapeData.faceValues[i];
-                if (shapeFaceValue === 0) continue;
-
-                const tri = new Triangle(verts[face[0]], verts[face[1]], verts[face[2]]);
-                const normal = new Vector3();
-                tri.getNormal(normal);
-
-                this._faceNormals.push({ normal, value: shapeFaceValue });
-                this._shapeToTypeValue[shapeFaceValue] = mapToTypeValue(shapeFaceValue);
-            }
+        for (const { value } of this._faceNormals) {
+            this._shapeToTypeValue[value] = mapToTypeValue(value);
         }
 
         this._typeValueLabels = {};

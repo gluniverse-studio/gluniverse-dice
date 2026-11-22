@@ -436,6 +436,33 @@ r.dice[0].options.appearance = {
 r.toMessage();
 ```
 
+## Getting a picture of a die
+You can get a picture of a die in any look, for example to show the themes of your package in your own window. The die looks like the dice of the player on the board, on a transparent background.
+
+```js
+/**
+ * Get a picture of a die, as the dice of this player look on the board
+ * @param {String} dieType
+ * @param {Object} [appearance]
+ * @param {Object} [options]
+ * @returns {Promise<String|null>} a data URL, null when the 3D dice are hidden on this client
+ */
+const url = await game.dice3d.renderDieImage('d20', { global: { colorset: 'fire' } }, { size: 128 });
+```
+
+The `appearance` parameter has the shape of a player appearance: a `global` part and optional parts per die type, with the same fields (`colorset`, `labelColor`, `diceColor`, `outlineColor`, `edgeColor`, `texture`, `material`, `font`, `system`...). Fields you leave out come from the global look of the player.
+
+To show a die of a Dice Library as the Dice Library window does, give its id and its owner (the id of a user, or `"world"` for the world library), with its dice system and the `custom` colorset:
+
+```js
+const look = { [die.dieType]: { libraryDieId: die.id, libraryDieOwner: game.user.id, system: die.baseAppearance.system ?? 'standard', colorset: 'custom' } };
+const url = await game.dice3d.renderDieImage(die.dieType, look, { size: 64 });
+```
+
+The `options` parameter has the following attributes:
+- (Optional) **size** is the width and height of the picture in pixels, 128 by default. For a sharp picture, use the size on screen times `window.devicePixelRatio`
+- (Optional) **face** is the value shown on the top face. By default, the highest value of the die
+
 ## Dice roles
 See [Dice Roles](/foundryvtt-dice-so-nice/api/roles/).
 

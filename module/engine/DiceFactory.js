@@ -1066,6 +1066,12 @@ export class DiceFactory {
 		return diceobj;
 	}
 
+	//a 3D model adds the uuid of each of its materials
+	materialKey(type, appearance, materialData = null) {
+		const look = materialData ? materialData.cacheString : appearance.system;
+		return type+look+this.systems.get(appearance.system).getCacheString(appearance.systemSettings);
+	}
+
 	async create(scopedTextureCache, type, appearance, diceLibrary = null) {
 		let diceobj = this.resolvePreset(type, appearance);
 		let scopedScale = (scopedTextureCache.type == "board" || scopedTextureCache.type == "persistent") ? this.baseScale : this.showcaseScale;
@@ -1129,7 +1135,7 @@ export class DiceFactory {
 			//then we process each material or get the cached one
 			for(let uniqueMaterial of materialList){
 				let material;
-				let baseMaterialCacheString = scopedTextureCache.type+type+appearance.system+uniqueMaterial.uuid+this.systems.get(appearance.system).getCacheString(appearance.systemSettings);
+				let baseMaterialCacheString = scopedTextureCache.type+this.materialKey(type, appearance)+uniqueMaterial.uuid;
 				if(this.baseMaterialCache[baseMaterialCacheString]) {
 					material = this.baseMaterialCache[baseMaterialCacheString];
 				} else {
@@ -1161,7 +1167,7 @@ export class DiceFactory {
 		}else{
 			let materialData = this.generateMaterialData(diceobj, appearance, diceLibrary);
 
-			let baseMaterialCacheString = scopedTextureCache.type+type+materialData.cacheString+this.systems.get(appearance.system).getCacheString(appearance.systemSettings);
+			let baseMaterialCacheString = scopedTextureCache.type+this.materialKey(type, appearance, materialData);
 			let material;
 			if(this.baseMaterialCache[baseMaterialCacheString]){
 				material = this.baseMaterialCache[baseMaterialCacheString];

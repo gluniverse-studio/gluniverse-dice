@@ -107,6 +107,7 @@ export default defineConfig({
 							items: [
 								{ label: 'Hooks', slug: 'api/hooks' },
 								{ label: 'Events', slug: 'api/events' },
+								{ label: 'Display Quality', slug: 'api/quality' },
 							],
 						},
 						{

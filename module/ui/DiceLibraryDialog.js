@@ -104,6 +104,7 @@ export class DiceLibraryDialog extends HandlebarsApplicationMixin(ApplicationV2)
             hasAnySections: sections.length > 0,
             dieTypeOptions,
             isGM,
+            userId: game.user.id,
             worldOnly: this.worldOnly,
             canCreate: !this.worldOnly || isGM
         };
@@ -147,6 +148,7 @@ export class DiceLibraryDialog extends HandlebarsApplicationMixin(ApplicationV2)
             if (toggleTarget) {
                 const section = toggleTarget.closest(".dice-library-section");
                 section.classList.toggle("collapsed");
+                this._fillPictures(section);
                 return;
             }
 
@@ -248,6 +250,21 @@ export class DiceLibraryDialog extends HandlebarsApplicationMixin(ApplicationV2)
             if (target) {
                 target.scrollIntoView({ behavior: "smooth", block: "start" });
             }
+        }
+        this._fillPictures(el);
+    }
+
+    _fillPictures(root) {
+        const size = Math.ceil(40 * window.devicePixelRatio);
+        for (const img of root.querySelectorAll(".dice-library-section:not(.collapsed) img.die-picture:not([src])")) {
+            const { dieType, dieId, pictureOwner } = img.dataset;
+            const die = DiceLibrary.getFromUser(DiceLibrary.resolveOwner(pictureOwner), dieId);
+            //as the dice editor shows it
+            const look = { [dieType]: { libraryDieId: dieId, libraryDieOwner: pictureOwner, system: die?.baseAppearance?.system || "standard", colorset: "custom" } };
+            game.dice3d.renderDieImage(dieType, look, { size }).then(url => {
+                if (url) img.src = url;
+                else img.remove();
+            }).catch(() => img.remove());
         }
     }
 }

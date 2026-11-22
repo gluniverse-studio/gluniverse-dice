@@ -9,6 +9,10 @@
 
         <hr/>
 
+        {{#if temporaryQuality}}
+        <p class="hint" data-temporary-quality><i class="fas fa-circle-info"></i> {{localize "DICESONICE.temporaryQualityNotice"}}</p>
+        {{/if}}
+
         <div class="form-group">
             <label>{{localize "DICESONICE.imageQuality"}}</label>
             <select data-imageQuality name="imageQuality">

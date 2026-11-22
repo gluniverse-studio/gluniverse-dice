@@ -77,6 +77,29 @@ export class DsnSettings {
         };
     }
 
+    //the settings of the Display tab that setQuality can change
+    static QUALITY_KEYS = ["bumpMapping", "shadowQuality", "glow", "antialiasing", "useHighDPI", "advancedGlass", "persistentDiceOutlines"];
+
+    //a can hold only some of the quality settings
+    static qualityChanged(a, b) {
+        return DsnSettings.QUALITY_KEYS.some(key => key in a && a[key] != b[key]);
+    }
+
+    static qualityPreset(name) {
+        switch (name) {
+            case "low":
+                return { bumpMapping: false, shadowQuality: "low", glow: false, antialiasing: "none", useHighDPI: false, persistentDiceOutlines: false, advancedGlass: false };
+            case "medium":
+                return { bumpMapping: true, shadowQuality: "medium", glow: false, antialiasing: "none", useHighDPI: false, persistentDiceOutlines: false, advancedGlass: false };
+            case "high":
+                return {
+                    bumpMapping: true, shadowQuality: "high", glow: true,
+                    antialiasing: game.canvas.app.renderer.context.webGLVersion === 2 ? "msaa" : "smaa",
+                    useHighDPI: true, persistentDiceOutlines: true, advancedGlass: true
+                };
+        }
+    }
+
     //3d dice are enabled from the settings and not paused by a combat
     static isEnabled() {
         return DsnSettings.CONFIG().visibility !== "none" && !DsnSettings.isPausedByCombat();

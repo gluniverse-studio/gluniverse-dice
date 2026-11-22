@@ -705,6 +705,19 @@
     font-size: 0.95em;
 }
 
+.dice-library-dialog-app .die-picture {
+    flex: none;
+    width: 40px;
+    height: 40px;
+    margin-right: 8px;
+    border: none;
+    object-fit: contain;
+}
+
+.dice-library-dialog-app .die-picture:not([src]) {
+    visibility: hidden;
+}
+
 .dice-library-dialog-app .die-actions {
     display: flex;
     gap: 8px;

@@ -193,7 +193,7 @@ export class PendingThrowManager {
                 });
             });
             if (!anyVisible) continue;
-            await this.pipeline.showForRoll(clone, author, false, null, false, message.id, message.speaker, { ghost: false, secret: false, skipRollStartHook: true });
+            await this.pipeline.showForRoll(clone, author, false, null, false, message.id, message.speaker, { ghost: false, secret: false, skipRollStartHook: true, ...this.pipeline._messageLaunch(message, "remaining") });
         }
     }
 

@@ -217,29 +217,32 @@ export class DiceLibrary {
         return library.find(d => d.name.toLowerCase() === needle && d.dieType === dieType) || null;
     }
 
+    //the label images and the custom textures of a library die, with their composite
+    static collectDieAssets(die, urls, customTextures) {
+        if (die.baseAppearance?.texture?.startsWith("custom:")) {
+            const path = die.baseAppearance.texture.slice(7);
+            if (!customTextures.has(path)) {
+                customTextures.set(path, die.baseAppearance.textureComposite || "multiply");
+            }
+        }
+
+        if (!die.faces) return;
+        for (const faceData of Object.values(die.faces)) {
+            if (faceData?.labelImage) urls.add(faceData.labelImage);
+            if (faceData?.backgroundTexture?.startsWith("custom:")) {
+                const path = faceData.backgroundTexture.slice(7);
+                if (!customTextures.has(path)) {
+                    customTextures.set(path, faceData.backgroundTextureComposite || die.baseAppearance?.textureComposite || "multiply");
+                }
+            }
+        }
+    }
+
     //preload label images and custom textures for library dice in active appearances
     static async preloadAssets(userID = null, documentUuid = null) {
         const urls = new Set();
         const customTextures = new Map();
-        const collectFromDie = (die) => {
-            if (die.baseAppearance?.texture?.startsWith("custom:")) {
-                const path = die.baseAppearance.texture.slice(7);
-                if (!customTextures.has(path)) {
-                    customTextures.set(path, die.baseAppearance.textureComposite || "multiply");
-                }
-            }
-
-            if (!die.faces) return;
-            for (const faceData of Object.values(die.faces)) {
-                if (faceData?.labelImage) urls.add(faceData.labelImage);
-                if (faceData?.backgroundTexture?.startsWith("custom:")) {
-                    const path = faceData.backgroundTexture.slice(7);
-                    if (!customTextures.has(path)) {
-                        customTextures.set(path, faceData.backgroundTextureComposite || die.baseAppearance?.textureComposite || "multiply");
-                    }
-                }
-            }
-        };
+        const collectFromDie = (die) => DiceLibrary.collectDieAssets(die, urls, customTextures);
         const collectFromAppearance = (appearance, fallbackOwner = null) => {
             if (!appearance) return;
 

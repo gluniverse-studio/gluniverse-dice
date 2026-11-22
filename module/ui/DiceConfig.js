@@ -218,6 +218,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         delete data.sfxLine;
 
         data.isUser = this.isUser;
+        data.temporaryQuality = game.dice3d.getQuality().temporary;
 
         //remove MSAA if not supported
         if (game.canvas.app.renderer.context.webGLVersion < 2) {
@@ -248,7 +249,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                 autoscale: config.autoscale
             });
             await this.diceScene.initialize();
-            this.diceFactory.setQualitySettings(config);
+            this.diceFactory.setQualitySettings(this._previewQuality(config));
             this.diceScene.setupBloomPipeline();
 
             this.showcaseView = new ShowcaseView(this.diceScene, this.diceFactory);
@@ -884,28 +885,8 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                     let hdbsTemplate = Handlebars.compile(dialogContent.content);
                     sfxLine.querySelector(".sfx-hidden [data-sfx-hidden-options]").innerHTML = hdbsTemplate(dialogContent.data);
                 } else if (target.matches("[data-imageQuality]")) {
-                    let quality = {
-                        bumpMapping: true, shadowQuality: "high", glow: true,
-                        antialiasing: game.canvas.app.renderer.context.webGLVersion === 2 ? "msaa" : "smaa",
-                        useHighDPI: true, persistentDiceOutlines: true, advancedGlass: true
-                    };
-                    switch (target.value) {
-                        case "low":
-                            quality.bumpMapping = false; quality.shadowQuality = "low"; quality.glow = false;
-                            quality.antialiasing = "none"; quality.useHighDPI = false;
-                            quality.persistentDiceOutlines = false; quality.advancedGlass = false;
-                            break;
-                        case "medium":
-                            quality.bumpMapping = true; quality.shadowQuality = "medium"; quality.glow = false;
-                            quality.antialiasing = "none"; quality.useHighDPI = false;
-                            quality.persistentDiceOutlines = false; quality.advancedGlass = false;
-                            break;
-                        case "high":
-                            quality.bumpMapping = true; quality.shadowQuality = "high"; quality.glow = true;
-                            quality.antialiasing = game.canvas.app.renderer.context.webGLVersion === 2 ? "msaa" : "smaa";
-                            quality.useHighDPI = true; quality.persistentDiceOutlines = true; quality.advancedGlass = true;
-                            break;
-                    }
+                    //custom starts from the high values
+                    const quality = DsnSettings.qualityPreset(target.value) ?? DsnSettings.qualityPreset("high");
                     this.element.querySelector("[data-bumpMapping]").checked = quality.bumpMapping;
                     this.element.querySelector("[data-shadowQuality]").value = quality.shadowQuality;
                     this.element.querySelector("[data-glow]").checked = quality.glow;
@@ -1613,6 +1594,11 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         return sfxList;
     }
 
+    //the preview shares the factory of the board: it uses the quality the player is editing, else the one in use
+    _previewQuality(config) {
+        return DsnSettings.qualityChanged(config, DsnSettings.CONFIG()) ? config : game.dice3d._withQuality(config);
+    }
+
     onApply(event = null) {
         if (event)
             event.preventDefault();
@@ -1626,7 +1612,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             this.diceFactory.disposeCachedMaterials("showcase");
 
             if (this.isUser) {
-                this.diceFactory.setQualitySettings(config);
+                this.diceFactory.setQualitySettings(this._previewQuality(config));
                 this.diceScene.updateRenderSettings();
             }
             await this.diceFactory.preloadPresets(true, null, config.appearance);
@@ -2129,6 +2115,8 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
 
         if (reloadRequired) {
             foundry.applications.settings.SettingsConfig.reloadConfirm();
+        } else if (DsnSettings.qualityChanged(settings, currentSettings)) {
+            game.dice3d.setQuality(null).then(() => game.dice3d.update(settings));
         } else {
             game.dice3d.update(settings);
         }
@@ -2153,10 +2141,13 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         ui.notifications.info(game.i18n.localize("DICESONICE.saveMessage"));
 
         const settings = DsnSettings.CONFIG();
-        if (Utils.RELOAD_REQUIRED_IF_MODIFIED.some(setting => settings[setting] != currentSettings[setting]))
+        if (Utils.RELOAD_REQUIRED_IF_MODIFIED.some(setting => settings[setting] != currentSettings[setting])) {
             foundry.applications.settings.SettingsConfig.reloadConfirm();
-        else
+        } else if (DsnSettings.qualityChanged(settings, currentSettings)) {
+            game.dice3d.setQuality(null).then(() => game.dice3d.update(settings));
+        } else {
             game.dice3d.update(settings);
+        }
     }
 
     async _updateActorAppearance(formData) {
@@ -2463,11 +2454,18 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
 
     close(options) {
         this._destroySlimSelects();
-        super.close(options);
+        const closing = super.close(options);
         if (this.showcaseView) this.showcaseView.stopAnimation();
         if (this.diceScene) this.diceScene.clearScene();
-        if (!this.noScene) this.diceFactory.disposeCachedMaterials("showcase");
+        if (!this.noScene) {
+            this.diceFactory.disposeCachedMaterials("showcase");
+            //a save does not wait for the rebuild: the board may still run the quality it was built with
+            this.diceFactory.setQualitySettings({ ...DsnSettings.CONFIG(), ...game.dice3d.getQuality() });
+            //a renderer made while this window was open builds the material table with the quality of the preview
+            this.diceFactory.initializeMaterials();
+        }
         if (this.isWorldRole) this.options.onScopeSaved?.(this.roleId);
+        return closing;
     }
 
     static async _onSubmit(event, form, formData) {

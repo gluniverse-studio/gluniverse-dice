@@ -445,14 +445,15 @@ export class DiceBox {
 
 		if (this.isVisible && (this.allowInteractivity || this.diceScene.animatedDiceDetected || neededSteps || DiceSFXManager.renderQueue.length || this.persistentDiceList.length > 0 || this.fadingDice.length > 0)) {
 			DiceSFXManager.renderSFX();
-			if (this.dicefactory.realisticLighting && this.immersiveDarkness) {
-				let darknessLevel = canvas.darknessLevel || 0;
-				let factor = 1.0 - darknessLevel * 0.95;
-				this.diceScene.light.intensity = 0.1 * factor;
-				this.diceScene.light_amb.intensity = 1.5 * factor;
-			} else if (this.dicefactory.realisticLighting) {
-				this.diceScene.light.intensity = 0.1;
-				this.diceScene.light_amb.intensity = 1.5;
+			if (this.dicefactory.realisticLighting) {
+				const lights = DiceScene.LIGHTS.realistic;
+				let factor = 1;
+				if (this.immersiveDarkness) {
+					let darknessLevel = canvas.darknessLevel || 0;
+					factor = 1.0 - darknessLevel * 0.95;
+				}
+				this.diceScene.light.intensity = lights.intensity * factor;
+				this.diceScene.light_amb.intensity = lights.ambientIntensity * factor;
 			}
 
 			this.renderScene();
@@ -639,6 +640,7 @@ export class DiceBox {
 		for (const mesh of [...this.throwEngine.diceList, ...this.throwEngine.deadDiceList, ...this.persistentDiceList, ...this.fadingDice.map(entry => entry.mesh)])
 			DiceEvents.despawn(mesh);
 		this.diceScene.clearScene();
+		if (this.stats) this.stats.dom.remove();
 
 		Utils.removeTicker(this.animateThrow);
 	}
@@ -779,26 +781,9 @@ export class DiceBox {
 		this._remoteOutlinePasses.delete(userId);
 	}
 
-	toPositionPct(worldX, worldZ) {
-		if (this.inputHandler) return this.inputHandler.toPositionPct(worldX, worldZ);
-		//fallback before inputHandler is created
-		return {
-			x: (worldX / this.display.innerWidth) + 0.5,
-			y: -(worldZ / this.display.innerHeight) + 0.5
-		};
-	}
-
-	fromPositionPct(pct) {
-		if (this.inputHandler) return this.inputHandler.fromPositionPct(pct);
-		return {
-			x: (pct.x - 0.5) * this.display.innerWidth,
-			z: -(pct.y - 0.5) * this.display.innerHeight
-		};
-	}
-
 	//facade: replay a remote player's persistent dice throw
-	replayRemoteThrow(heldDice, velocity, forcedByMesh, sfxList = []) {
-		return this.persistentDiceManager.replayRemoteThrow(heldDice, velocity, forcedByMesh, sfxList);
+	replayRemoteThrow(heldDice, launch, forcedByMesh, sfxList = []) {
+		return this.persistentDiceManager.replayRemoteThrow(heldDice, launch, forcedByMesh, sfxList);
 	}
 
 }

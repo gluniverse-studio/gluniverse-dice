@@ -16,6 +16,7 @@
                     <ol class="dice-list">
                         {{#each this.myDice}}
                         <li class="dice-list-entry" data-die-id="{{this.id}}">
+                            <img class="die-picture" data-die-type="{{this.dieType}}" data-die-id="{{this.id}}" data-picture-owner="{{@root.userId}}" alt="">
                             <span class="die-name">{{this.name}}</span>
                             <div class="die-actions">
                                 <a data-action="editDie" data-die-id="{{this.id}}" title="{{localize "DICESONICE.editorEdit"}}"><i class="fas fa-edit"></i></a>
@@ -39,6 +40,7 @@
                     <ol class="dice-list">
                         {{#each this.worldDice}}
                         <li class="dice-list-entry {{#unless @root.isGM}}other-user-entry{{/unless}}" data-die-id="{{this.id}}">
+                            <img class="die-picture" data-die-type="{{this.dieType}}" data-die-id="{{this.id}}" data-picture-owner="world" alt="">
                             <span class="die-name">{{this.name}}</span>
                             <div class="die-actions">
                                 {{#if @root.isGM}}
@@ -65,6 +67,7 @@
                     <ol class="dice-list">
                         {{#each this.dice}}
                         <li class="dice-list-entry other-user-entry" data-die-id="{{this.id}}">
+                            <img class="die-picture" data-die-type="{{this.dieType}}" data-die-id="{{this.id}}" data-picture-owner="{{../userId}}" alt="">
                             <span class="die-name">{{this.name}}</span>
                             <div class="die-actions">
                                 <a data-action="duplicateOtherDie" data-die-id="{{this.id}}" data-user-id="{{../userId}}" title="{{localize "DICESONICE.editorDuplicate"}}"><i class="fas fa-copy"></i></a>

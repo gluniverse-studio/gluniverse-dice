@@ -25,3 +25,4 @@ The Rollable Area setting lets you restrict where dice animate on your screen. B
 
 - The custom rollable area is **static** - it does not adapt when you resize the browser window. If you change your window size, re-adjust the rollable area.
 - If **Auto Scale** is enabled in Preferences, dice size adapts to the rollable area dimensions. This means dice will appear smaller in a smaller area. You can disable Auto Scale and set a manual size to compensate.
+- Dice are thrown relative to each player's rollable area: the dice of a roll leave from the same side and in the same direction on every screen, even when the areas differ.

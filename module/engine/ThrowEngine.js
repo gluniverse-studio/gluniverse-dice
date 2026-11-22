@@ -5,6 +5,7 @@ import { DiceEvents } from './DiceEvents.js';
 import { DiceScene } from './DiceScene.js';
 import { SoundManager } from './SoundManager.js';
 import { LEGACY_TO_METERS } from './SceneConstants.js';
+import { ThrowLaunch } from '../throw/ThrowLaunch.js';
 import {
 	Color,
 	Euler,
@@ -18,6 +19,8 @@ const SPAWN_HEIGHT_RANGE = 200 * LEGACY_TO_METERS;
 const SPAWN_DROP_VELOCITY = -10 * LEGACY_TO_METERS;
 const COIN_LIFT_VELOCITY = 3000 * LEGACY_TO_METERS;
 const SPAWN_PLANAR_JITTER = 100 * LEGACY_TO_METERS;
+//area units, about the spread of the dice along an edge
+const SPAWN_SPREAD = 0.15;
 
 //owns throw orchestration: vector computation, physics simulation, face swapping,
 //animation buffer replay, ephemeral dice spawning, SFX triggering on throw completion
@@ -72,7 +75,13 @@ export class ThrowEngine {
 		return vec;
 	}
 
-	getVectors(notationVectors, vector, boost, dist) {
+	getVectors(notationVectors, launch) {
+		//at strength 1, so a strength of 0 still gives a direction
+		const unit = ThrowLaunch.velocity({ direction: launch.direction, strength: 1 }, this.diceScene.display, 1);
+		const vector = { x: unit.x, y: unit.z };
+		const dist = Math.hypot(vector.x, vector.y);
+		const boost = launch.strength * ThrowLaunch.force(this.throwingForce) * dist;
+		const walls = launch.from ? { min: this.diceScene.areaToWorld({ x: 0, y: 0 }), max: this.diceScene.areaToWorld({ x: 1, y: 1 }) } : null;
 
 		for (let i = 0; i < notationVectors.dice.length; i++) {
 
@@ -87,14 +96,19 @@ export class ThrowEngine {
 
 			let W = this.diceScene.display.innerWidth;
 			let H = this.diceScene.display.innerHeight;
-			let pos = {
-				x: W * (vec.x > 0 ? -1 : 1) * 0.9 + (Math.random() * 2 - 1) * SPAWN_PLANAR_JITTER,
-				y: Math.random() * SPAWN_HEIGHT_RANGE + SPAWN_HEIGHT_MIN,
-				z: H * (vec.y > 0 ? -1 : 1) * 0.9 + (Math.random() * 2 - 1) * SPAWN_PLANAR_JITTER
-			};
+			let pos;
+			if (launch.from) {
+				pos = this._startAround(launch.from, launch.direction, walls);
+			} else {
+				pos = {
+					x: W * (vec.x > 0 ? -1 : 1) * 0.9 + (Math.random() * 2 - 1) * SPAWN_PLANAR_JITTER,
+					y: Math.random() * SPAWN_HEIGHT_RANGE + SPAWN_HEIGHT_MIN,
+					z: H * (vec.y > 0 ? -1 : 1) * 0.9 + (Math.random() * 2 - 1) * SPAWN_PLANAR_JITTER
+				};
 
-			let projector = Math.abs(vec.x / vec.y);
-			if (projector > 1.0) pos.z /= projector; else pos.x *= projector;
+				let projector = Math.abs(vec.x / vec.y);
+				if (projector > 1.0) pos.z /= projector; else pos.x *= projector;
+			}
 
 
 			let velvec = this.vectorRand(vector);
@@ -154,6 +168,18 @@ export class ThrowEngine {
 			};
 		}
 		return notationVectors;
+	}
+
+	//a die thrown from a point: spread across the direction, kept inside the walls
+	_startAround(from, direction, { min, max }) {
+		const side = (Math.random() * 2 - 1) * SPAWN_SPREAD / Math.hypot(direction.x, direction.y);
+		const start = this.diceScene.areaToWorld({ x: from.x - direction.y * side, y: from.y + direction.x * side });
+		const margin = this.diceScene.display.scale;
+		return {
+			x: MathUtils.clamp(start.x + (Math.random() * 2 - 1) * SPAWN_PLANAR_JITTER, min.x + margin, max.x - margin),
+			y: Math.random() * SPAWN_HEIGHT_RANGE + SPAWN_HEIGHT_MIN,
+			z: MathUtils.clamp(start.z + (Math.random() * 2 - 1) * SPAWN_PLANAR_JITTER, min.z + margin, max.z - margin)
+		};
 	}
 
 	// swaps dice faces to match desired result
@@ -441,18 +467,8 @@ export class ThrowEngine {
 		let countNewDice = 0;
 		if (throws && throws.length > 0) {
 			for (const notation of throws) {
-				let vector = {
-					x: (Math.random() * 2 - 0.5) * this.diceScene.display.innerWidth,
-					y: -(Math.random() * 2 - 0.5) * this.diceScene.display.innerHeight
-				};
-				let dist = Math.sqrt(vector.x * vector.x + vector.y * vector.y);
-				let throwingForceModifier = 0.8;
-				switch (this.throwingForce) {
-					case "weak": throwingForceModifier = 0.5; break;
-					case "strong": throwingForceModifier = 1.8; break;
-				}
-				let boost = ((Math.random() + 3) * throwingForceModifier) * dist;
-				this.getVectors(notation, vector, boost, dist);
+				notation.resolvedLaunch = ThrowLaunch.complete(notation.launch, notation.launchSeed);
+				this.getVectors(notation, notation.resolvedLaunch);
 				countNewDice += notation.dice.length;
 			}
 
@@ -487,10 +503,12 @@ export class ThrowEngine {
 		let impulses = null;
 		const thrownPersistentIds = new Set();
 		if (persistentThrowData) {
-			const { heldDice, velocity } = persistentThrowData;
+			const { heldDice, launches } = persistentThrowData;
 			for (const d of heldDice) thrownPersistentIds.add(d.id);
 
-			impulses = this.persistentDiceManager.buildImpulseMap(heldDice, velocity);
+			impulses = {};
+			for (const group of launches)
+				Object.assign(impulses, this.persistentDiceManager.buildImpulseMap(group.heldDice, group.launch));
 
 			const bodyUpdates = [];
 			for (const d of heldDice) {

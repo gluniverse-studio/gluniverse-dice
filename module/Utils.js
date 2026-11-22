@@ -30,7 +30,7 @@ export class Utils {
     }
 
     static DATA_FORMAT_VERSION = "6.4";
-    static RELOAD_REQUIRED_IF_MODIFIED = ["canvasZIndex", "bumpMapping", "useHighDPI", "glow", "antialiasing", "rollingArea", "advancedGlass", "ambiance", "visibility"];
+    static RELOAD_REQUIRED_IF_MODIFIED = ["canvasZIndex", "rollingArea", "ambiance", "visibility"];
 
     /**
      * Check if the user's version is less than a specific target version.
@@ -464,6 +464,7 @@ export class Utils {
         }
         //write the marker before the settings block, it can reload the page
         await DsnSettings.markSaved(game.user, { appearance: !!save.appearance, sfx: !!save.sfxList });
+        let qualityChanged = false;
         if (save.settings) {
             //For each Utils.RELOAD_REQUIRED_IF_MODIFIED check if the value has changed and reload if so
             let settings = game.user.getFlag("dice-so-nice", "settings") ?? {};
@@ -473,11 +474,15 @@ export class Utils {
                     reloadRequired = true;
                 }
             });
+            const before = DsnSettings.CONFIG();
             await game.user.unsetFlag("dice-so-nice", "settings");
             await game.user.setFlag("dice-so-nice", "settings", save.settings);
 
             if (reloadRequired) {
                 window.location.reload();
+            } else {
+                const after = DsnSettings.CONFIG();
+                qualityChanged = DsnSettings.qualityChanged(after, before);
             }
         }
         if (save.diceLibrary) {
@@ -485,6 +490,7 @@ export class Utils {
             await game.user.setFlag("dice-so-nice", "diceLibrary", save.diceLibrary);
             await game.dice3d.diceLibrary.load();
         }
+        if (qualityChanged) game.dice3d.setQuality(null);
         game.socket.emit("module.dice-so-nice", { type: "update", user: game.user.id });
         ui.notifications.info(game.i18n.format("DICESONICE.loadMessage", { name }));
     }

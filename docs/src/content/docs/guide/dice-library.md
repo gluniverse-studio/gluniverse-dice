@@ -16,7 +16,7 @@ The Dice Library is your personal collection of custom dice. Each die you create
 
 From the Dice Library dialog, you can:
 
-- **View** all custom dice you have created for the selected die type.
+- **View** all custom dice you have created for the selected die type, each with a picture.
 - **Create** a new custom die, which opens the [Dice Editor](/foundryvtt-dice-so-nice/guide/dice-editor/).
 - **Edit** an existing die to modify its properties in the Dice Editor.
 - **Duplicate** a die to create a variant based on an existing design.

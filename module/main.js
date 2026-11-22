@@ -702,7 +702,7 @@ Hooks.on("updateChatMessage", (message, updateData, options) => {
         message._dice3dAnimIdCounter = (message._dice3dAnimIdCounter || 0) + 1;
         message._dice3dCurrentAnimId = message._dice3dAnimIdCounter;
         game.dice3d.pipeline._hideNestedParts(message.id);
-        game.dice3d.pipeline.renderRolls(message, message.rolls.slice(options.dsnIndexAddedRoll));
+        game.dice3d.pipeline.renderRolls(message, message.rolls.slice(options.dsnIndexAddedRoll), options.dsnIndexAddedRoll);
     }
 });
 
@@ -712,7 +712,9 @@ Hooks.on("deleteChatMessage", (message) => {
     game.dice3d?.pendingThrows?.onMessageDeleted(message);
 });
 
-Hooks.on("userConnected", (user, connected) => {
+Hooks.on("userConnected", async (user, connected) => {
+    //a rebuild of the box holds it until the persistent dice are back
+    await game.dice3d?.persistent?.rebuilding;
     if (!game.dice3d?.box?.initialized) return;
     if (!connected) {
         game.dice3d.persistent.onUserDisconnected(user.id);

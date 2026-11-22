@@ -1,6 +1,6 @@
 import { World, Material, NaiveBroadphase, ContactMaterial, Body, Plane, Vec3, Sphere, PointToPointConstraint, Cylinder, ConvexPolyhedron } from 'cannon-es';
 import { Vector3 } from 'three';
-import { LEGACY_TO_METERS } from '../engine/SceneConstants.js';
+import { LEGACY_TO_METERS, BARRIERS_SCALE } from '../engine/SceneConstants.js';
 import RegisterPromise from 'webworker-promise/lib/register';
 
 //cannon-es only behaves well at legacy scale (~1000x meters), so the worker
@@ -110,7 +110,7 @@ class PhysicsWorker {
      */
     addBarriers(height, width, margin) {
         this.barriers = [];
-        this.barriersScale = 0.97;
+        this.barriersScale = BARRIERS_SCALE;
         //four walls around the desk: +Z, -Z, +X, -X
         const barriersConfig = [
             { axis: new Vec3(1, 0, 0), angle: Math.PI, position: new Vec3(0, 0, (height - margin.top * 2) * this.barriersScale) },

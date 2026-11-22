@@ -17,6 +17,10 @@ export class PersistentDice {
         //local user's persistent dice data, keyed by persistentId
         this._persistentDiceData = new Map();
         this._restoringDice = false;
+
+        //set while the box is rebuilt: what comes for the persistent dice waits for them to be back
+        this.rebuilding = null;
+        this._running = new Set();
     }
 
     //called on every box build. the manager callbacks can only be set once the box finished initializing
@@ -33,8 +37,97 @@ export class PersistentDice {
         manager.onQueueThrow = (throwData) => this.queue.enqueuePersistent(throwData);
     }
 
+    async _outsideRebuild(operation) {
+        while (this.rebuilding) await this.rebuilding;
+        const running = operation();
+        this._running.add(running);
+        try {
+            return await running;
+        } finally {
+            this._running.delete(running);
+        }
+    }
+
+    closeForRebuild() {
+        this.rebuilding = new Promise(resolve => this._reopen = resolve);
+    }
+
+    openAfterRebuild() {
+        this.rebuilding = null;
+        this._reopen();
+    }
+
+    //nothing running here, and no die in the hand of this player
+    busy() {
+        return this._running.size > 0 || !!this.box.inputHandler?.mouse.constraintDown;
+    }
+
+    async settled() {
+        while (this.busy()) await new Promise(resolve => setTimeout(resolve, 100));
+    }
+
+    //before a rebuild: the place and the rotation of each persistent die, to put it back on the next box
+    takeDice() {
+        const box = this.box;
+        return box.persistentDiceList.map(mesh => {
+            const data = mesh.userData;
+            const container = mesh.parent;
+            return {
+                ...box.persistentDiceManager.spawnInputs.get(mesh),
+                type: mesh.notation.type,
+                opts: {
+                    role: mesh.notation.role,
+                    remotePersistentId: data.persistentId,
+                    ownerUserId: data.ownerUserId,
+                    linkGroupId: data.linkGroupId,
+                    linkGroupSecondary: data.linkGroupSecondary,
+                    digitPlace: data.digitPlace,
+                    guest: data.guest ? { pendingId: data.guestPendingId, reservedForUserId: data.reservedForUserId } : null
+                },
+                lockedBy: data.lockedBy,
+                position: box.diceScene.worldToArea(container.position.x, container.position.z),
+                //the dice are smaller in a smaller window
+                height: container.position.y / this.factory.baseScale,
+                body: container.quaternion.clone(),
+                mesh: mesh.quaternion.clone()
+            };
+        });
+    }
+
+    //no socket message and no flag write: the dice did not change
+    async putBackDice(dice) {
+        const box = this.box;
+        if (!dice.length || !box.ready) return;
+        await box.ready;
+        const locked = [];
+        //no physics step before every die is back: a die lying on another would fall
+        box._preparingThrow = true;
+        try {
+            for (const die of dice) {
+                const world = box.diceScene.areaToWorld(die.position);
+                const pose = { x: world.x, y: die.height * this.factory.baseScale, z: world.z, body: die.body, mesh: die.mesh };
+                const mesh = await box.spawnPersistentDie(die.type, foundry.utils.deepClone(die.appearance), die.position, die.diceLibrary, { ...die.opts, pose });
+                if (mesh && die.lockedBy) {
+                    mesh.userData.lockedBy = die.lockedBy;
+                    locked.push(mesh);
+                }
+            }
+        } finally {
+            box._preparingThrow = false;
+        }
+        if (locked.length) {
+            await box.persistentDiceManager.addRemoteConstraints(locked);
+            box.updateSelectionOutlines();
+        }
+        this.pendingThrows?.refreshEligibility();
+    }
+
     //spawn a persistent die on the tabletop
-    async spawn(type, position = null, opts = {}, synchronize = true) {
+    spawn(type, position = null, opts = {}, synchronize = true) {
+        return this._outsideRebuild(() => this._spawn(type, position, opts, synchronize));
+    }
+
+    async _spawn(type, position = null, opts = {}, synchronize = true) {
         const user = opts.ownerUserId ? game.users.get(opts.ownerUserId) : game.user;
         //raw appearances for socket sync and flag persistence
         const rawAppearances = opts._rawAppearances || DsnSettings.APPEARANCE(user);
@@ -45,7 +138,7 @@ export class PersistentDice {
         if (!position) {
             const config = DsnSettings.CONFIG(user);
             const count = this.box.persistentDiceManager?.countPersistentDiceByOwner(user.id) ?? 0;
-            position = SpawnLayout.computeSpawnPosition(count, count + 1, config.persistentDiceSpawnLocation, this._computeSpawnBounds());
+            position = SpawnLayout.computeSpawnPosition(count, count + 1, config.persistentDiceSpawnLocation);
         }
         this.canvasVisibility.show();
         const mesh = await this.box.spawnPersistentDie(type, appearance, position, diceLibrary, opts);
@@ -54,10 +147,7 @@ export class PersistentDice {
                 data: {
                     persistentId: mesh.userData.persistentId,
                     dieType: type,
-                    positionPct: position || this._toPositionPct(
-                        mesh.parent.position.x,
-                        mesh.parent.position.z
-                    ),
+                    positionPct: position,
                     linkGroupId: opts.linkGroupId || null,
                     linkGroupSecondary: opts.linkGroupSecondary || false,
                     digitPlace: opts.digitPlace ?? null,
@@ -107,7 +197,11 @@ export class PersistentDice {
     }
 
     //remove a persistent die from the tabletop
-    async remove(persistentId, synchronize = true) {
+    remove(persistentId, synchronize = true) {
+        return this._outsideRebuild(() => this._remove(persistentId, synchronize));
+    }
+
+    async _remove(persistentId, synchronize = true) {
         await this._waitForThrowFinalize();
         const wasLocal = this._persistentDiceData.has(persistentId);
         await this.box.removePersistentDie(persistentId);
@@ -162,7 +256,11 @@ export class PersistentDice {
     }
 
     //clear persistent dice. pass { ownerUserId } to limit to one user
-    async clear(opts = {}, synchronize = true) {
+    clear(opts = {}, synchronize = true) {
+        return this._outsideRebuild(() => this._clear(opts, synchronize));
+    }
+
+    async _clear(opts = {}, synchronize = true) {
         await this._waitForThrowFinalize();
         await this.box.clearPersistentDice(opts);
         if (!this.box.rolling) {
@@ -182,7 +280,11 @@ export class PersistentDice {
     }
 
     //remove selected persistent dice (respects ownership)
-    async removeSelected() {
+    removeSelected() {
+        return this._outsideRebuild(() => this._removeSelected());
+    }
+
+    async _removeSelected() {
         await this._waitForThrowFinalize();
         const removedPids = await this.box.removeSelectedPersistentDice();
         if (!this.box.rolling && this.box.persistentDiceList.length === 0) {
@@ -214,38 +316,12 @@ export class PersistentDice {
         ) || null;
     }
 
-    _toPositionPct(worldX, worldZ) {
-        return this.box.toPositionPct(worldX, worldZ);
-    }
-
-    _fromPositionPct(pct) {
-        return this.box.fromPositionPct(pct);
-    }
-
-    _computeSpawnBounds() {
-        const display = this.box.diceScene.display;
-        const cW = display.containerWidth;
-        const cH = display.containerHeight;
-        const iW = display.innerWidth;
-        const iH = display.innerHeight;
-        const barriersScale = 0.97;
-        const sidebarMargin = display.containerMargin?.right || 0;
-
-        const bLeft = -cW * barriersScale;
-        const bRight = (cW - 2 * sidebarMargin) * barriersScale;
-        const bTop = -cH * barriersScale;
-        const bBot = cH * barriersScale;
-
-        return {
-            minX: bLeft / iW + 0.5,
-            maxX: bRight / iW + 0.5,
-            minY: -(bBot / iH) + 0.5,
-            maxY: -(bTop / iH) + 0.5
-        };
-    }
-
     //remote persistent message, already filtered by the socket listener (never our own)
-    async handleMessage(request) {
+    handleMessage(request) {
+        return this._outsideRebuild(() => this._handleMessage(request));
+    }
+
+    async _handleMessage(request) {
         if (!this.box.initialized) {
             if (request.type === "persistent-throw") this._settleOrphanBinds(request.data?.results);
             return;
@@ -326,10 +402,9 @@ export class PersistentDice {
 
         const count = saved.length;
         const spawnLocation = DsnSettings.CONFIG(user).persistentDiceSpawnLocation;
-        const bounds = this._computeSpawnBounds();
         for (let i = 0; i < count; i++) {
             const entry = saved[i];
-            const { x, y } = SpawnLayout.computeSpawnPosition(i, count, spawnLocation, bounds);
+            const { x, y } = SpawnLayout.computeSpawnPosition(i, count, spawnLocation);
             const appearances = entry.appearances || DsnSettings.APPEARANCE(user);
             const role = entry.role || "basic";
             const roleScopes = entry.roleScopes || null;
@@ -386,7 +461,7 @@ export class PersistentDice {
             appearances || DsnSettings.APPEARANCE(user), dieType, DsnSettings._roleNotation(role), this._persistentRoleContext(user, roleScopes)
         );
 
-        await this.spawn(dieType, positionPct, {
+        await this._spawn(dieType, positionPct, {
             ownerUserId: request.user,
             remotePersistentId: persistentId,
             linkGroupId,
@@ -403,12 +478,12 @@ export class PersistentDice {
 
     async _onRemotePersistentRemove(request) {
         const { persistentId } = request.data;
-        await this.remove(persistentId, false);
+        await this._remove(persistentId, false);
     }
 
     async _onRemotePersistentClear(request) {
         const { ownerUserId } = request.data;
-        await this.clear(ownerUserId ? { ownerUserId } : {}, false);
+        await this._clear(ownerUserId ? { ownerUserId } : {}, false);
     }
 
     async _onRemotePersistentPickup(request) {
@@ -463,7 +538,7 @@ export class PersistentDice {
             if (!mesh) continue;
             //ignore late-arriving moves for already-released dice
             if (!mesh.userData?.lockedBy) continue;
-            const world = this._fromPositionPct(entry);
+            const world = this.box.diceScene.areaToWorld(entry);
             mesh.userData.remoteMoveTarget = { x: world.x, z: world.z };
         }
     }
@@ -505,8 +580,8 @@ export class PersistentDice {
     }
 
     async _onRemotePersistentThrow(request) {
-        const { velocityPct, results } = request.data;
-        if (!Array.isArray(results) || !velocityPct) return;
+        const { launch, results } = request.data;
+        if (!Array.isArray(results) || !launch) return;
 
         //look up local meshes and map forced results
         const heldDice = [];
@@ -542,18 +617,11 @@ export class PersistentDice {
         await this.box.persistentDiceManager.removeRemoteConstraints(heldDice);
         this.box.updateSelectionOutlines();
 
-        //convert velocity from pct to world units
-        const velocity = {
-            x: velocityPct.x * this.box.display.innerWidth,
-            y: velocityPct.y * this.box.display.innerHeight,
-            z: velocityPct.z || 0
-        };
-
         //thrower's SFX config for remote playback
         const throwerUser = game.users.get(request.user);
         const sfxList = throwerUser ? DsnSettings.ALL_CUSTOMIZATION(throwerUser).specialEffects || [] : [];
 
         //route through queue for serialized execution
-        await this.box.replayRemoteThrow(heldDice, velocity, forcedByMesh, sfxList);
+        await this.box.replayRemoteThrow(heldDice, launch, forcedByMesh, sfxList);
     }
 }

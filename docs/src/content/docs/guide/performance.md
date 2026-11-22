@@ -3,7 +3,7 @@ title: Display
 description: Configure ambiance, rendering quality, and visual effects.
 ---
 
-The Display tab controls the visual rendering of your 3D dice, from ambient lighting to performance-related quality settings.
+The Display tab controls the visual rendering of your 3D dice, from ambient lighting to performance-related quality settings. Your changes apply when you save. Only a change of **Ambiance** needs a reload.
 
 ![Display tab](../../../assets/display-tab.webp)
 
@@ -19,6 +19,8 @@ Game systems and modules can add more ambiances to this list.
 ## Quality Preset
 
 - **Image Quality** - Choose from quality presets (Low, Medium, High) that automatically configure the settings below. You can also adjust each setting individually after selecting a preset, the preset then shows *Custom*.
+
+A game system or a module can change the display quality for a session. A notice above **Image Quality** tells you when it does: your own settings come back after a reload, or as soon as you save a change to them.
 
 ## Rendering Settings
 

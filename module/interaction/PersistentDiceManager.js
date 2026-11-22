@@ -1,7 +1,8 @@
 import { SFXFormulaMatcher } from '../sfx/SFXFormulaMatcher.js';
 import { DiceNotation, COMPOUND_DICE } from '../DiceNotation.js';
 import { DiceEvents } from '../engine/DiceEvents.js';
-import { LEGACY_TO_METERS, GRAB_LIFT_PERSISTENT } from '../engine/SceneConstants.js';
+import { LEGACY_TO_METERS, GRAB_LIFT_PERSISTENT, THROW_LOFT_Y } from '../engine/SceneConstants.js';
+import { ThrowLaunch } from '../throw/ThrowLaunch.js';
 
 import {
 	Euler,
@@ -21,6 +22,8 @@ export class PersistentDiceManager {
 		this.throwEngine = null;
 
 		this.persistentDiceList = [];
+		//to put the dice back after a rebuild
+		this.spawnInputs = new WeakMap();
 		this.selectedPersistentDiceIds = new Set();
 		this.persistentDiceVisibility = "all";
 
@@ -64,18 +67,13 @@ export class PersistentDiceManager {
 			return null;
 		}
 
+		const spawnAppearance = foundry.utils.deepClone(appearance);
 		const result = await this.throwEngine.createDiceMesh(type, appearance, diceLibrary, this._getPersistentTextureCache());
 		if (!result) return null;
 		const { dicemesh, diceobj, mass } = result;
+		this.spawnInputs.set(dicemesh, { appearance: spawnAppearance, diceLibrary });
 
-		let posX, posY;
-		if (position) {
-			posX = (position.x - 0.5) * this.diceScene.display.innerWidth;
-			posY = -(position.y - 0.5) * this.diceScene.display.innerHeight;
-		} else {
-			posX = (Math.random() - 0.5) * this.diceScene.display.innerWidth * 0.5;
-			posY = -(Math.random() - 0.5) * this.diceScene.display.innerHeight * 0.5;
-		}
+		const { x: posX, z: posY } = this.diceScene.areaToWorld(position);
 
 		//axis must be zero or normalized (cannon-es NaN otherwise)
 		const vectordata = {
@@ -86,6 +84,11 @@ export class PersistentDiceManager {
 			angle: { x: Math.random() * Math.PI * 2, y: Math.random() * Math.PI * 2, z: Math.random() * Math.PI * 2 },
 			axis: { x: 0, y: 0, z: 0, a: 0 }
 		};
+		if (opts.pose) {
+			vectordata.pos = { x: opts.pose.x, y: opts.pose.y, z: opts.pose.z };
+			vectordata.angle = { x: 0, y: 0, z: 0 };
+			vectordata.axis = PersistentDiceManager._axisAngle(opts.pose.body);
+		}
 
 		dicemesh.notation = vectordata;
 		dicemesh.result = null;
@@ -131,6 +134,11 @@ export class PersistentDiceManager {
 		}
 		objectContainer.add(dicemesh);
 		objectContainer.position.set(vectordata.pos.x, vectordata.pos.y, vectordata.pos.z);
+		if (opts.pose) {
+			objectContainer.quaternion.copy(opts.pose.body);
+			//the face swap is on the mesh, not on the container
+			dicemesh.quaternion.copy(opts.pose.mesh);
+		}
 		this.diceScene.scene.add(objectContainer);
 
 		this.persistentDiceList.push(dicemesh);
@@ -147,6 +155,15 @@ export class PersistentDiceManager {
 		DiceEvents.spawn(dicemesh);
 
 		return dicemesh;
+	}
+
+	//the worker builds the rotation of a body from an axis and a fraction of a turn
+	static _axisAngle(quaternion) {
+		const sign = quaternion.w < 0 ? -1 : 1;
+		const angle = 2 * Math.acos(Math.min(1, sign * quaternion.w));
+		const s = Math.sin(angle / 2);
+		if (s < 1e-6) return { x: 0, y: 0, z: 0, a: 0 };
+		return { x: sign * quaternion.x / s, y: sign * quaternion.y / s, z: sign * quaternion.z / s, a: angle / (2 * Math.PI) };
 	}
 
 	_forwardPendingBind(dicemesh) {
@@ -465,22 +482,18 @@ export class PersistentDiceManager {
 		}
 
 		const persistentIds = heldDice.map(d => d.userData.persistentId);
-		const velocityPct = {
-			x: velocity.x / this.diceScene.display.innerWidth,
-			y: velocity.y / this.diceScene.display.innerHeight,
-			z: velocity.z || 0
-		};
+		const launch = ThrowLaunch.fromVelocity(velocity, this.diceScene.display);
 
 		const interactive = game.dice3d?.pendingThrows?.claimThrow(heldDice, primaries, secondariesByLinkGroup);
 		if (interactive) {
 			if (this.onPersistentEvent) {
 				this.onPersistentEvent("throw", {
-					data: { persistentIds: interactive.dice.map(d => d.userData.persistentId), velocityPct, results: interactive.results }
+					data: { persistentIds: interactive.dice.map(d => d.userData.persistentId), launch, results: interactive.results }
 				});
 			}
 			let queued;
 			if (this.onQueueThrow)
-				queued = this.onQueueThrow({ heldDice: interactive.dice, velocity, forcedByMesh: interactive.forcedByMesh, roll: null, primaries: primaries.filter(d => interactive.dice.includes(d)) });
+				queued = this.onQueueThrow({ heldDice: interactive.dice, launch, forcedByMesh: interactive.forcedByMesh, roll: null, primaries: primaries.filter(d => interactive.dice.includes(d)) });
 			else
 				console.warn("[Dice So Nice] throwPersistentDice: onQueueThrow not wired, throw dropped");
 			const rest = heldDice.filter(d => !interactive.dice.includes(d));
@@ -535,23 +548,23 @@ export class PersistentDiceManager {
 				});
 			}
 			this.onPersistentEvent("throw", {
-				data: { persistentIds, velocityPct, results, rollFormula }
+				data: { persistentIds, launch, results, rollFormula }
 			});
 		}
 
 		//route to queue (Accumulator) for serialized execution
 		if (this.onQueueThrow) {
-			return this.onQueueThrow({ heldDice, velocity, forcedByMesh, roll, primaries });
+			return this.onQueueThrow({ heldDice, launch, forcedByMesh, roll, primaries });
 		}
 
 		console.warn("[Dice So Nice] throwPersistentDice: onQueueThrow not wired, throw dropped");
 	}
 
 	//replay a persistent throw from another client (no Roll, no chat)
-	async replayRemoteThrow(heldDice, velocity, forcedByMesh, sfxList = []) {
+	async replayRemoteThrow(heldDice, launch, forcedByMesh, sfxList = []) {
 		if (!heldDice || heldDice.length === 0) return;
 
-		const throwData = { heldDice, velocity, forcedByMesh, roll: null, primaries: heldDice, sfxList };
+		const throwData = { heldDice, launch, forcedByMesh, roll: null, primaries: heldDice, sfxList };
 
 		//route to queue for serialized execution
 		if (this.onQueueThrow) {
@@ -567,9 +580,11 @@ export class PersistentDiceManager {
 	}
 
 	//build impulse map for a persistent throw (shared velocity, random angular per die)
-	buildImpulseMap(heldDice, velocity) {
+	buildImpulseMap(heldDice, launch) {
 		const ANGULAR_SPEED_TUMBLE = 50;
 		const ANGULAR_SPEED_SPIN = 20;
+		const planar = ThrowLaunch.velocity(launch, this.diceScene.display, 1);
+		const velocity = { x: planar.x, y: THROW_LOFT_Y, z: planar.z };
 		const impulses = {};
 		for (const d of heldDice) {
 			impulses[d.id] = {

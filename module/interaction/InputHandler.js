@@ -5,7 +5,7 @@ import {
 	Vector2,
 	Vector3
 } from 'three';
-import { LEGACY_TO_METERS, GRAB_LIFT_EPHEMERAL, GRAB_LIFT_PERSISTENT } from '../engine/SceneConstants.js';
+import { LEGACY_TO_METERS, GRAB_LIFT_EPHEMERAL, GRAB_LIFT_PERSISTENT, THROW_LOFT_Y } from '../engine/SceneConstants.js';
 
 //drag planes at each lift height (avoids per-frame allocations)
 const DRAG_PLANE_PERSISTENT = new Plane(new Vector3(0, 1, 0), -GRAB_LIFT_PERSISTENT);
@@ -18,7 +18,6 @@ const REMOTE_SNAP_THRESHOLD = 0.1 * LEGACY_TO_METERS;
 
 const THROW_VELOCITY_THRESHOLD = 800 * LEGACY_TO_METERS;
 const MIN_THROW_VELOCITY = 1200 * LEGACY_TO_METERS;
-const THROW_LOFT_Y = 2333 * LEGACY_TO_METERS;
 
 export class InputHandler {
 
@@ -188,7 +187,7 @@ export class InputHandler {
 								const cz = container ? container.position.z : positions[d.id].z;
 								movePositions.push({
 									persistentId: d.userData.persistentId,
-									...this.toPositionPct(cx, cz)
+									...this.diceScene.worldToArea(cx, cz)
 								});
 							}
 							this.onPersistentEvent("move", {
@@ -616,21 +615,6 @@ export class InputHandler {
 		}
 
 		return { x: vx, y: THROW_LOFT_Y, z: vz };
-	}
-
-	//world (x, z) → normalized [0,1] percentage
-	toPositionPct(worldX, worldZ) {
-		return {
-			x: (worldX / this.diceScene.display.innerWidth) + 0.5,
-			y: -(worldZ / this.diceScene.display.innerHeight) + 0.5
-		};
-	}
-
-	fromPositionPct(pct) {
-		return {
-			x: (pct.x - 0.5) * this.diceScene.display.innerWidth,
-			z: -(pct.y - 0.5) * this.diceScene.display.innerHeight
-		};
 	}
 
 	//visibility flag read from DiceBox (set by DiceBox after construction)
