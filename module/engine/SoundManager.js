@@ -103,6 +103,16 @@ export class SoundManager {
             this.playAudioSprite(sound[0], sound[1], strength);
     }
 
+    //no fallback to the player's surface: an object without table sounds is silent
+    playObjectSound(soundsId, strength) {
+        if (!this.sounds) return;
+        const list = this.sets.get(soundsId)?.table;
+        if (list?.length) {
+            const [source, sound] = list[Math.floor(Math.random() * list.length)];
+            this.playAudioSprite(source, sound, strength);
+        }
+    }
+
     selectSound(source, sounds) {
         const list = this._soundList(source, sounds);
         return list?.length ? list[Math.floor(Math.random() * list.length)] : null;

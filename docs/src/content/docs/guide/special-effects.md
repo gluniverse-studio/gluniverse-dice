@@ -46,7 +46,7 @@ The **When** dropdown sets when the effect plays, in Basic and Advanced mode:
 
 - **When it lands**: when the die finishes rolling. This is the default.
 - **When it is thrown**: as soon as the die appears, while it rolls.
-- **When it hits something**: each time the die hits another die, the table or the edge of the roll area while it rolls.
+- **When it hits something**: each time the die hits another die, the table, the edge of the roll area or an object a module put on the tabletop, while it rolls.
 
 Effects that play when the die is thrown or when it hits something don't delay the chat message. On a big roll, the dice hit things many times: pick a short effect for **When it hits something**.
 

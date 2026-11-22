@@ -1,4 +1,3 @@
-import { emissive } from "three/tsl";
 import { AssetsLoader } from "../AssetsLoader.js";
 
 export const TEXTURELIST = {

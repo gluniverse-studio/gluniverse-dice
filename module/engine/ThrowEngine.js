@@ -62,6 +62,9 @@ export class ThrowEngine {
 
 		//set by DiceBox - reference to persistent dice array for simulateThrow
 		this.persistentDiceList = [];
+
+		//set by game.dice3d.tabletopObjects - group of the tabletop objects in the scene
+		this.objectGroup = null;
 	}
 
 	vectorRand({ x, y }) {
@@ -716,7 +719,7 @@ export class ThrowEngine {
 					return true;
 			}
 		}
-		return false;
+		return !!this.objectGroup?.children.length && DiceScene.needsFrames(this.objectGroup);
 	}
 
 	fireResultEvents() {

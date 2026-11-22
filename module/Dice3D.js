@@ -16,6 +16,7 @@ import { DiceLibrary } from './engine/DiceLibrary.js';
 import { CustomDiceTerms } from './engine/CustomDiceTerms.js';
 import { PendingThrowManager } from './interaction/PendingThrowManager.js';
 import { PersistentDice } from './interaction/PersistentDice.js';
+import { TabletopObjects } from './interaction/TabletopObjects.js';
 import { AnimationQueue } from './throw/AnimationQueue.js';
 import { ThrowPipeline } from './throw/ThrowPipeline.js';
 import { RollDuration } from './throw/RollDuration.js';
@@ -245,6 +246,23 @@ export class Dice3D {
     }
 
     /**
+     * Add an object to the tabletop. If an object with the same id is already on the tabletop, the object is not added.
+     * @param {TabletopObject} object
+     * @returns {Promise} resolved when the model of the object is loaded
+     */
+    addTabletopObject(object) {
+        return this.tabletopObjects.add(object);
+    }
+
+    /**
+     * Remove an object from the tabletop
+     * @param {String} id
+     */
+    removeTabletopObject(id) {
+        this.tabletopObjects.remove(id);
+    }
+
+    /**
      * Add a new type if SFX trigger that can be customized by users.
      * This trigger can then be pulled by a system, a module or a macro
      * @param {String} id : Identifier of the trigger, ex: fate3df
@@ -345,7 +363,8 @@ export class Dice3D {
         const canvasVisibility = {
             show: () => this._beforeShow(),
             hide: () => this._afterShow(),
-            hideNow: () => this._hideCanvas()
+            hideNow: () => this._hideCanvas(),
+            showInPlace: () => this._showCanvas()
         };
         //resolved at the end of the startup: fonts loaded, persistent dice restored
         this._startup = new Promise(resolve => this._startupEnded = resolve);
@@ -356,6 +375,7 @@ export class Dice3D {
         this.heldRolls = new AnimationQueue({ canvasVisibility: { show() {}, hide() {} }, isEnabled: () => !DsnSettings.isPausedByCombat() });
         this.persistent = new PersistentDice({ pendingThrows: this.pendingThrows, canvasVisibility, queue: this.queue });
         this.pipeline = new ThrowPipeline({ queue: this.queue, heldRolls: this.heldRolls, pendingThrows: this.pendingThrows });
+        this.tabletopObjects = new TabletopObjects({ canvasVisibility });
         this.pendingThrows.pipeline = this.pipeline;
         this.pendingThrows.persistent = this.persistent;
         this.pictures = new DiePictures({ queue: this.queue, startup: this._startup });
@@ -543,6 +563,7 @@ export class Dice3D {
         this.pipeline.attach(this.box, this.DiceFactory);
         this.pendingThrows.attach(this.box);
         this.pictures.attach(this.box);
+        this.tabletopObjects.attach(this.box);
     }
 
     //the quality of setQuality goes over the saved settings, never into them, so a save can't write it
@@ -661,8 +682,8 @@ export class Dice3D {
         this.canvas.style.zIndex = zIndex;
         await this.box.ready;
         await this.persistent.putBackDice(keptDice);
-        //a click on the canvas during the rebuild may have hidden it
-        this.canvas.style.display = display;
+        //a click on the canvas during the rebuild may have hidden it, and a persistent tabletop object may have been added meanwhile
+        this.canvas.style.display = this.box.keepsCanvas ? "" : display;
     }
 
     _installWelcomeButtons() {
@@ -751,7 +772,7 @@ export class Dice3D {
         const hideCanvasAndClear = () => {
             const config = DsnSettings.CONFIG();
             if (!config.hideAfterRoll && this.canvas.style.display !== "none" && !this.box.rolling) {
-                if (this.box.persistentDiceList.length === 0) {
+                if (!this.box.keepsCanvas) {
                     this.canvas.style.display = "none";
                 }
                 this.box.clearAll();
@@ -1078,7 +1099,7 @@ export class Dice3D {
                 clearTimeout(this.timeoutHandle);
                 this.timeoutHandle = setTimeout(() => {
                     if (!this.box.rolling) {
-                        const hasPersistentDice = this.box.persistentDiceList.length > 0;
+                        const hasPersistentDice = this.box.keepsCanvas;
                         if (DsnSettings.CONFIG().hideFX === 'none') {
                             if (!hasPersistentDice) {
                                 this.canvas.style.display = "none";
@@ -1109,7 +1130,8 @@ export class Dice3D {
         this.canvas.style.transition = `opacity ${duration}ms ease`;
         this.canvas.style.opacity = "0";
         this._canvasFadeTimer = setTimeout(() => {
-            this.canvas.style.display = "none";
+            //a persistent tabletop object can be added during the fade
+            if (!this.box.keepsCanvas) this.canvas.style.display = "none";
             this.canvas.style.transition = "";
             this.canvas.style.opacity = "";
             this._canvasFadeTimer = null;
@@ -1132,6 +1154,14 @@ export class Dice3D {
     _hideCanvas() {
         if (this.canvas && this.canvas.style.display !== "none") {
             this.canvas.style.display = "none";
+        }
+    }
+
+    //unlike _beforeShow, the canvas is not raised over the open windows
+    _showCanvas() {
+        if (this.canvas.style.display === "none") {
+            this.canvas.style.display = "";
+            this.canvas.style.opacity = "";
         }
     }
 }

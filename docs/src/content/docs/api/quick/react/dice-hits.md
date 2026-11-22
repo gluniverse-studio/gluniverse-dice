@@ -1,13 +1,13 @@
 ---
 title: React when a die hits something
-description: Know when a die hits another die, the table or the edge of the roll area, where and how hard.
+description: Know when a die hits another die, the table, the edge of the roll area or a tabletop object, where and how hard.
 ---
 
 The `diceSoNiceDiceCollide` hook is called each time a die hits something, while it rolls or when a die on the table is moved or dropped, whatever its dice system. You get the die, what it hit, the contact point and how hard the hit was.
 
 ```javascript
 Hooks.on('diceSoNiceDiceCollide', ({ dice, kind, other, position, strength }) => {
-    // kind is "dice", "table" or "wall", other is the other die for "dice"
+    // kind is "dice", "table", "wall" or "object", other is the other die for "dice", the tabletop object for "object"
     if (kind === 'table' && strength > 0.5)
         console.log('A hard landing at', position);
 });

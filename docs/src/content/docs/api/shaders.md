@@ -74,6 +74,6 @@ Should your shader modification in `registerBeforeShaderCompileCallback` need a 
 By default, Dice So Nice will use the uncompiled fragmentShader and vertexShader strings as the key.
 
 ## Animations
-On top of shader animations, Dice So Nice will also call in its render loop the update method of any ThreeJS [AnimationMixer](https://threejs.org/docs/index.html#api/en/animation/AnimationMixer) found on a mesh or a material.
+On top of shader animations, Dice So Nice will also call in its render loop the update method of any ThreeJS [AnimationMixer](https://threejs.org/docs/index.html#api/en/animation/AnimationMixer) found on a mesh, a material or the model of a [tabletop object](/foundryvtt-dice-so-nice/api/tabletop-objects/#animation).
 
 Keep in mind that a material can be shared by multiple dice mesh as long as they share the exact same `appearance`, system settings included.

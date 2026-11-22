@@ -86,7 +86,7 @@ Default lines only go to players who never saved their special effects.
 
 ## Effects while the dice roll
 
-By default, an effect plays when its die lands. With `moment: 'throw'`, it starts as soon as the die is thrown and can follow it while it rolls, for a trail for example. With `moment: 'collide'`, it plays each time the die hits another die, the table or the edge of the roll area while it rolls.
+By default, an effect plays when its die lands. With `moment: 'throw'`, it starts as soon as the die is thrown and can follow it while it rolls, for a trail for example. With `moment: 'collide'`, it plays each time the die hits another die, the table, the edge of the roll area or a [tabletop object](/foundryvtt-dice-so-nice/api/tabletop-objects/) while it rolls.
 
 ```javascript
 Hooks.once('diceSoNiceReady', (dice3d) => {
@@ -159,7 +159,7 @@ Then, you need to override at least the `init` and `play` methods:
 
 Please check our [Special Effects classes](https://gitlab.com/riccisi/foundryvtt-dice-so-nice/-/tree/master/module/sfx?ref_type=heads) to see what is currently possible.
 
-It is also possible to import the ThreeJS library to directly interact with the 3D engine and create whatever you can imagine.
+It is also possible to import the ThreeJS library to directly interact with the 3D engine and create whatever you can imagine. Import it from `../dice-so-nice/libs/three.module.min.js`, like in the demo below: it is the copy Dice So Nice renders with.
 
 Finally, you need to register your class to the Dice So Nice module using this API call:
 

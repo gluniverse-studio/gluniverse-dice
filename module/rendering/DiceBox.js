@@ -57,6 +57,9 @@ export class DiceBox {
 		this.debugMode = false;
 		this.initialized = false;
 		this.ready = null;
+
+		//set by game.dice3d.tabletopObjects once the box is ready
+		this.tabletopObjects = null;
 	}
 
 	//getters delegating to DiceScene
@@ -87,6 +90,10 @@ export class DiceBox {
 
 	get persistentDiceVisibility() {
 		return this.persistentDiceManager ? this.persistentDiceManager.persistentDiceVisibility : "all";
+	}
+
+	get keepsCanvas() {
+		return this.persistentDiceList.length > 0 || !!this.tabletopObjects?.hasPersistent();
 	}
 
 	//getters for SFX duck-typing contract (SFX subclasses access box.volume, box.shadows, box.muteSoundSecretRolls)
@@ -240,6 +247,7 @@ export class DiceBox {
 		if (this.config.boxType == "board") {
 			this.dicefactory.setScale(this.display.scale);
 		}
+		this.tabletopObjects?.layout();
 
 		this.dicefactory.setQualitySettings(config);
 
@@ -275,6 +283,7 @@ export class DiceBox {
 		if (this.physicsWorker) {
 			this.physicsWorker.exec('updateBarriers', newDimensions);
 		}
+		this.tabletopObjects?.layout();
 	}
 
 	updateScale(scale = 100, autoscale = false) {
@@ -282,6 +291,7 @@ export class DiceBox {
 		if (this.config.boxType == "board") {
 			this.dicefactory.setScale(this.display.scale);
 		}
+		this.tabletopObjects?.layout();
 	}
 
 
@@ -292,11 +302,7 @@ export class DiceBox {
 		const dicemesh = await this.persistentDiceManager.spawnPersistentDie(type, appearance, position, diceLibrary, opts);
 		if (!dicemesh) return null;
 
-		//ensure ticker is running
-		if (!this.throwEngine.running) {
-			Utils.removeTicker(this.animateThrow);
-			canvas.app.ticker.add(this.animateThrow, this);
-		}
+		this.startLoop();
 
 		this.isVisible = true;
 
@@ -308,14 +314,29 @@ export class DiceBox {
 		return dicemesh;
 	}
 
+	startLoop() {
+		if (this.throwEngine.running) return;
+		Utils.removeTicker(this.animateThrow);
+		canvas.app.ticker.add(this.animateThrow, this);
+	}
+
+	stopLoopIfIdle() {
+		if (!this.throwEngine.rolling && !this._preparingThrow && !this._needsLoop())
+			Utils.removeTicker(this.animateThrow);
+	}
+
+	_needsLoop() {
+		return this.diceScene.animatedDiceDetected || (this.allowInteractivity && (this.throwEngine.deadDiceList.length + this.throwEngine.diceList.length) > 0) || DiceSFXManager.renderQueue.length > 0 || this.persistentDiceList.length > 0 || this.fadingDice.length > 0;
+	}
+
 	async removePersistentDie(persistentId) {
 		if (!this.persistentDiceManager) return;
 		await this.persistentDiceManager.removePersistentDie(persistentId);
 
 		//clean up if no more dice
 		if (this.persistentDiceList.length === 0 && !this.throwEngine.rolling && this.throwEngine.diceList.length === 0 && this.throwEngine.deadDiceList.length === 0 && this.fadingDice.length === 0) {
-			Utils.removeTicker(this.animateThrow);
-			this.isVisible = false;
+			if (!this.tabletopObjects?.keepsFrames()) Utils.removeTicker(this.animateThrow);
+			if (!this.keepsCanvas) this.isVisible = false;
 		}
 
 		this.renderScene();
@@ -438,8 +459,8 @@ export class DiceBox {
 			if (this.fadingDice.length === 0 && this.persistentDiceList.length === 0 && !this.throwEngine.rolling) {
 				//one last frame without the faded meshes, otherwise the canvas keeps the half-transparent one
 				this.renderScene();
-				Utils.removeTicker(this.animateThrow);
-				this.isVisible = false;
+				if (!this.tabletopObjects?.keepsFrames()) Utils.removeTicker(this.animateThrow);
+				if (!this.keepsCanvas) this.isVisible = false;
 			}
 		}
 
@@ -490,7 +511,7 @@ export class DiceBox {
 					}
 					this.throwEngine.rolling = false;
 					this.throwEngine.callback(this.throwEngine.throws);
-					if (!this.diceScene.animatedDiceDetected && !(this.allowInteractivity && (this.throwEngine.deadDiceList.length + this.throwEngine.diceList.length) > 0) && !DiceSFXManager.renderQueue.length && this.persistentDiceList.length === 0 && this.fadingDice.length === 0)
+					if (!this._needsLoop())
 						Utils.removeTicker(this.animateThrow);
 				}).catch(err => {
 					//in case of an unexpected failing sfx or worker call, we make sure to unstuck the queue
@@ -528,14 +549,14 @@ export class DiceBox {
 			delete die.persistentThrow;
 		}
 		//keep ticker alive if persistent dice or fading dice exist
-		if (this.persistentDiceList.length === 0 && this.fadingDice.length === 0) {
+		if (this.persistentDiceList.length === 0 && this.fadingDice.length === 0 && !this.tabletopObjects?.keepsFrames()) {
 			Utils.removeTicker(this.animateThrow);
 		}
 
 		this.renderScene();
 
 		//keep canvas visible if persistent dice exist
-		if (this.persistentDiceList.length === 0) {
+		if (!this.keepsCanvas) {
 			this.isVisible = false;
 		}
 	}
@@ -619,6 +640,7 @@ export class DiceBox {
 			}
 			this.renderer.info.reset();
 		}
+		if (this.tabletopObjects?.listensFrames) this.tabletopObjects.fireFrame();
 		this.diceScene.renderScene();
 	}
 

@@ -205,7 +205,7 @@ export class PersistentDice {
         await this._waitForThrowFinalize();
         const wasLocal = this._persistentDiceData.has(persistentId);
         await this.box.removePersistentDie(persistentId);
-        if (this.box.persistentDiceList.length === 0 && !this.box.rolling) {
+        if (!this.box.keepsCanvas && !this.box.rolling) {
             this.canvasVisibility.hide();
         }
         if (synchronize) {
@@ -249,7 +249,7 @@ export class PersistentDice {
         if (!hasEphemeral) return false;
 
         await box.clearAll();
-        if (box.persistentDiceList.length === 0) {
+        if (!box.keepsCanvas) {
             this.canvasVisibility.hideNow();
         }
         return true;
@@ -287,7 +287,7 @@ export class PersistentDice {
     async _removeSelected() {
         await this._waitForThrowFinalize();
         const removedPids = await this.box.removeSelectedPersistentDice();
-        if (!this.box.rolling && this.box.persistentDiceList.length === 0) {
+        if (!this.box.rolling && !this.box.keepsCanvas) {
             this.canvasVisibility.hide();
         }
         let localChanged = false;

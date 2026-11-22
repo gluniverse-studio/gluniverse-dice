@@ -91,7 +91,7 @@ export class DiceScene {
 	static needsFrames(object) {
 		let needed = false;
 		object.traverse(obj => {
-			if (!needed && (obj.mixer || obj.material?.mixer || obj.material?.userData?.animated))
+			if (!needed && (obj.mixer || obj.material?.mixer || obj.material?.userData?.animated || obj.userData?.animated))
 				needed = true;
 		});
 		return needed;
@@ -547,8 +547,10 @@ export class DiceScene {
 
 			let hasEmissive = false;
 			let black = this._bloomBlackColor;
+			//a mesh out of the bloom layer is drawn black in the bloom pass, its emissive color doesn't count (tabletop objects)
+			const bloomLayer = this._bloomLayer;
 			this.scene.traverseVisible(function (object) {
-				if (object.material && object.material.emissive != undefined && !object.material.emissive.equals(black)) {
+				if (object.material && object.material.emissive != undefined && !object.material.emissive.equals(black) && bloomLayer.test(object.layers)) {
 					hasEmissive = true;
 					return;
 				}

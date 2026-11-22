@@ -5,7 +5,7 @@ description: API for reacting when a die spawns, hits something, lands, is click
 
 Dice So Nice will trigger 5 types of events.
 - When a dice spawn
-- When a dice hits another die, the table or the edge of the roll area
+- When a dice hits another die, the table, the edge of the roll area or a tabletop object
 - When a dice finishes rolling
 - When a dice is clicked
 - When a dice leaves the board
@@ -81,8 +81,8 @@ Hooks.on('diceSoNiceDiceResult', (event) => {
 
 A `COLLIDE` event is triggered each time a die hits something, while it rolls or when a die on the table is moved or dropped. It has the following attributes:
 - **dice** is the die
-- **kind** is what the die hit: `"dice"`, `"table"` or `"wall"` (the edge of the roll area)
-- **other** is the other die for a hit between two dice, `null` otherwise
+- **kind** is what the die hit: `"dice"`, `"table"`, `"wall"` (the edge of the roll area) or `"object"` (a [tabletop object](/foundryvtt-dice-so-nice/api/tabletop-objects/))
+- **other** is the other die for a hit between two dice, the `TabletopObject` for a hit on a tabletop object, `null` otherwise
 - **position** is the contact point in the 3D scene, a three.js `Vector3`
 - **strength** is how hard the hit was, from 0 to 1. A hit that sounds loud is a strong hit
 

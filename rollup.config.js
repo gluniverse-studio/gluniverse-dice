@@ -33,11 +33,16 @@ const config = {
     main: 'module/main.js',
     api: 'module/api.js'
   },
+  //three.js is loaded from the copy in libs, the one packages import, so the page has one instance of it
+  external: ['three'],
   output: {
     dir: 'dist',
     format: 'es',
     entryFileNames: '[name].js',
     chunkFileNames: '[name]-[hash].js',
+    paths: {
+      three: './libs/three.module.min.js'
+    },
     sourcemap: true,
     manualChunks(id) {
       if (id.includes('api.js')) {
@@ -146,7 +151,9 @@ const config = {
         drop_console: true
       }
     }),
+    //an inline worker can't import a file next to it: it keeps its own three.js
     webWorkerLoader({
+      external: [],
       targetPlatform: 'browser',
       preserveSource: !isWatch,
       sourcemap: !isProduction

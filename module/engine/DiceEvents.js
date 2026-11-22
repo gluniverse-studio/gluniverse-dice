@@ -38,7 +38,8 @@ export class DiceEvents {
     }
 
     static hitsWanted() {
-        return DiceSystem._collideListeners > 0 || Hooks.events[DiceEvents.HOOKS[DiceSystem.DICE_EVENT_TYPE.COLLIDE]]?.length > 0;
+        return DiceSystem._collideListeners > 0 || Hooks.events[DiceEvents.HOOKS[DiceSystem.DICE_EVENT_TYPE.COLLIDE]]?.length > 0
+            || game.dice3d.tabletopObjects.wantsHits;
     }
 
     static hit(record, meshById) {
@@ -46,7 +47,11 @@ export class DiceEvents {
         const dicemesh = meshById.get(record.dice);
         if (!dicemesh?.userData.onBoard) return null;
         const other = DiceEvents._other(record, meshById);
-        if (other && !other.userData.onBoard) return null;
+        if (record.kind === "object") {
+            //a tabletop object removed since the throw started gets no hit
+            if (!other) return null;
+            game.dice3d.tabletopObjects.hit(other, dicemesh, record);
+        } else if (other && !other.userData.onBoard) return null;
         const event = { dice: dicemesh, kind: record.kind, other, position: new Vector3(...record.position), strength: record.strength };
         const COLLIDE = DiceSystem.DICE_EVENT_TYPE.COLLIDE;
         DiceEvents.systemOf(dicemesh)?.fire(COLLIDE, event);
@@ -60,6 +65,8 @@ export class DiceEvents {
         switch (record.kind) {
             case "dice":
                 return meshById.get(record.other) ?? null;
+            case "object":
+                return game.dice3d.tabletopObjects.objects.get(record.other) ?? null;
             default:
                 return null;
         }

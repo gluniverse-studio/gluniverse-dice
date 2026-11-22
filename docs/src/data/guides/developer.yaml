@@ -295,6 +295,9 @@ looks-code:
     - label: I want a picture of a die, to show it in my own window
       hint: a theme picker, a dice bag...
       to: die-picture
+    - label: I want my own 3D objects on the tabletop
+      hint: a mascot, a dice tower, things the dice bounce off
+      to: tabletop-objects
 
 theme:
   type: guide
@@ -374,6 +377,12 @@ die-picture:
   page: api/quick/looks/die-picture
   related: [theme, dice-set]
 
+tabletop-objects:
+  type: guide
+  label: Tabletop objects
+  page: api/quick/looks/tabletop-objects
+  related: [models, sounds-environments, object-hits]
+
 # react to dice so nice
 
 react:
@@ -391,6 +400,8 @@ react:
       to: dice-events
     - label: I want to react when a die hits something
       to: dice-hits
+    - label: I want to know when a die hits my object
+      to: object-hits
     - label: I want to follow an interactive throw
       to: interactive-hooks
     - label: I want to get the position of a die on screen
@@ -430,6 +441,13 @@ dice-hits:
   label: Dice hits
   page: api/quick/react/dice-hits
   related: [dice-events, effects-in-flight]
+
+object-hits:
+  type: guide
+  label: Hits on an object
+  page: api/quick/looks/tabletop-objects
+  anchor: hits
+  related: [tabletop-objects, dice-hits]
 
 interactive-hooks:
   type: guide

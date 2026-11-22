@@ -17,6 +17,8 @@ The Preferences tab controls how dice behave during and after a roll.
 - **Millisecs Before Hiding** - Time in milliseconds before dice auto-hide (default: 2000ms). Only visible when Automatically Hide is enabled.
 - **Hide FX** - The visual effect used when dice disappear (fade out, etc.).
 
+Some modules put objects on the tabletop, like a mascot or a dice tower. Dice bounce off them. Some stay on screen when no dice are shown, like persistent dice. **Hide all** hides them too.
+
 ## Sound
 
 - **Sound Effects** - Enable collision sounds with realistic rolling effects.

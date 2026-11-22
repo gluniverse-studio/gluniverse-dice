@@ -1,4 +1,4 @@
-import { World, Material, NaiveBroadphase, ContactMaterial, Body, Plane, Vec3, Sphere, PointToPointConstraint, Cylinder, ConvexPolyhedron } from 'cannon-es';
+import { World, Material, NaiveBroadphase, ContactMaterial, Body, Plane, Vec3, Sphere, PointToPointConstraint, Cylinder, ConvexPolyhedron, Box } from 'cannon-es';
 import { Vector3 } from 'three';
 import { LEGACY_TO_METERS, BARRIERS_SCALE } from '../engine/SceneConstants.js';
 import RegisterPromise from 'webworker-promise/lib/register';
@@ -32,6 +32,8 @@ class PhysicsWorker {
             .operation('simulateThrow', this.simulateThrow.bind(this))
 
             .operation('updateBarriers', this.updateBarriers.bind(this))
+            .operation('setObjects', this.setObjects.bind(this))
+            .operation('removeObjects', this.removeObjects.bind(this))
             .operation('getWorldInfo', this.getWorldInfo.bind(this))
             .operation('setCollisionResponse', this.setCollisionResponse.bind(this));
     }
@@ -44,6 +46,7 @@ class PhysicsWorker {
         this.dice_body_material = new Material();
         this.desk_body_material = new Material();
         this.barrier_body_material = new Material();
+        this.object_body_material = new Material();
 
         this.soundDelay = 2; // time between sound effects in worldstep
         this.animstate = 'throw';
@@ -51,6 +54,7 @@ class PhysicsWorker {
         this.diceConstraints = new Map();
 
         this.diceList = new Map();
+        this.objectList = new Map();
 
         this.world.gravity.set(0, -9.8 * 800, 0);
         this.world.broadphase = new NaiveBroadphase();
@@ -86,7 +90,9 @@ class PhysicsWorker {
         const contactMaterials = [
             { materials: [this.desk_body_material, this.dice_body_material], options: { friction: 0.01, restitution: 0.5 } },
             { materials: [this.barrier_body_material, this.dice_body_material], options: { friction: 0, restitution: 0.95 } },
-            { materials: [this.dice_body_material, this.dice_body_material], options: { friction: 0.01, restitution: 0.7 } }
+            { materials: [this.dice_body_material, this.dice_body_material], options: { friction: 0.01, restitution: 0.7 } },
+            //a die bounces off a tabletop object like off a landed die
+            { materials: [this.object_body_material, this.dice_body_material], options: { friction: 0.01, restitution: 0.7 } }
         ];
 
         for (const { materials, options } of contactMaterials) {
@@ -142,6 +148,64 @@ class PhysicsWorker {
         this.barriers[1].position.set(0, 0, (-h + mb * 2) * this.barriersScale);
         this.barriers[2].position.set((w - mr * 2) * this.barriersScale, 0, 0);
         this.barriers[3].position.set((-w + ml * 2) * this.barriersScale, 0, 0);
+    }
+
+    setObjects(objects) {
+        for (const object of objects) {
+            //one broken collider must not stop the colliders of the other packages
+            try {
+                this._setObject(object);
+            } catch (err) {
+                console.error(`[Dice So Nice] the collider of the tabletop object "${object.id}" can't be built:`, err);
+            }
+        }
+        //wake the dice so they react to what moved under them
+        for (const [, dice] of this.diceList) dice.wakeUp();
+    }
+
+    //an object that only moves keeps its body: on a new body, cannon-es would report the contacts it already has as new hits
+    _setObject({ id, shapes, position, yaw }) {
+        const shapesKey = JSON.stringify(shapes);
+        let body = this.objectList.get(id);
+        if (body?.shapesKey !== shapesKey) {
+            this._removeObject(id);
+            body = new Body({ mass: 0, material: this.object_body_material });
+            for (const shape of shapes) {
+                const resolved = this._objectShape(shape);
+                if (resolved) body.addShape(resolved, new Vec3(shape.position[0] * METERS_TO_LEGACY, shape.position[1] * METERS_TO_LEGACY, shape.position[2] * METERS_TO_LEGACY));
+            }
+            body.objectId = id;
+            body.shapesKey = shapesKey;
+            this.world.addBody(body);
+            this.objectList.set(id, body);
+        }
+        body.position.set(position.x * METERS_TO_LEGACY, 0, position.z * METERS_TO_LEGACY);
+        body.quaternion.setFromAxisAngle(new Vec3(0, 1, 0), yaw);
+        body.aabbNeedsUpdate = true;
+    }
+
+    removeObjects(ids) {
+        for (const id of ids) this._removeObject(id);
+        for (const [, dice] of this.diceList) dice.wakeUp();
+    }
+
+    _removeObject(id) {
+        const body = this.objectList.get(id);
+        if (!body) return;
+        this.world.removeBody(body);
+        this.objectList.delete(id);
+    }
+
+    _objectShape({ type, size, radius, height }) {
+        switch (type) {
+            case "box":
+                return new Box(new Vec3(size[0] / 2 * METERS_TO_LEGACY, size[1] / 2 * METERS_TO_LEGACY, size[2] / 2 * METERS_TO_LEGACY));
+            case "sphere":
+                return new Sphere(radius * METERS_TO_LEGACY);
+            case "cylinder":
+                return new Cylinder(radius * METERS_TO_LEGACY, radius * METERS_TO_LEGACY, height * METERS_TO_LEGACY, 16);
+        }
+        return null;
     }
 
     //create a joint body for a held die, one per addConstraint call
@@ -280,9 +344,11 @@ class PhysicsWorker {
 
         const now = body.world.stepnumber;
         const currentSoundType = body.mass > 0 ? 'dice' : 'table';
+        const object = body.objectId !== undefined;
 
         let sound = null;
-        if (!this.shouldSkipSound(now, currentSoundType)) {
+        //a tabletop object has no mass, like the table, but it plays its own sounds, see TabletopObjects.hit
+        if (!object && !this.shouldSkipSound(now, currentSoundType)) {
             if (body.mass > 0) { // dice to dice collision
                 sound = this.handleDiceCollision(body, target);
             } else { // dice to table collision
@@ -292,10 +358,13 @@ class PhysicsWorker {
         }
 
         const strength = this.hitEvents ? this.hitStrength(body, target) : 0;
-        const hit = strength > 0 && this.canHit(now, target) && this.canHit(now, body);
+        //a hit on a tabletop object has its own limit for each die and object, it doesn't take the place of the other hits of the die
+        const hit = strength > 0 && (object ? this.canHitObject(now, target, body.objectId) : this.canHit(now, target) && this.canHit(now, body));
         if (!sound && !hit) return;
 
-        if (hit) {
+        if (hit && object) {
+            target.objectHits.set(body.objectId, now);
+        } else if (hit) {
             target.lastHit = now;
             if (body.diceId !== undefined) body.lastHit = now;
         }
@@ -304,7 +373,7 @@ class PhysicsWorker {
             step: this.iteration,
             kind: kind,
             dice: target.diceId,
-            other: kind === "dice" ? body.diceId : null,
+            other: kind === "dice" ? body.diceId : kind === "object" ? body.objectId : null,
             position: hit ? this.contactPoint(contact) : null,
             strength: strength,
             sound: sound
@@ -330,8 +399,14 @@ class PhysicsWorker {
         return !(body.lastHit > now - this.soundDelay);
     }
 
+    canHitObject(now, dice, objectId) {
+        dice.objectHits ??= new Map();
+        return !(dice.objectHits.get(objectId) > now - this.soundDelay);
+    }
+
     hitKind(body) {
         if (body.diceId !== undefined) return "dice";
+        if (body.objectId !== undefined) return "object";
         return this.barriers.includes(body) ? "wall" : "table";
     }
 
