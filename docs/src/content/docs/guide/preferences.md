@@ -22,7 +22,9 @@ The Preferences tab controls how dice behave during and after a roll.
 - **Sound Effects** - Enable collision sounds with realistic rolling effects.
 - **Mute all sounds for GM/Blind/Self rolls** - Prevents players from hearing your secret dice through voice chat.
 - **Sound Volume** - Dice sound effect volume. Applied on top of Foundry's "Interface" volume slider.
-- **Table surface for sounds** - The type of surface sound: felt, wood table, wood tray, or metal.
+- **Table surface for sounds** - The type of surface sound: felt, wood table, wood tray, or metal. Game systems and modules can add more surfaces to this list.
+
+Some dice have their own sounds: metal and wood dice, coins, and some of the dice presets and materials added by your game system or a module. When they come with their own table sound, it is used instead of your table surface.
 
 ## Scale and Speed
 

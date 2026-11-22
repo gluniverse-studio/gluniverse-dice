@@ -1,25 +1,6 @@
-export class DiceSystem {
+import { DiceSettings } from './DiceSettings.js';
 
-    //setting scoping is currently useless as there's no good way for the user to set a "local" setting if they are not using this dice set
-    //keeping this for future use
-    static SETTING_SCOPE = {
-        LOCAL: 0, // User specific settings that is not shared with other players
-        SHARED: 1 // User specific settings that is shared with other players
-    }
-
-    static SETTING_TYPE = {
-        BOOLEAN: "boolean",
-        SELECT: "select",
-        COLOR: "color",
-        FILE: "file",
-        RANGE: "range",
-        STRING: "string"
-    }
-
-    static SETTING_FORMATING = {
-        SEPARATOR: "separator",
-        HTML: "html"
-    }
+export class DiceSystem extends DiceSettings {
 
     static DICE_EVENT_TYPE = {
         SPAWN: 0,
@@ -51,13 +32,13 @@ export class DiceSystem {
      * @param {string|null} [group=null] - The group the dice system belongs to.
      */
     constructor(id, name, mode = "default", group = null) {
+        super();
         this._id = id;
         this._name = name;
         this._dice = new DiceMap(this);
         this._mode = mode;
         this._group = group;
 
-        this._settings = [];
         this._scopedSettings = new Map();
         this._roleDefaults = {};
         this._includeRoles = null;
@@ -66,6 +47,8 @@ export class DiceSystem {
         this._registered = false;
 
         this._listeners = [];
+        this._animated = false;
+        this._impactSounds = null;
 
         this._registeredProcessMaterialCallbacks = [];
         this._registeredBeforeShaderCompileCallbacks = [];
@@ -89,6 +72,30 @@ export class DiceSystem {
 
     get group() {
         return this._group;
+    }
+
+    /**
+     * True if the shaders of this system are animated. See setAnimated
+     * @type {boolean}
+     */
+    get animated() {
+        return this._animated;
+    }
+
+    set animated(value) {
+        this._animated = value;
+    }
+
+    /**
+     * Id of the impact sounds used by the dice of this system. See setImpactSounds
+     * @type {string|null}
+     */
+    get impactSounds() {
+        return this._impactSounds;
+    }
+
+    set impactSounds(value) {
+        this._impactSounds = value;
     }
 
     /**
@@ -151,15 +158,31 @@ export class DiceSystem {
         return !this._includeRoles || this._includeRoles.includes(roleId);
     }
 
+    /**
+     * Tell Dice So Nice that the shaders of this system are animated.
+     * The dice are then rendered every frame while they are visible. Without it, the animation freezes once the dice have finished rolling.
+     * @param {boolean} [animated=true]
+     * @return {DiceSystem} this system, for chaining
+     */
+    setAnimated(animated = true) {
+        this._animated = animated;
+        return this;
+    }
+
+    /**
+     * Set the impact sounds of the dice of this system. They replace the sounds of the material.
+     * @param {string} soundsId - id of a set registered with game.dice3d.addImpactSounds
+     * @return {DiceSystem} this system, for chaining
+     */
+    setImpactSounds(soundsId) {
+        this._impactSounds = soundsId;
+        return this;
+    }
+
     _addRoleIds(list, roleIds) {
         const ids = new Set([...(list ?? []), ...roleIds.flat()]);
         //an empty whitelist would hide the system everywhere
         return ids.size ? [...ids] : null;
-    }
-
-    get settings() {
-        const objValues = Object.values(DiceSystem.SETTING_TYPE);
-        return this._settings.filter((setting) => objValues.includes(setting.type));
     }
 
     on(eventType, listener) {
@@ -215,6 +238,8 @@ export class DiceSystem {
             material.userData.diceType = diceType;
             material.userData.system = this.id;
             material.userData.appearance = appearance;
+            if (this._animated)
+                material.userData.animated = true;
         }
         return material;
     }
@@ -238,18 +263,19 @@ export class DiceSystem {
     }
 
     /**
-     * Registers a callback to be called when a material is processed for a dice of this system.
-     * The callback will be called with the diceType, material and appearance as arguments.
-     * @param {function} callback - The callback to be called.
+     * Registers a callback called with (diceType, material, appearance) when the three.js material of a die of this system is created, after the material callbacks.
+     * /!\ Called once per cached material, not once per die: dice with the same type and appearance share it. Don't keep per-die data on it /!\
+     * Careful, the arguments are not in the same order as in registerBeforeShaderCompileCallback.
+     * @param {function} callback
      */
     registerProcessMaterialCallback(callback) {
         this._registeredProcessMaterialCallbacks.push(callback);
     }
     
     /**
-     * Registers a callback to be called when a shader is compiled for a dice of this system.
-     * The callback will be called with the shader, material and appearance as arguments.
-     * @param {function} callback - The callback to be called.
+     * Registers a callback called with (shader, material, diceType, appearance) before the shader of a die of this system is compiled, after the material callbacks.
+     * Use uniforms for setting values: a value written in the shader source compiles a new shader program for each value.
+     * @param {function} callback
      */
     registerBeforeShaderCompileCallback(callback) {
         this._registeredBeforeShaderCompileCallbacks.push(callback);
@@ -291,157 +317,6 @@ export class DiceSystem {
     }
 
     /**
-     * Creates a setting object with the specified type, id, name, scope, value, and additional properties.
-     *
-     * @param {string} type - The type of the setting.
-     * @param {string} id - The unique identifier of the setting.
-     * @param {string} name - The name of the setting.
-     * @param {string} scope - The scope of the setting.
-     * @param {any} value - The value of the setting.
-     * @param {Object} [additionalProperties={}] - Additional properties to be added to the setting object.
-     * @return {Object} The created setting object.
-     */
-    _createSetting(type, id, name, scope, defaultValue, additionalProperties = {}) {
-        //field checks
-        if (!Object.values(DiceSystem.SETTING_TYPE).includes(type) && !Object.values(DiceSystem.SETTING_FORMATING).includes(type)) {
-            throw new Error(`[DiceSystem._createSetting] Invalid setting type: ${type}`);
-        }
-
-        if (!Object.values(DiceSystem.SETTING_SCOPE).includes(scope) && !Object.values(DiceSystem.SETTING_SCOPE).includes(scope)) {
-            throw new Error(`[DiceSystem._createSetting] Invalid setting scope: ${scope}`);
-        }
-
-        if (DiceSystem.SETTING_TYPE.hasOwnProperty(type)) {
-            if (!id) {
-                throw new Error(`[DiceSystem._createSetting] Invalid setting id: ${id}`);
-            }
-
-            if (!name) {
-                throw new Error(`[DiceSystem._createSetting] Invalid setting name: ${name}`);
-            }
-        }
-
-        this._settings.push({
-            type,
-            id,
-            name,
-            defaultValue,
-            scope: scope,
-            ...additionalProperties
-        });
-    }
-
-    /**
-     * Adds a visual separator with an optional title.
-     *
-     * @param {Object} args - The options for the separator.
-     * @param {string} [args.name=""] - The title to display
-     * @return {void}
-     */
-    addSettingSeparator({ name = "" } = {}) {
-        this._createSetting("separator", null, name, DiceSystem.SETTING_SCOPE.LOCAL, null);
-    }
-
-    addSettingHTML({ name }) {
-        this._createSetting("html", null, name, DiceSystem.SETTING_SCOPE.LOCAL, null);
-    }
-
-    /**
-     * Adds a boolean setting
-     *
-     * @param {Object} args - The arguments object.
-     * @param {string} args.id - The unique identifier for the setting.
-     * @param {string} args.name - The name of the setting.
-     * @param {string} args.scope - The scope of the setting.
-     * @param {boolean} [args.defaultValue=false] - The default value of the setting.
-     * @return {void}
-     */
-    addSettingBoolean({ id, name, scope = DiceSystem.SETTING_SCOPE.SHARED, defaultValue = false }) {
-        this._createSetting("boolean", id, name, scope, defaultValue);
-    }
-
-    /**
-     * Adds a color setting
-     *
-     * @param {Object} args - The arguments object.
-     * @param {string} args.id - The unique identifier for the setting.
-     * @param {string} args.name - The name of the setting.
-     * @param {string} args.scope - The scope of the setting.
-     * @param {string} [args.defaultValue=null] - The default value of the setting, in hex format, e.g. "#ffffff".
-     * @return {void}
-     */
-    addSettingColor({ id, name, scope = DiceSystem.SETTING_SCOPE.SHARED, defaultValue = "#ffffff" }) {
-        this._createSetting("color", id, name, scope, defaultValue);
-    }
-
-    /**
-     * Adds a range setting
-     *
-     * @param {Object} args - The arguments object.
-     * @param {string} args.id - The unique identifier for the setting.
-     * @param {string} args.name - The name of the setting.
-     * @param {string} args.scope - The scope of the setting.
-     * @param {number} [args.defaultValue=0] - The default value of the setting.
-     * @param {number} [args.min=0] - The minimum value of the setting.
-     * @param {number} [args.max=100] - The maximum value of the setting.
-     * @param {number} [args.step=1] - The step value of the setting.
-     * @return {void}
-     */
-    addSettingRange({ id, name, scope = DiceSystem.SETTING_SCOPE.SHARED, defaultValue = 0, min = 0, max = 100, step = 1 }) {
-        this._createSetting("range", id, name, scope, defaultValue, { min, max, step });
-    }
-
-    /**
-     * Adds a file setting
-     *
-     * @param {Object} args - The arguments object.
-     * @param {string} args.id - The unique identifier for the setting.
-     * @param {string} args.name - The name of the setting.
-     * @param {string} args.scope - The scope of the setting.
-     * @param {string|null} [args.defaultValue=null] - The default value of the setting.
-     * @return {void}
-     */
-    addSettingFile({ id, name, scope = DiceSystem.SETTING_SCOPE.SHARED, defaultValue = "" }) {
-        // Make sure defaultValue is a string)
-        defaultValue = defaultValue || "";
-        this._createSetting("file", id, name, scope, defaultValue);
-    }
-
-    /**
-     * Adds a select setting
-     *
-     * @param {Object} args - The arguments object.
-     * @param {string} args.id - The unique identifier for the setting.
-     * @param {string} args.name - The name of the setting.
-     * @param {string} args.scope - The scope of the setting.
-     * @param {string|null} [args.defaultValue=null] - The default value of the setting.
-     * @param {Object} [args.options={}] - The options for the select setting.
-     * @param {string} args.options.id - The unique identifier for the option.
-     * @param {string} args.options.label - The label for the option.
-     * @param {string} [args.options.group=null] - The group for the option.
-     * @return {void}
-     */
-    addSettingSelect({ id, name, scope = DiceSystem.SETTING_SCOPE.SHARED, defaultValue = null, options = {} }) {
-        this._createSetting("select", id, name, scope, defaultValue, { options });
-    }
-
-    /**
-     * Adds a string setting.
-     *
-     * @param {Object} options - The options for the setting.
-     * @param {string} options.id - The unique identifier for the setting.
-     * @param {string} options.name - The name of the setting.
-     * @param {string} options.scope - The scope of the setting.
-     * @param {string|null} [options.defaultValue=null] - The default value of the setting.
-     * @return {void}
-     */
-    addSettingString({ id, name, scope = DiceSystem.SETTING_SCOPE.SHARED, defaultValue = "" }) {
-        // Make sure defaultValue is a string
-        defaultValue = defaultValue || "";
-        this._createSetting("string", id, name, scope, defaultValue);
-    }
-
-    /**
      * Retrieves a dice object from the dice array compatible with the given value domain.
      *
      * @param {string} shape - The shape of the dice (unused, kept for compatibility).
@@ -480,148 +355,14 @@ export class DiceSystem {
      * @return {Object} An object containing the HTML content and data for the settings dialog line.
      */
     getSettingsDialogLine(setting, diceType, role = "basic") {
-        let line = {
-            content: "",
-            data: {}
-        };
-        switch (setting.type) {
-            case DiceSystem.SETTING_TYPE.BOOLEAN:
-                line.content = `
-                    <div class="form-group">
-                        <label>${setting.name}</label>
-                        <div class="form-fields">
-                            <input type="checkbox" name="appearance[${diceType}][systemSettings][${setting.id}]" data-dtype="Boolean" {{checked ${setting.id}.value}} />
-                        </div>
-                    </div>
-                `;
-
-                line.data = {
-                    value: this.getScopedSettingValue(diceType, setting.id, role)
-                };
-                break;
-            case DiceSystem.SETTING_TYPE.STRING:
-                line.content = `
-                    <div class="form-group">
-                        <label>${setting.name}</label>
-                        <div class="form-fields">
-                            <input type="text" name="appearance[${diceType}][systemSettings][${setting.id}]" value="{{${setting.id}.value}}" data-dtype="String" />
-                        </div>
-                    </div>
-                `;
-
-                line.data = {
-                    value: this.getScopedSettingValue(diceType, setting.id, role)
-                };
-                break;
-            case DiceSystem.SETTING_TYPE.COLOR:
-                line.content = `
-                    <div class="form-group">
-                        <label>${setting.name}</label>
-                        <div class="form-fields">
-                            <input type="text" data-colorpicker name="appearance[${diceType}][systemSettings][${setting.id}]" value="{{${setting.id}.value}}" data-dtype="String" />
-                            <input type="color" name="appearance[${diceType}][systemSettings][${setting.id}Selector]" value="{{${setting.id}.value}}"
-                                data-edit="appearance[${diceType}][systemSettings][${setting.id}]" data-${setting.id}Selector />
-                        </div>
-                    </div>
-                `;
-
-                line.data = {
-                    value: this.getScopedSettingValue(diceType, setting.id, role)
-                };
-                break;
-            case DiceSystem.SETTING_TYPE.RANGE:
-                line.content = `
-                    <div class="form-group">
-                        <label>${setting.name}</label>
-                        <div class="form-fields">
-                            <input type="range" name="appearance[${diceType}][systemSettings][${setting.id}]" value="{{${setting.id}.value}}" min="{{${setting.id}.min}}" max="{{${setting.id}.max}}" step="{{${setting.id}.step}}" data-dtype="Number">
-                            <span class="range-value">{{${setting.id}.value}}</span>
-                        </div>
-                    </div>
-                `;
-
-                line.data = {
-                    value: this.getScopedSettingValue(diceType, setting.id, role),
-                    min: setting.min,
-                    max: setting.max,
-                    step: setting.step
-                };
-                break;
-            case DiceSystem.SETTING_TYPE.FILE:
-                line.content = `
-                    <div class="form-group">
-                        <label>${setting.name}</label>
-                        <div class="form-fields">
-                            <input type="file" name="appearance[${diceType}][systemSettings][${setting.id}]" value="{{${setting.id}.value}}"
-                                data-edit="appearance[${diceType}][systemSettings][${setting.id}]" data-${setting.id} />
-                        </div>
-                    </div>
-                `;
-
-                line.data = {
-                    value: this.getScopedSettingValue(diceType, setting.id, role)
-                };
-                break;
-            case DiceSystem.SETTING_TYPE.SELECT:
-                line.content = `
-                    <div class="form-group">
-                        <label>${setting.name}</label>
-                        <div class="form-fields">
-                            <select name="appearance[${diceType}][systemSettings][${setting.id}]" data-dtype="String">
-                                {{selectOptions ${setting.id}.options selected=${setting.id}.value}}
-                            </select>
-                        </div>
-                    </div>
-                `;
-
-                line.data = {
-                    value: this.getScopedSettingValue(diceType, setting.id, role),
-                    options: setting.options
-                };
-                break;
-            case DiceSystem.SETTING_FORMATING.SEPARATOR:
-                if (setting.name != "")
-                    line.content = `<h2>${setting.name}</h2>`;
-                else
-                    line.content = `<hr />`;
-                break;
-            case DiceSystem.SETTING_FORMATING.HTML:
-                line.content = setting.name;
-                break;
-        }
-
-        return line;
+        return this._buildSettingsLine(setting, diceType, this.getScopedSettingValue(diceType, setting.id, role), "systemSettings");
     }
 
     getSettingsDialogContent(diceType, role = "basic") {
-        let dialogContent = {
-            content: "",
-            data: {}
-        };
-
-        if (!this._settings.length) return dialogContent;
-
-        // generate the content and data for each setting
-        for (let setting of this._settings) {
-            let line = this.getSettingsDialogLine(setting, diceType, role);
-            dialogContent.content += line.content;
-            dialogContent.data[setting.id] = line.data;
-        }
-
-        dialogContent.content = `<div data-systemSettings="${this.id}">${dialogContent.content}</div>`;
-
-        return dialogContent;
-    }
-
-    getDefaultSettings() {
-        let settings = this.settings;
-        let defaultSettings = {};
-
-        for (let setting of settings) {
-            defaultSettings[setting.id] = setting.defaultValue;
-        }
-
-        return defaultSettings;
+        const values = {};
+        for (const setting of this.settings)
+            values[setting.id] = this.getScopedSettingValue(diceType, setting.id, role);
+        return this._buildSettingsContent(diceType, values, "systemSettings", "data-systemSettings");
     }
 }
 

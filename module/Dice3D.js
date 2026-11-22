@@ -2,6 +2,9 @@ import { DiceFactory } from './engine/DiceFactory.js';
 import { DsnSettings } from './settings/DsnSettings.js';
 import { DiceBox } from './rendering/DiceBox.js';
 import { DiceColors, TEXTURELIST, COLORSETS } from './engine/DiceColors.js';
+import { DiceMaterial } from './DiceMaterial.js';
+import { SoundManager } from './engine/SoundManager.js';
+import { DiceScene } from './engine/DiceScene.js';
 import { DiceSFXManager } from './sfx/DiceSFXManager.js';
 import { Utils } from './Utils.js';
 import { ThinFilmFresnelMap } from './libs/ThinFilmFresnelMap.js';
@@ -194,6 +197,53 @@ export class Dice3D {
     }
 
     /**
+     * Add a material to the list of materials. If the id is already registered, the material is not registered.
+     * @param {DiceMaterial} material
+     * @returns {Promise} resolved when the images of the material are loaded
+     */
+    async addMaterial(material) {
+        if (!DiceMaterial.register(material) || !material.base) return;
+        await DiceFactory.loadMaterialImages(material);
+        this.DiceFactory.addMaterialEntry(material);
+    }
+
+    /**
+     * Add a set of impact sounds. It can then be used by a dice system, a material or a surface.
+     * If the id is already registered, the set is not registered.
+     * @param {Object} sounds
+     * @param {String} sounds.id - prefix it with your package id, ex: "my-module.wet"
+     * @param {Array<Object>} [sounds.dice] - sounds played when two dice hit each other
+     * @param {Array<Object>} [sounds.table] - sounds played when a die hits the table
+     *   A sound is `{ src, start?, end? }`: an audio file, or a part of it in seconds
+     */
+    addImpactSounds(sounds) {
+        if (SoundManager.addImpactSounds(sounds) && this.box?.soundManager.preloaded)
+            this.box.soundManager.addSet(sounds);
+    }
+
+    /**
+     * Add a table surface to the list of surfaces. If the id is already registered, the surface is not registered.
+     * @param {Object} surface
+     * @param {String} surface.id - prefix it with your package id
+     * @param {String} surface.name - shown in the list, can be a localization key
+     * @param {String} surface.sounds - id of a set registered with addImpactSounds
+     */
+    addSurface(surface) {
+        SoundManager.addSurface(surface);
+    }
+
+    /**
+     * Add an environment to the Ambiance list. If the id is already registered, the environment is not registered.
+     * @param {Object} environment
+     * @param {String} environment.id - prefix it with your package id
+     * @param {String} environment.name - shown in the list, can be a localization key
+     * @param {String} environment.src - path of an equirectangular HDR image
+     */
+    addEnvironment(environment) {
+        DiceScene.addEnvironment(environment);
+    }
+
+    /**
      * Add a new type if SFX trigger that can be customized by users.
      * This trigger can then be pulled by a system, a module or a macro
      * @param {String} id : Identifier of the trigger, ex: fate3df
@@ -311,6 +361,8 @@ export class Dice3D {
             "showcase": null,
             "editor": null
         };
+        //resolved right after the diceSoNiceReady hook returns. /!\ A package that registers something after an await in its hook comes too late for what waits on this, ex: DiceScene._resolveEnvironment /!\
+        this._readyHook = new Promise(resolve => this._readyHookCalled = resolve);
 
         this.exports = {
             "Utils": Utils,
@@ -352,12 +404,14 @@ export class Dice3D {
         if (DsnSettings.CONFIG().visibility === "none") {
             DiceColors.initColorSets();
             Hooks.call("diceSoNiceReady", this);
+            this._readyHookCalled();
             DiceSFXManager.init();
         } else {
             DiceColors.loadTextures(TEXTURELIST, async (images) => {
                 DiceColors.initColorSets();
 
                 Hooks.call("diceSoNiceReady", this);
+                this._readyHookCalled();
                 //again with the default lines packages registered in the hook
                 DiceSFXManager.init();
                 await this.DiceFactory._loadFonts();
@@ -368,7 +422,7 @@ export class Dice3D {
                 await this._preloadActorDocuments();
                 //restore persistent dice from flags
                 await this.persistent.restoreAll();
-            });
+            }).finally(this._readyHookCalled);
         }
 
         this._welcomeMessage();

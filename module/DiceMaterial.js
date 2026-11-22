@@ -1,0 +1,176 @@
+import { DiceSettings } from './DiceSettings.js';
+
+export class DiceMaterial extends DiceSettings {
+
+    static materials = new Map();
+    //values the appearance form already uses for its special entries (auto, custom, none, the blank "inherit")
+    static RESERVED_IDS = ["", "auto", "custom", "none"];
+
+    //the default materials are registered at the bottom of this file, before any package, so a package can't replace them
+    static register(material) {
+        if (this.RESERVED_IDS.includes(material.id) || this.materials.has(material.id))
+            return false;
+        this.materials.set(material.id, material);
+        return true;
+    }
+
+    /**
+     * Creates a new material that players can pick for their dice.
+     * Register it with game.dice3d.addMaterial
+     *
+     * @param {string} id - Prefix it with your package id, ex: "my-module.resin"
+     * @param {string} name - The name shown in the material list. Can be a localization key
+     */
+    constructor(id, name) {
+        super();
+        this._id = id;
+        this._name = name;
+        this._base = null;
+        this._fallback = "plastic";
+        this._translucent = false;
+        this._animated = false;
+        this._impactSounds = null;
+
+        this._registeredProcessMaterialCallbacks = [];
+        this._registeredBeforeShaderCompileCallbacks = [];
+    }
+
+    get id() {
+        return this._id;
+    }
+
+    get name() {
+        return this._name;
+    }
+
+    get base() {
+        return this._base;
+    }
+
+    get fallback() {
+        return this._fallback;
+    }
+
+    get translucent() {
+        return this._translucent;
+    }
+
+    get animated() {
+        return this._animated;
+    }
+
+    get impactSounds() {
+        return this._impactSounds;
+    }
+
+    /**
+     * Set the three.js material used for the dice.
+     * Dice So Nice still draws the faces (labels, colors, texture, outline, edge) and adds the environment map.
+     * @param {string} type - the three.js material: "standard", "physical", "phong" or "lambert"
+     * @param {Object} [options] - parameters given to the three.js material (metalness, roughness, transmission...)
+     * @param {Object} [images] - paths of the images to load: `{ roughnessMap?, metalnessMap?, normalMap? }`
+     * @return {DiceMaterial} this material, for chaining
+     */
+    setBase(type, options = {}, images = {}) {
+        this._base = { type, options, images };
+        return this;
+    }
+
+    /**
+     * Set the default material used when the player disabled "Realistic Lighting", or "Advanced translucent rendering" for a translucent material. Plastic by default.
+     * The settings and callbacks of this material are not used on the fallback, its impact sounds are.
+     * @param {string} materialId - a default material id ("plastic", "metal", "glass"...)
+     * @return {DiceMaterial} this material, for chaining
+     */
+    setFallback(materialId) {
+        this._fallback = materialId;
+        return this;
+    }
+
+    /**
+     * Tell Dice So Nice that this material needs the "Advanced translucent rendering" setting.
+     * Players who disabled it see the fallback. With a "physical" base, the labels stay opaque like the default glass.
+     * @param {boolean} [translucent=true]
+     * @return {DiceMaterial} this material, for chaining
+     */
+    setTranslucent(translucent = true) {
+        this._translucent = translucent;
+        return this;
+    }
+
+    /**
+     * Tell Dice So Nice that the shader of this material is animated.
+     * The dice are then rendered every frame while they are visible. Without it, the animation freezes once the dice have finished rolling.
+     * @param {boolean} [animated=true]
+     * @return {DiceMaterial} this material, for chaining
+     */
+    setAnimated(animated = true) {
+        this._animated = animated;
+        return this;
+    }
+
+    /**
+     * Set the impact sounds of the dice using this material. Plastic sounds by default.
+     * If the dice system has its own impact sounds, they are used instead.
+     * @param {string} soundsId - a default set ("metal", "wood") or one registered with game.dice3d.addImpactSounds
+     * @return {DiceMaterial} this material, for chaining
+     */
+    setImpactSounds(soundsId) {
+        this._impactSounds = soundsId;
+        return this;
+    }
+
+    /**
+     * Registers a callback called with (diceType, material, appearance) when the three.js material is created, before the dice system callbacks.
+     * /!\ Called once per cached material, not once per die: dice with the same type and appearance share it. Don't keep per-die data on it /!\
+     * Careful, the arguments are not in the same order as in registerBeforeShaderCompileCallback.
+     * @param {function} callback
+     */
+    registerProcessMaterialCallback(callback) {
+        this._registeredProcessMaterialCallbacks.push(callback);
+    }
+
+    /**
+     * Registers a callback called with (shader, material, diceType, appearance) before the shader is compiled, before the dice system callbacks.
+     * Use uniforms for setting values: a value written in the shader source compiles a new shader program for each value.
+     * @param {function} callback
+     */
+    registerBeforeShaderCompileCallback(callback) {
+        this._registeredBeforeShaderCompileCallbacks.push(callback);
+    }
+
+    _processMaterial(diceType, material, appearance) {
+        for (const callback of this._registeredProcessMaterialCallbacks)
+            callback(diceType, material, appearance);
+
+        //three.js only gives the material to onBeforeCompile, so we keep what the shader callbacks need in its userData
+        material.userData.diceType = diceType;
+        material.userData.appearance = appearance;
+        if (this._animated)
+            material.userData.animated = true;
+    }
+
+    _beforeShaderCompile(shader, material) {
+        for (const callback of this._registeredBeforeShaderCompileCallbacks)
+            callback(shader, material, material.userData.diceType, material.userData.appearance);
+    }
+}
+
+const BUILTIN_MATERIALS = {
+    "chrome": "DICESONICE.MaterialChrome",
+    "frosted": "DICESONICE.MaterialFrosted",
+    "glass": "DICESONICE.MaterialGlass",
+    "iridescent": "DICESONICE.MaterialIridescent",
+    "metal": "DICESONICE.MaterialMetal",
+    "plastic": "DICESONICE.MaterialPlastic",
+    "pristine": "DICESONICE.MaterialPristine",
+    "resin": "DICESONICE.MaterialResin",
+    "stone": "DICESONICE.MaterialStone",
+    "velvet": "DICESONICE.MaterialVelvet",
+    "wood": "DICESONICE.MaterialWood"
+};
+for (const [id, name] of Object.entries(BUILTIN_MATERIALS))
+    DiceMaterial.register(new DiceMaterial(id, name));
+//the other default materials keep the plastic sounds, see SoundManager.resolveSounds
+DiceMaterial.materials.get("metal").setImpactSounds("metal");
+DiceMaterial.materials.get("wood").setImpactSounds("wood");

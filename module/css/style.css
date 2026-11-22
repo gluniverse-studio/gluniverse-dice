@@ -330,7 +330,7 @@
     opacity: 0.65;
 }
 
-.dice-so-nice .tabAppearance a.system-control, .dice-so-nice .tabAppearance a.library-control {
+.dice-so-nice .tabAppearance a.system-control, .dice-so-nice .tabAppearance a.material-control, .dice-so-nice .tabAppearance a.library-control {
     flex: 0;
     background: rgba(0, 0, 0, 0.05);
     border: 1px solid var(--color-border-light-tertiary);

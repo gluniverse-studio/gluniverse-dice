@@ -53,6 +53,7 @@
             <select data-material data-dicetype="{{dicetype}}" name="appearance[{{dicetype}}][material]">
                 {{#if roleMode}}{{selectOptions materialList selected=appearance.material blank=inheritLabel}}{{else}}{{selectOptions materialList selected=appearance.material}}{{/if}}
             </select>
+            <a class="material-control {{materialSettingsVisible}}" data-material-options title='{{localize "DICESONICE.Options"}}'><i class="fas fa-cog"></i></a>
         </div>
     </div>
 
@@ -104,6 +105,9 @@
     <div class="dsn-hidden">
         <div data-systemSettings-hidden>
             {{{systemSettings}}}
+        </div>
+        <div data-materialSettings-hidden>
+            {{{materialSettings}}}
         </div>
     </div>
 </div>

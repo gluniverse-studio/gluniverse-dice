@@ -1,6 +1,8 @@
 import { DiceShapeLibrary } from './DiceShapeLibrary.js';
 import { DiceSFXManager } from '../sfx/DiceSFXManager.js';
 import { DiceSystem } from '../DiceSystem.js';
+import { DiceScene } from './DiceScene.js';
+import { SoundManager } from './SoundManager.js';
 import { LEGACY_TO_METERS } from './SceneConstants.js';
 import {
 	Color,
@@ -224,6 +226,11 @@ export class ThrowEngine {
 		dicemesh.castShadow = this.dicefactory.shadows;
 		dicemesh.receiveShadow = this.dicefactory.shadows;
 		dicemesh.userData.system = appearance.system;
+		//3d models have no materialData
+		const shownMaterial = dicemesh.material?.userData?.materialData?.material ?? appearance.material;
+		const sounds = SoundManager.resolveSounds(this.dicefactory.systems.get(appearance.system), shownMaterial, type === "dc");
+		dicemesh.userData.diceSounds = sounds.diceSounds;
+		dicemesh.userData.tableSounds = sounds.tableSounds;
 
 		return { dicemesh, diceobj, mass };
 	}
@@ -248,7 +255,8 @@ export class ThrowEngine {
 		workerSpecs.push({
 			id: dicemesh.id,
 			shape: diceobj.shape,
-			material: appearance.material,
+			diceSounds: dicemesh.userData.diceSounds,
+			tableSounds: dicemesh.userData.tableSounds,
 			vectordata: vectordata,
 			mass: mass,
 			startAtIteration: dicedata.startAtIteration,
@@ -634,20 +642,13 @@ export class ThrowEngine {
 
 	//Check if there's an animated dice to reduce render loop complexity if there's none
 	async checkForAnimatedDice() {
-		let animatedDiceDetected = false;
-		for (const list of [this.diceList, this.persistentDiceList]) {
-			for (let i = 0, len = list.length; i < len; ++i) {
-				let dicemesh = list[i];
-				if (!dicemesh) continue;
-				dicemesh.traverse(obj => {
-					if(obj.mixer || obj.material?.mixer){
-						animatedDiceDetected = true;
-					}
-				});
+		for (const list of [this.diceList, this.deadDiceList, this.persistentDiceList]) {
+			for (const dicemesh of list) {
+				if (dicemesh && DiceScene.needsFrames(dicemesh))
+					return true;
 			}
 		}
-
-		return animatedDiceDetected;
+		return false;
 	}
 
 	fireResultEvents() {

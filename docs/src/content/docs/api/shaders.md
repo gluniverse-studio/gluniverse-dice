@@ -54,6 +54,21 @@ Dice So Nice exposes a `time` uniform to facilitate animated shaders creation.
 shader.uniforms.time = game.dice3d.uniforms.time;
 ```
 
+Dice So Nice stops rendering when the dice are at rest. If your shader is animated, call `setAnimated()` on your system to keep it running:
+
+```js
+myDSNSystem.setAnimated();
+```
+
+If your shader uses a setting, prefer a uniform. Writing the value directly in the shader source means a new shader program is compiled for each different value.
+
+```js
+shader.uniforms.glowStrength = { value: appearance.systemSettings.glowStrength / 100 };
+```
+
+## Materials
+The same two callbacks and `setAnimated()` are also available on a [custom material](/foundryvtt-dice-so-nice/api/materials/#custom-shaders). The callbacks of the material are called before the ones of the dice system.
+
 ## Custom Program Cache Key
 Should your shader modification in `registerBeforeShaderCompileCallback` need a custom cache logic, `registerProcessMaterialCallback` is a good place to modify the [material.customProgramCacheKey](https://threejs.org/docs/#api/en/materials/Material.customProgramCacheKey) function.
 By default, Dice So Nice will use the uncompiled fragmentShader and vertexShader strings as the key.

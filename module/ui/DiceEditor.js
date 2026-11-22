@@ -189,20 +189,7 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
         data.compositeOptions = Utils.localize(DiceEditor.COMPOSITE_OPTIONS);
 
         data.textureList = Utils.prepareTextureList();
-        data.materialList = Utils.localize({
-            "auto": "DICESONICE.MaterialAuto",
-            "chrome": "DICESONICE.MaterialChrome",
-            "frosted": "DICESONICE.MaterialFrosted",
-            "glass": "DICESONICE.MaterialGlass",
-            "iridescent": "DICESONICE.MaterialIridescent",
-            "metal": "DICESONICE.MaterialMetal",
-            "plastic": "DICESONICE.MaterialPlastic",
-            "pristine": "DICESONICE.MaterialPristine",
-            "resin": "DICESONICE.MaterialResin",
-            "stone": "DICESONICE.MaterialStone",
-            "velvet": "DICESONICE.MaterialVelvet",
-            "wood": "DICESONICE.MaterialWood"
-        });
+        data.materialList = Utils.prepareMaterialList();
         data.fontList = Utils.prepareFontList();
 
         data.facePropsHtml = await foundry.applications.handlebars.renderTemplate(

@@ -85,6 +85,8 @@ export default defineConfig({
 							label: 'Make dice look my way',
 							items: [
 								{ label: 'Colors & Themes', slug: 'api/customization' },
+								{ label: 'Materials', slug: 'api/materials' },
+								{ label: 'Sounds & Environments', slug: 'api/sounds-surfaces-environments' },
 								{ label: 'Dice Roles', slug: 'api/roles' },
 								{ label: 'Custom Terms', slug: 'api/terms' },
 								{ label: 'Custom 3D Models', slug: 'api/3d-models' },

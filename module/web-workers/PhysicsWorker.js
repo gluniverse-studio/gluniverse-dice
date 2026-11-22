@@ -158,7 +158,7 @@ class PhysicsWorker {
     /**
      * Adds a dice to the world simulation with the dice_body_material.
      */
-    createDice({id, shape, material, vectordata, mass, startAtIteration, options}) {
+    createDice({id, shape, diceSounds, tableSounds, vectordata, mass, startAtIteration, options}) {
         const resolvedShape = this.shapeList.get(shape);
         const body = new Body({ allowSleep: true, sleepSpeedLimit: 75, sleepTimeLimit: 0.9, mass: mass, shape: resolvedShape, material: this.dice_body_material });
         body.type = Body.DYNAMIC;
@@ -173,7 +173,8 @@ class PhysicsWorker {
         //We add some informations about the dice to the CANNON body to be used in the collide event
         body.diceType = vectordata.type;
         body.diceShape = shape;
-        body.diceMaterial = material;
+        body.diceSounds = diceSounds;
+        body.tableSounds = tableSounds;
         body.secretRoll = options?.secret ?? false;
         body.persistent = options?.persistent ?? false;
         body.startAtIteration = startAtIteration;
@@ -316,9 +317,9 @@ class PhysicsWorker {
         const finalStrength = shouldMute ? 0 : strength;
 
         if (this.animstate === "simulate") {
-            this.detectedCollides[this.iteration] = ["dice", body.diceType, body.diceMaterial, finalStrength];
+            this.detectedCollides[this.iteration] = ["dice", body.diceSounds, finalStrength];
         } else {
-            this.host.emit("collide", { source: "dice", type: body.diceType, material: body.diceMaterial, strength: finalStrength });
+            this.host.emit("collide", { source: "dice", sounds: body.diceSounds, strength: finalStrength });
         }
         this.lastSoundType = 'dice';
     }
@@ -335,9 +336,9 @@ class PhysicsWorker {
         const finalStrength = shouldMute ? 0 : strength;
 
         if (this.animstate === "simulate") {
-            this.detectedCollides[this.iteration] = ["table", null, null, finalStrength];
+            this.detectedCollides[this.iteration] = ["table", target.tableSounds, finalStrength];
         } else {
-            this.host.emit("collide", { source: "table", type: null, material: null, strength: finalStrength });
+            this.host.emit("collide", { source: "table", sounds: target.tableSounds, strength: finalStrength });
         }
 
         this.lastSoundType = 'table';

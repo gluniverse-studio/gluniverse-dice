@@ -6,9 +6,9 @@ import { ShowcaseView } from '../rendering/ShowcaseView.js';
 import { Utils } from '../Utils.js';
 import { DiceNotation, COMPOUND_DICE } from '../DiceNotation.js';
 import { DiceColors, DICE_SCALE } from '../engine/DiceColors.js';
-import { AMBIANCE_LIST } from '../engine/DiceFactory.js';
 import { DiceSystem } from '../DiceSystem.js';
 import { DiceLibrary } from '../engine/DiceLibrary.js';
+import { DiceMaterial } from '../DiceMaterial.js';
 import { DiceLibraryDialog } from './DiceLibraryDialog.js';
 import { DiceEditor } from './DiceEditor.js';
 import { WorldRoleScopeTarget } from './WorldRoleScopeTarget.js';
@@ -161,20 +161,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                 "3": "DICESONICE.3xSpeed"
             }),
             textureList: Utils.prepareTextureList(),
-            materialList: Utils.localize({
-                "auto": "DICESONICE.MaterialAuto",
-                "chrome": "DICESONICE.MaterialChrome",
-                "frosted": "DICESONICE.MaterialFrosted",
-                "glass": "DICESONICE.MaterialGlass",
-                "iridescent": "DICESONICE.MaterialIridescent",
-                "metal": "DICESONICE.MaterialMetal",
-                "plastic": "DICESONICE.MaterialPlastic",
-                "pristine": "DICESONICE.MaterialPristine",
-                "resin": "DICESONICE.MaterialResin",
-                "stone": "DICESONICE.MaterialStone",
-                "velvet": "DICESONICE.MaterialVelvet",
-                "wood": "DICESONICE.MaterialWood"
-            }),
+            materialList: Utils.prepareMaterialList(),
             fontList: Utils.prepareFontList(),
             colorsetList: Utils.prepareColorsetList(),
             imageQualityList: Utils.localize({
@@ -194,13 +181,8 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                 "smaa": "DICESONICE.SMAA",
                 "msaa": "DICESONICE.MSAA"
             }),
-            soundsSurfaceList: Utils.localize({
-                "felt": "DICESONICE.SurfaceFelt",
-                "wood_table": "DICESONICE.SurfaceWoodTable",
-                "wood_tray": "DICESONICE.SurfaceWoodTray",
-                "metal": "DICESONICE.SurfaceMetal"
-            }),
-            ambianceList: Utils.localize(AMBIANCE_LIST),
+            soundsSurfaceList: Utils.prepareSurfaceList(),
+            ambianceList: Utils.prepareEnvironmentList(),
             canvasZIndexList: Utils.localize({
                 "auto": "DICESONICE.CanvasZIndexAuto",
                 "over": "DICESONICE.CanvasZIndexOver",
@@ -504,6 +486,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             preview[field] = appearance[field] || colors[field] || "";
             inheritCls[field] = roleMode && !appearance[field] ? "dsn-inherit" : "";
         }
+        const materialSettingsHtml = this._renderMaterialSettings(appearance.material, diceType, appearance.materialSettings);
         let html = await foundry.applications.handlebars.renderTemplate("modules/dice-so-nice/templates/partial-appearance.hbs", {
             dicetype: diceType,
             appearance: appearance,
@@ -519,7 +502,9 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             showLibrary: isPerDie && DiceLibrary.getFullDieTypes().includes(diceType),
             libraryDiceGroups: isPerDie ? DiceLibrary.buildLibraryDiceGroups(diceType, appearance, null, { worldOnly: this.isWorldRole }) : [],
             systemSettings: systemSettingsHtml ?? '',
-            systemSettingsVisible: systemSettingsHtml ? '' : 'dsn-hidden'
+            systemSettingsVisible: systemSettingsHtml ? '' : 'dsn-hidden',
+            materialSettings: materialSettingsHtml,
+            materialSettingsVisible: materialSettingsHtml ? '' : 'dsn-hidden'
         });
         //We add a "title" attribute to all colorsets to give a way to users to see the colorset id
         //However the FVTT Hdlb helper does not provide such functionnality so we have to do it ourselves
@@ -535,6 +520,16 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         return Handlebars.compile(dialogContent.content)(dialogContent.data);
     }
 
+    _renderMaterialSettings(materialId, diceType, values = {}) {
+        const material = DiceMaterial.materials.get(materialId);
+        if (!material?.settings.length) return '';
+        const current = {};
+        for (const setting of material.settings)
+            current[setting.id] = values?.[setting.id] ?? setting.defaultValue;
+        const dialogContent = material._buildSettingsContent(diceType, current, "materialSettings", "data-materialSettings");
+        return Handlebars.compile(dialogContent.content)(dialogContent.data);
+    }
+
     async _buildAppearanceTabs(appearance, role) {
         const roleMode = role !== "basic";
         const tabsList = Object.keys(appearance).filter(scope => appearance.hasOwnProperty(scope));
@@ -546,11 +541,14 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             //sparse slots (package defaults, custom term sync) must show what they inherit or a save writes the select defaults
             if (!roleMode && diceType != "global") {
                 const inheritsSystem = !slot.system;
+                const inheritsMaterial = !slot.material;
                 for (const field of ["system", "colorset", "texture", "material", "font", "labelColor", "diceColor", "outlineColor", "edgeColor"]) {
                     if (!slot[field]) slot[field] = appearance.global[field];
                 }
                 if (inheritsSystem && !slot.systemSettings && appearance.global.systemSettings)
                     slot.systemSettings = foundry.utils.deepClone(appearance.global.systemSettings);
+                if (inheritsMaterial && appearance.global.materialSettings)
+                    slot.materialSettings = foundry.utils.deepClone(appearance.global.materialSettings);
             }
             if (slot.system && slot.systemSettings && this.diceFactory.systems.has(slot.system))
                 this.diceFactory.systems.get(slot.system).updateSettings(diceType, slot.systemSettings, role);
@@ -602,8 +600,28 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                 const systemSettingsIDs = system.settings.map(setting => setting.id);
                 appearance[tab].systemSettings = Object.fromEntries(Object.entries(systemSettingsRaw).filter(([key]) => systemSettingsIDs.includes(key)));
             }
+
+            const materialSettings = this._readMaterialSettings(element);
+            if (materialSettings) appearance[tab].materialSettings = materialSettings;
         });
         return appearance;
+    }
+
+    _readMaterialSettings(element) {
+        const material = DiceMaterial.materials.get(element.querySelector("[data-material]")?.value);
+        const container = element.querySelector("[data-materialsettings]");
+        if (!material?.settings.length || !container) return null;
+        const ids = material.settings.map(setting => setting.id);
+        const values = {};
+        container.querySelectorAll("input, select").forEach(field => {
+            let name = field.getAttribute("name");
+            name = name.substring(name.lastIndexOf("[") + 1, name.lastIndexOf("]"));
+            if (!ids.includes(name)) return;
+            if (field.type === "checkbox") values[name] = field.checked;
+            else if (field.type === "range") values[name] = Number(field.value);
+            else values[name] = field.value;
+        });
+        return values;
     }
 
     _getRoleBuffer(role) {
@@ -717,14 +735,25 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         } else {
             delete out.systemSettings;
         }
+        DiceConfig._filterMaterialSettings(out);
 
         if (sparse) {
             for (const [key, value] of Object.entries(out)) {
                 if (value === "" || value === null || value === undefined) delete out[key];
-                else if (key === "systemSettings" && foundry.utils.isEmpty(value)) delete out[key];
+                else if ((key === "systemSettings" || key === "materialSettings") && foundry.utils.isEmpty(value)) delete out[key];
             }
         }
         return out;
+    }
+
+    static _filterMaterialSettings(slot) {
+        const material = DiceMaterial.materials.get(slot.material);
+        if (material?.settings.length && slot.materialSettings) {
+            const ids = material.settings.map(setting => setting.id);
+            slot.materialSettings = Object.fromEntries(Object.entries(slot.materialSettings).filter(([key]) => ids.includes(key)));
+        } else {
+            delete slot.materialSettings;
+        }
     }
 
     _prepareRoleScope(buffer, { keepHidden = true, role = this.currentRole } = {}) {
@@ -815,6 +844,11 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                     } else {
                         if (optionsBtn) optionsBtn.classList.add("dsn-hidden");
                     }
+                } else if (target.matches("[data-material]")) {
+                    const tabAppearance = target.closest(".tabAppearance");
+                    const html = this._renderMaterialSettings(target.value, target.dataset.dicetype);
+                    tabAppearance.querySelector("[data-materialsettings-hidden]").innerHTML = html;
+                    tabAppearance.querySelector("[data-material-options]")?.classList.toggle("dsn-hidden", !html);
                 } else if (target.matches("[data-sfx-dicetype]")) {
                     let dicetype = target.value;
                     let selectEl = target.closest(".sfx-line").querySelector("[data-sfx-result]");
@@ -1005,27 +1039,13 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                     });
                 } else if (target.closest("[data-system-options]")) {
                     const tabAppearance = target.closest(".tabAppearance");
-                    const systemSettingsContainer = tabAppearance.querySelector("[data-systemSettings-hidden]");
-                    const systemSettingsElement = systemSettingsContainer.querySelector("[data-systemSettings]");
                     const systemSelected = tabAppearance.querySelector("[data-system]").value;
                     const systemName = this.diceFactory.systems.get(systemSelected).name;
-
-                    foundry.applications.api.DialogV2.wait({
-                        window: { title: `${game.i18n.localize("DICESONICE.SystemOptions")} - ${this.lastActiveAppearanceTab.charAt(0).toUpperCase()}${this.lastActiveAppearanceTab.slice(1)} - ${systemName}` },
-                        position: { width: 550 },
-                        content: `<form autocomplete="off" onsubmit="event.preventDefault();"></form>`,
-                        buttons: [{ action: 'ok', icon: 'fa-solid fa-check', label: 'OK', default: true }],
-                        render: (event, dialog) => {
-                            this.systemSettingsDialogList.push(dialog);
-                            dialog.element.querySelector("form").append(systemSettingsElement);
-                            this.activateDialogListeners(dialog.element);
-                        },
-                        close: (event, dialog) => {
-                            systemSettingsContainer.append(systemSettingsElement);
-                            this.systemSettingsDialogList = this.systemSettingsDialogList.filter(d => dialog.appId != d.appId);
-                            this.onApply();
-                        }
-                    });
+                    this._openSettingsDialog("DICESONICE.SystemOptions", systemName, tabAppearance.querySelector("[data-systemSettings-hidden]"));
+                } else if (target.closest("[data-material-options]")) {
+                    const tabAppearance = target.closest(".tabAppearance");
+                    const material = DiceMaterial.materials.get(tabAppearance.querySelector("[data-material]").value);
+                    this._openSettingsDialog("DICESONICE.MaterialOptions", game.i18n.localize(material.name), tabAppearance.querySelector("[data-materialSettings-hidden]"));
                 } else if (target.closest("[data-saveas]")) {
                     this._onSaveAs();
                 } else if (target.closest("[data-load]")) {
@@ -1055,6 +1075,27 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         }
 
         this.activateDialogListeners(this.element);
+    }
+
+    _openSettingsDialog(titleKey, name, container) {
+        const settingsElement = container.firstElementChild;
+        const tab = this.lastActiveAppearanceTab;
+        foundry.applications.api.DialogV2.wait({
+            window: { title: `${game.i18n.localize(titleKey)} - ${tab.charAt(0).toUpperCase()}${tab.slice(1)} - ${name}` },
+            position: { width: 550 },
+            content: `<form autocomplete="off" onsubmit="event.preventDefault();"></form>`,
+            buttons: [{ action: 'ok', icon: 'fa-solid fa-check', label: 'OK', default: true }],
+            render: (event, dialog) => {
+                this.systemSettingsDialogList.push(dialog);
+                dialog.element.querySelector("form").append(settingsElement);
+                this.activateDialogListeners(dialog.element);
+            },
+            close: (event, dialog) => {
+                container.append(settingsElement);
+                this.systemSettingsDialogList = this.systemSettingsDialogList.filter(d => dialog.appId != d.appId);
+                this.onApply();
+            }
+        });
     }
 
     activateDialogFilePicker(el) {
@@ -1306,6 +1347,8 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                         system: element.querySelector("[data-system]")?.value,
                         libraryDie: element.querySelector("[data-libraryDie]")?.value || ""
                     };
+                    const materialSettings = this._readMaterialSettings(element);
+                    if (materialSettings) obj.materialSettings = materialSettings;
                     if (index == 1)
                         systemSettingsElement = element.querySelector("[data-systemSettings]");
                     if (obj.system == null) {
@@ -2007,6 +2050,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                 //Only keep settings form entries that are in the system settings id list. systemSettings is an object with the ids as keys
                 formData.appearance[scope].systemSettings = Object.fromEntries(Object.entries(formData.appearance[scope].systemSettings).filter(([key]) => systemSettingsIDs.includes(key)));
             }
+            DiceConfig._filterMaterialSettings(formData.appearance[scope]);
         }
         let currentSettings = DsnSettings.CONFIG();
 
@@ -2022,10 +2066,13 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         //merge on the plain defaults: a die type tab from a package default that the player removed must not come back
         let appearance = foundry.utils.mergeObject(DsnSettings.DEFAULT_APPEARANCE(), formData.appearance, { insertKeys: true, insertValues: false, applyOperators: true });
 
-        //add back system settings and library die refs (mergeObject drops them)
+        //add back system and material settings and library die refs (mergeObject drops them)
         for (let scope of scopedAppearance) {
             if (formData.appearance[scope].systemSettings) {
                 appearance[scope].systemSettings = formData.appearance[scope].systemSettings;
+            }
+            if (formData.appearance[scope].materialSettings) {
+                appearance[scope].materialSettings = formData.appearance[scope].materialSettings;
             }
             if (formData.appearance[scope].libraryDieId) {
                 appearance[scope].libraryDieId = formData.appearance[scope].libraryDieId;
@@ -2117,6 +2164,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                     Object.entries(formData.appearance[scope].systemSettings ?? {}).filter(([key]) => systemSettingsIDs.includes(key))
                 );
             }
+            DiceConfig._filterMaterialSettings(formData.appearance[scope]);
         }
 
         await this._writeRoleAppearance();

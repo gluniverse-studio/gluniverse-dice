@@ -1,19 +1,15 @@
-export const AMBIANCE_LIST = {
-	"foyer_1k": "DICESONICE.AmbianceNeutral",
-	"warm_restaurant_night_1k": "DICESONICE.AmbianceTavern",
-	"shanghai_bund_1k": "DICESONICE.AmbianceNeon"
-};
-
 import {DicePreset, D4_TRIPLET_VALUES} from './DicePreset.js';
 import {BASE_PRESETS_LIST, EXTRA_PRESETS_LIST} from './DiceDefaultPresets.js';
 import {DiceColors, DICE_SCALE, COLORSETS} from './DiceColors.js';
 import {DICE_MODELS} from './DiceModels.js';
 import {DiceShapeLibrary} from './DiceShapeLibrary.js';
+import {DiceMaterial} from '../DiceMaterial.js';
 import {DiceSystem} from '../DiceSystem.js';
 import {DiceLibrary} from './DiceLibrary.js';
 import {DiceRoleRegistry} from './DiceRoleRegistry.js';
 import {DsnSettings} from '../settings/DsnSettings.js';
 import {Utils} from '../Utils.js';
+import {AssetsLoader} from '../AssetsLoader.js';
 import {TARGET_D6_EDGE_METERS} from './SceneConstants.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
@@ -35,10 +31,25 @@ import {
 	CanvasTexture,
 	SRGBColorSpace,
 	DoubleSide,
-	BufferGeometryLoader
+	BufferGeometryLoader,
+	Texture,
+	LinearFilter,
+	NoColorSpace
 } from 'three';
 
 export class DiceFactory {
+
+	//static: the factory is rebuilt, but the images are only loaded once, by addMaterial
+	static materialImages = new Map();
+
+	static async loadMaterialImages(material) {
+		const images = {};
+		DiceFactory.materialImages.set(material.id, images);
+		const loader = new AssetsLoader();
+		await Promise.allSettled(Object.entries(material.base.images).map(async ([map, src]) => {
+			images[map] = await loader.loadImage(src);
+		}));
+	}
 
 	constructor() {
 		this.geometries = {};
@@ -440,6 +451,52 @@ export class DiceFactory {
 				}
 			}
 		}
+
+		//the default materials have no base, their entries are defined above
+		for(const material of DiceMaterial.materials.values()){
+			if(material.base)
+				this.material_options[material.id] = this._registeredMaterialEntry(material);
+		}
+	}
+
+	//the fallback entry keeps `registered` and adds `fallback`. Code reading `registered` must check `fallback` too, or the settings and callbacks of the material end up on the fallback (see createMaterial, generateMaterialData)
+	_registeredMaterialEntry(material) {
+		if(!this.realisticLighting || (material.translucent && !this.advancedGlass))
+			return {...this.material_options[material.fallback], registered: material.id, fallback: material.fallback};
+
+		const {type, options, images} = material.base;
+		const scopedOptions = {envMap: true};
+		for(const map in images)
+			scopedOptions[map] = `${material.id}:${map}`;
+		return {
+			type,
+			options,
+			scopedOptions,
+			usesTransmissionMask: material.translucent && type === "physical",
+			registered: material.id,
+			fallback: null
+		};
+	}
+
+	addMaterialEntry(material) {
+		this.material_options[material.id] = this._registeredMaterialEntry(material);
+		this.disposeCachedMaterials();
+	}
+
+	_addMaterialTextures(scopedTextureCache, entry) {
+		const images = DiceFactory.materialImages.get(entry.registered) ?? {};
+		for(const [map, image] of Object.entries(images)){
+			const key = entry.scopedOptions[map];
+			if(!key || scopedTextureCache[key])
+				continue;
+			const texture = new Texture(image);
+			texture.generateMipmaps = false;
+			texture.minFilter = LinearFilter;
+			texture.colorSpace = NoColorSpace;
+			texture.anisotropy = game.dice3d.box.anisotropy;
+			texture.needsUpdate = true;
+			scopedTextureCache[key] = texture;
+		}
 	}
 
 	setScale(scale){
@@ -454,7 +511,7 @@ export class DiceFactory {
 		this.shadows = config.shadowQuality != "none";
 		this.shadowQuality = config.shadowQuality;
 		this.advancedGlass = !!config.advancedGlass;
-		this.ambiance = config.ambiance in AMBIANCE_LIST ? config.ambiance : "foyer_1k";
+		this.ambiance = config.ambiance;
 	}
 
 	register(diceobj) {
@@ -1111,6 +1168,7 @@ export class DiceFactory {
 			}
 			else {
 				material = this.createMaterial(scopedTextureCache, baseMaterialCacheString, diceobj, materialData);
+				DiceMaterial.materials.get(material.userData.registeredMaterial)?._processMaterial(type, material, appearance);
 				//send to the system for processing
 				material = this.systems.get(appearance.system).processMaterial(type, material, appearance);
 				material.onBeforeCompile = ShaderUtils.applyDiceSoNiceShader;
@@ -1205,6 +1263,9 @@ export class DiceFactory {
 		if(!this.realisticLighting){
 			delete materialSelected.roughnessMap;
 		}
+		if(materialSelected.registered && !materialSelected.fallback)
+			this._addMaterialTextures(scopedTextureCache, materialSelected);
+		const shownMaterial = materialSelected.fallback ?? materialData.material;
 		switch(materialSelected.type){
 			case "phong":
 				mat = new MeshPhongMaterial(materialSelected.options);
@@ -1384,7 +1445,8 @@ export class DiceFactory {
 				let sobelNormalMap = new CanvasTexture(normalCanvas);
 				sobelNormalMap.flipY = false;
 				sobelNormalMap.anisotropy = game.dice3d.box.anisotropy;
-				const nScale = Math.max(0.2, Math.min(1.0, mat.roughness / 0.3));
+				//phong and lambert materials have no roughness
+				const nScale = Math.max(0.2, Math.min(1.0, (mat.roughness ?? 1) / 0.3));
 				if(mat.userData.hasMaterialNormalMap) {
 					mat.normalScale = new Vector2(nScale, nScale);
 					mat.userData.detailNormalMap = sobelNormalMap;
@@ -1493,7 +1555,7 @@ export class DiceFactory {
 			}
 		}
 
-		switch(materialData.material){
+		switch(shownMaterial){
 			case "chrome":
 			case "iridescent":
 				if(this.realisticLighting) {
@@ -1528,6 +1590,8 @@ export class DiceFactory {
 		mat.depthTest = true;
 		mat.needUpdate = true;
 		mat.userData.materialData = materialData;
+		if(materialSelected.registered && !materialSelected.fallback)
+			mat.userData.registeredMaterial = materialSelected.registered;
 
 		if(this.advancedGlass && this.material_options[materialData.material]?.usesTransmissionMask) {
 			let glassMaskMap = new CanvasTexture(canvasBump);
@@ -1537,7 +1601,7 @@ export class DiceFactory {
 			mat.userData.advancedGlassMask = true;
 		}
 
-		if(this.advancedGlass && materialData.material === 'resin') {
+		if(this.advancedGlass && shownMaterial === 'resin') {
 			let resinColor = new Color(materialData.background);
 			if(resinColor.getHSL({}).l < 0.05) {
 				resinColor = new Color(0.95, 0.95, 1.0);
@@ -2133,8 +2197,10 @@ export class DiceFactory {
 			material: settings.material ? settings.material:appearances.global.material ? appearances.global.material : "auto",
 			font: settings.font ? settings.font:appearances.global.font ? appearances.global.font : "Arial",
 			system: settings.system ? settings.system:appearances.global.system ? appearances.global.system : "standard",
-			systemSettings: settings.systemSettings ? settings.systemSettings:appearances.global.systemSettings ? appearances.global.systemSettings : {}
+			systemSettings: settings.systemSettings ? settings.systemSettings:appearances.global.systemSettings ? appearances.global.systemSettings : {},
+			materialSettings: {...(settings.material ? settings.materialSettings : appearances.global.materialSettings)}
 		};
+		const slotMaterial = appearance.material;
 
 		//Merge with the default systemSettings to aply default values
 		if(!this.systems.has(appearance.system))
@@ -2175,7 +2241,10 @@ export class DiceFactory {
 			foundry.utils.mergeObject(appearance, colorsetData,{applyOperators:true});
 			appearance.colorset = diceobj.colorset;
 		}
-		
+		//the colorset changed the material, the saved settings are not for this one
+		if(appearance.material !== slotMaterial)
+			appearance.materialSettings = {};
+
 		let suppressLibraryDie = false;
 		if(dicenotation){
 			let colorset = null;
@@ -2210,7 +2279,11 @@ export class DiceFactory {
 			// Then we overwrite the colorset data with the appearance to let players override the colorset default colors
 			if(dicenotation.options.appearance){
 				const previousSystem = appearance.system;
+				const previousMaterial = appearance.material;
 				foundry.utils.mergeObject(appearance, dicenotation.options.appearance,{applyOperators:true});
+				//same thing if the roll appearance changed the material
+				if(appearance.material !== previousMaterial && !dicenotation.options.appearance.materialSettings)
+					appearance.materialSettings = {};
 				//if the override swapped to a different system, re-resolve its diceobj so the correct
 				//colorset/textures follow (otherwise we'd render the new system's system id with the old system's textures)
 				if(appearance.system && appearance.system !== previousSystem && this.systems.has(appearance.system)){
@@ -2473,6 +2546,21 @@ export class DiceFactory {
 		}
 
 		let cacheExtra = materialData.libraryDieId ? (appearance.libraryDieOwner || "") + materialData.libraryDieId + materialData.libraryDieUpdatedAt : "";
+
+		//saved values only when the player picked this material for this slot. From a colorset, a texture or a library die, the defaults are used
+		//the values go in the cache key (cacheExtra), so each combination gets its own material
+		materialData.materialSettings = {};
+		const materialEntry = this.material_options[materialData.material];
+		const registered = materialEntry?.registered && !materialEntry.fallback ? DiceMaterial.materials.get(materialData.material) : null;
+		const settings = registered?.settings;
+		if(settings?.length){
+			const slotSettings = materialData.material === appearance.material && !materialData.libraryDieId ? appearance.materialSettings : null;
+			for(const setting of settings)
+				materialData.materialSettings[setting.id] = slotSettings?.[setting.id] ?? setting.defaultValue;
+			cacheExtra += JSON.stringify(materialData.materialSettings);
+		}
+		appearance.materialSettings = materialData.materialSettings;
+
 		materialData.cacheString = appearance.system+materialData.background+materialData.foreground+materialData.outline+materialData.texture.name+(materialData.texture.composite||'')+materialData.edge+materialData.material+materialData.font+materialData.isGhost+materialData.emissiveLabels+materialData.labelComposite+materialData.backgroundComposite+cacheExtra;
 		return materialData;
 	}

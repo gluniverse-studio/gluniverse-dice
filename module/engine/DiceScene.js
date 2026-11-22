@@ -38,6 +38,34 @@ import { LEGACY_TO_METERS } from './SceneConstants.js';
 //shared rendering foundation: scene, renderer, camera, lighting, shadow plane, display
 export class DiceScene {
 
+	static environments = new Map();
+	static DEFAULT_ENVIRONMENT = "foyer_1k";
+
+	//the default environments are registered at the bottom of this file, before any package, so a package can't replace them
+	static addEnvironment(environment) {
+		if (!this.environments.has(environment.id))
+			this.environments.set(environment.id, environment);
+	}
+
+	//static: the board, the showcase and the editor use the same environment. Never reset, which works because changing the ambiance requires a reload (Utils.RELOAD_REQUIRED_IF_MODIFIED)
+	static _environment = null;
+
+	//unknown id: it may come from a package, wait for the diceSoNiceReady hook (see the note on Dice3D._readyHook)
+	static async _resolveEnvironment(id) {
+		if (!DiceScene.environments.has(id))
+			await game.dice3d._readyHook;
+		return DiceScene.environments.get(id) ?? DiceScene.environments.get(DiceScene.DEFAULT_ENVIRONMENT);
+	}
+
+	static needsFrames(object) {
+		let needed = false;
+		object.traverse(obj => {
+			if (!needed && (obj.mixer || obj.material?.mixer || obj.material?.userData?.animated))
+				needed = true;
+		});
+		return needed;
+	}
+
 	constructor(container, diceFactory, config) {
 		this.container = container;
 		this.dicefactory = diceFactory;
@@ -139,21 +167,19 @@ export class DiceScene {
 			this.renderer.scopedTextureCache = { type: type };
 			if (this.dicefactory.realisticLighting) {
 
-				this._loadPbrAtlas().then(() => {
+				this._loadPbrAtlas().then(async () => {
 					this.pmremGenerator = new PMREMGenerator(this.renderer);
 					this.pmremGenerator.compileEquirectangularShader();
 
-					new HDRLoader()
-						.setDataType(HalfFloatType)
-						.setPath('modules/dice-so-nice/textures/equirectangular/')
-						.load(this.dicefactory.ambiance + '.hdr', function (texture) {
-							this.renderer.scopedTextureCache.textureCube = this.pmremGenerator.fromEquirectangular(texture).texture;
-							this.renderer.scopedTextureCache.textureCube.colorSpace = SRGBColorSpace;
-							this.scene.environment = this.renderer.scopedTextureCache.textureCube;
-							texture.dispose();
-							this.pmremGenerator.dispose();
-							resolve();
-						}.bind(this));
+					const environment = await (DiceScene._environment ??= DiceScene._resolveEnvironment(this.dicefactory.ambiance));
+					const texture = await this._loadHDR(environment.src)
+						.catch(() => this._loadHDR(DiceScene.environments.get(DiceScene.DEFAULT_ENVIRONMENT).src));
+					this.renderer.scopedTextureCache.textureCube = this.pmremGenerator.fromEquirectangular(texture).texture;
+					this.renderer.scopedTextureCache.textureCube.colorSpace = SRGBColorSpace;
+					this.scene.environment = this.renderer.scopedTextureCache.textureCube;
+					texture.dispose();
+					this.pmremGenerator.dispose();
+					resolve();
 				}).catch(e => {
 					console.error('Dice So Nice | PBR texture load failed completely', e);
 					resolve();
@@ -169,6 +195,12 @@ export class DiceScene {
 				]);
 				resolve();
 			}
+		});
+	}
+
+	_loadHDR(src) {
+		return new Promise((resolve, reject) => {
+			new HDRLoader().setDataType(HalfFloatType).load(src, resolve, undefined, reject);
 		});
 	}
 
@@ -590,3 +622,11 @@ export class DiceScene {
 		if (!this.display.innerHeight) this.display.innerHeight = this.display.containerHeight;
 	}
 }
+
+const BUILTIN_ENVIRONMENTS = {
+	"foyer_1k": "DICESONICE.AmbianceNeutral",
+	"warm_restaurant_night_1k": "DICESONICE.AmbianceTavern",
+	"shanghai_bund_1k": "DICESONICE.AmbianceNeon"
+};
+for (const [id, name] of Object.entries(BUILTIN_ENVIRONMENTS))
+	DiceScene.addEnvironment({ id, name, src: `modules/dice-so-nice/textures/equirectangular/${id}.hdr` });

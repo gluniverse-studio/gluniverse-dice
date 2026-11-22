@@ -109,7 +109,8 @@ export class PersistentDiceManager {
 			await this.physicsWorker.exec('createDice', {
 				id: dicemesh.id,
 				shape: diceobj.shape,
-				material: appearance.material,
+				diceSounds: dicemesh.userData.diceSounds,
+				tableSounds: dicemesh.userData.tableSounds,
 				vectordata: vectordata,
 				mass: mass,
 				startAtIteration: 0,

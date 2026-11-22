@@ -102,6 +102,25 @@ Hooks.once('diceSoNiceReady', (dice3d) => {
 
 These lists only change what players can pick.
 
+## Animated shaders and impact sounds
+
+If the [shaders](/foundryvtt-dice-so-nice/api/shaders/#uniforms) of your system are animated, call `setAnimated()`. Without it, Dice So Nice stops rendering when the dice are at rest and your animation freezes.
+
+You can also change the sounds of your dice with `setImpactSounds(id)`. The id is the one of a [set of impact sounds](/foundryvtt-dice-so-nice/api/sounds-surfaces-environments/#impact-sounds), either a default one or one you registered.
+
+```javascript
+import { DiceSystem } from '../dice-so-nice/api.js';
+
+Hooks.once('diceSoNiceReady', (dice3d) => {
+    const pack = new DiceSystem('my-dice', 'My Dice', 'default', 'My Dice Pack');
+    pack.setAnimated();
+    // use the default metal sounds
+    pack.setImpactSounds('metal');
+    dice3d.addSystem(pack);
+    // then add the presets of the system with dice3d.addDicePreset
+});
+```
+
 ## Preloading Presets
 
 If your system registers internal presets that users may never select in their settings, you can force-preload them to avoid a lag on the first roll that uses them. Call this once after registering your presets from the `diceSoNiceReady` hook.

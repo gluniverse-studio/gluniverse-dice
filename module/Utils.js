@@ -1,5 +1,8 @@
 import { TEXTURELIST, COLORSETS } from './engine/DiceColors.js';
 import { DiceLibrary } from './engine/DiceLibrary.js';
+import { DiceMaterial } from './DiceMaterial.js';
+import { SoundManager } from './engine/SoundManager.js';
+import { DiceScene } from './engine/DiceScene.js';
 import { DsnSettings } from './settings/DsnSettings.js';
 
 /**
@@ -336,6 +339,25 @@ export class Utils {
         );
     };
 
+    static prepareMaterialList() {
+        return { "auto": game.i18n.localize("DICESONICE.MaterialAuto"), ...Utils._localizeList(DiceMaterial.materials) };
+    };
+
+    static prepareSurfaceList() {
+        return Utils._localizeList(SoundManager.surfaces);
+    };
+
+    static prepareEnvironmentList() {
+        return Utils._localizeList(DiceScene.environments);
+    };
+
+    static _localizeList(entries) {
+        const list = {};
+        for (const entry of entries.values())
+            list[entry.id] = game.i18n.localize(entry.name);
+        return list;
+    };
+
     static prepareFontList() {
         let fontList = {
             "auto": game.i18n.localize("DICESONICE.FontAuto")
@@ -491,8 +513,9 @@ export class Utils {
                 settings.texture = "none";
             }
 
-            if (settings.material && settings.material !== "auto" && !dicefactory.material_options[settings.material]) {
+            if (settings.material && settings.material !== "auto" && !DiceMaterial.materials.has(settings.material)) {
                 settings.material = "auto";
+                delete settings.materialSettings;
             }
 
             if (settings.libraryDieId) {

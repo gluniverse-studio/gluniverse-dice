@@ -1,4 +1,6 @@
 import { ShaderChunk, Vector2 } from 'three';
+import { DiceMaterial } from '../DiceMaterial.js';
+import { DiceSystem } from '../DiceSystem.js';
 
 export class ShaderUtils {
 
@@ -37,10 +39,31 @@ export class ShaderUtils {
 		// deprecated shader hook
         Hooks.callAll("diceSoNiceShaderOnBeforeCompile", shader, this);
 
+		//material callbacks before the system ones, the docs say so (api/shaders.md)
+		const material = DiceMaterial.materials.get(this.userData.registeredMaterial);
+		const fragmentShader = shader.fragmentShader;
+		const vertexShader = shader.vertexShader;
+		const programKey = this.customProgramCacheKey();
+		material?._beforeShaderCompile(shader, this);
+
 		// new shader hook system
 		if(this.userData.system && game.dice3d.DiceFactory.systems.has(this.userData.system)) {
 			const system = game.dice3d.DiceFactory.systems.get(this.userData.system);
 			system.beforeShaderCompile(shader, this);
+		}
+
+		if(fragmentShader != shader.fragmentShader || vertexShader != shader.vertexShader) {
+			//without its own cache key, three.js reuses this program for the dice with no shader edits, and the edits leak to them
+			if(material) {
+				this.userData.shaderCacheKey = DiceSystem.generateHash(shader.fragmentShader+shader.vertexShader);
+				this.customProgramCacheKey = () => this.userData.shaderCacheKey;
+				this.needsUpdate = true;
+			}
+			//three.js already picked the cache key for this program. We only keep the changes if it's the key of the modified shader
+			if(programKey !== this.userData.shaderCacheKey) {
+				shader.fragmentShader = fragmentShader;
+				shader.vertexShader = vertexShader;
+			}
 		}
     }
 

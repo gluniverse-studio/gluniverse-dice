@@ -2,6 +2,7 @@ import { Mesh, Group, PlaneGeometry, ShadowMaterial } from 'three';
 import { LEGACY_TO_METERS } from '../engine/SceneConstants.js';
 import { Utils } from '../Utils.js';
 import { DsnSettings } from '../settings/DsnSettings.js';
+import { DiceScene } from '../engine/DiceScene.js';
 
 //showcase grid layout, selector animation, and die raycasting
 export class ShowcaseView {
@@ -177,16 +178,6 @@ export class ShowcaseView {
 	}
 
 	_checkForAnimatedDice() {
-		let animatedDiceDetected = false;
-		for (let i = 0, len = this.diceList.length; i < len; ++i) {
-			let dicemesh = this.diceList[i];
-			if (!dicemesh) continue;
-			dicemesh.traverse(obj => {
-				if (obj.mixer || obj.material?.mixer) {
-					animatedDiceDetected = true;
-				}
-			});
-		}
-		return animatedDiceDetected;
+		return this.diceList.some(dicemesh => dicemesh && DiceScene.needsFrames(dicemesh));
 	}
 }

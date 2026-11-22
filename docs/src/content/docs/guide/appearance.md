@@ -14,7 +14,7 @@ These apply to all your dice by default:
 - **Dice Presets (Faces)** - Select the dice face style. "Standard" uses text labels on every face. Some game systems force a specific preset for all players to display their own custom dice.
 - **Theme** - Select a color theme. Themes change all color settings at once and can include multiple random colors selected each roll. A theme may also include a default texture.
 - **Texture** - Select a texture for the dice. Choose "None / Auto (Theme)" to use the theme's built-in texture, if any.
-- **Material** - Select a material (plastic, metal, glass, wood, chrome, stone, velvet, resin, frosted, pristine, iridescent). "Auto (Theme)" uses the theme's default material.
+- **Material** - Select a material (plastic, metal, glass, wood, chrome, stone, velvet, resin, frosted, pristine, iridescent). Game systems and modules can add [their own materials](#custom-materials). "Auto (Theme/Texture)" uses the default material of the theme or the texture.
 - **Font** - Select a font for the dice labels. "Auto (Theme)" uses the theme's font. Dice So Nice! uses Foundry VTT's font system, so any font added via Foundry's Font Manager will be available here.
 
 ## Color Pickers
@@ -35,6 +35,14 @@ You can customize individual die types instead of using global settings for all 
 3. Per-die settings override the global settings for that die type only.
 
 When a die type is selected, you can also open the [Dice Library](/foundryvtt-dice-so-nice/guide/dice-library/) from the Appearance tab to browse and apply custom dice.
+
+## Custom Materials
+
+Game systems and modules can add their own materials to the **Material** list. You select them like any other material.
+
+Some of them come with their own settings. When that's the case, a cog button appears next to the **Material** list and opens the **Material Settings** dialog. These settings are saved with your appearance, so other players see your dice the same way you do.
+
+Custom materials require **Realistic Lighting**, and **Advanced Translucent Rendering** for the translucent ones. Both are found in the [Display](/foundryvtt-dice-so-nice/guide/performance/#rendering-settings) tab. If you disabled one of them, you will see a default material instead. This only affects what you see, not what the other players see.
 
 ## Dice Roles
 

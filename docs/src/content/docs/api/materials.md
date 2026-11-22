@@ -1,0 +1,113 @@
+---
+title: Materials
+description: API for adding custom dice materials to Dice So Nice, with a fallback, settings, custom shaders and impact sounds.
+---
+
+A material is the rendering style of the dice surface: plastic, metal, glass, etc. With the `DiceMaterial` class, your package can add its own to the **Material** list of the players. Once registered, you can also use its id like any default material, for example in the `material` attribute of a [colorset](/foundryvtt-dice-so-nice/api/customization/#adding-a-custom-colorset-theme).
+
+If you are not sure a material is what you need: a [colorset](/foundryvtt-dice-so-nice/api/customization/#adding-a-custom-colorset-theme) selects colors, a texture and an existing material, and a [dice system](/foundryvtt-dice-so-nice/api/dice-systems/) changes the faces. A material is the surface under all of that, and it works with any dice system. The only exception is dice using a [3D model](/foundryvtt-dice-so-nice/api/3d-models/): they keep the materials of their model.
+
+Materials should be registered from the [`diceSoNiceReady` hook](/foundryvtt-dice-so-nice/api/hooks/#dicesoniceready).
+
+## Adding a custom material
+
+```javascript
+import { DiceMaterial } from '../dice-so-nice/api.js';
+
+Hooks.once('diceSoNiceReady', (dice3d) => {
+    const copper = new DiceMaterial('my-module.copper', 'Hammered Copper')
+        .setBase('standard', { metalness: 1, roughness: 0.35 }, {
+            roughnessMap: 'modules/my-module/textures/copper-roughness.webp',
+            normalMap: 'modules/my-module/textures/copper-normal.webp'
+        })
+        .setFallback('metal')
+        .setImpactSounds('metal');
+    dice3d.addMaterial(copper);
+});
+```
+
+The constructor takes an id and a name. Prefix the id with your package id to avoid conflicts. The name is displayed in the material list and can be a localization key.
+
+`setBase(type, options, images)` sets the three.js material created for the dice:
+- **type** is the three.js material to use: `"standard"`, `"physical"`, `"phong"` or `"lambert"`
+- **options** are the parameters of this material (`metalness`, `roughness`, `clearcoat`, `transmission`, etc.)
+- (Optional) **images** are the paths of the maps to load: `roughnessMap`, `metalnessMap` and `normalMap`
+
+`dice3d.addMaterial` returns a Promise, resolved when the images are loaded.
+
+You only define the surface of the dice. Dice So Nice still draws the labels, colors, texture, outline and edges selected by the player.
+
+:::note
+If the id is already registered, the new material is not registered. The default materials are registered first, so you can't replace one of them.
+:::
+
+## Fallback
+
+Custom materials require the **Realistic Lighting** setting. Players who disabled it will see one of the default materials instead: `plastic`, or the one you select with `setFallback(id)`.
+
+If your material is translucent like glass, call `setTranslucent()`. It will then also require the **Advanced Translucent Rendering** setting. With a `"physical"` base, the labels stay opaque like they do on the default glass.
+
+```javascript
+import { DiceMaterial } from '../dice-so-nice/api.js';
+
+Hooks.once('diceSoNiceReady', (dice3d) => {
+    const crystal = new DiceMaterial('my-module.crystal', 'Crystal')
+        .setBase('physical', { metalness: 0, roughness: 0.05, transmission: 1, ior: 1.5, thickness: 0.02 })
+        .setTranslucent()
+        .setFallback('glass');
+    dice3d.addMaterial(crystal);
+});
+```
+
+Note that the settings and the callbacks of your material are not used when the fallback is displayed. Its impact sounds are still played.
+
+## Settings
+
+A material can have its own settings, like a dice system. The methods are the same (`addSettingBoolean`, `addSettingColor`, `addSettingRange`, `addSettingSelect`, `addSettingString` and `addSettingFile`), see [System Settings](/foundryvtt-dice-so-nice/api/system-settings/).
+
+Players change them with the cog button next to the **Material** list. The values are saved with their appearance, so they are shared with the other players.
+
+Your callbacks can read the values in `appearance.materialSettings`.
+
+If the player did not select your material directly (it comes from a colorset, a texture or a Dice Library die), the default values are used.
+
+## Custom shaders
+
+This is useful when the three.js parameters are not enough, like a surface that glows or moves. `registerProcessMaterialCallback` and `registerBeforeShaderCompileCallback` are also available on a `DiceMaterial`, with the same arguments as on a dice system. See [Custom shaders](/foundryvtt-dice-so-nice/api/shaders/). They are used for every die using your material, whatever its dice system is. If the dice system has callbacks too, the ones of the material are called first.
+
+If your shader is animated, call `setAnimated()`. Without it, Dice So Nice stops rendering when the dice are at rest and your animation freezes.
+
+```javascript
+import { DiceMaterial } from '../dice-so-nice/api.js';
+
+Hooks.once('diceSoNiceReady', (dice3d) => {
+    const ember = new DiceMaterial('my-module.ember', 'Ember')
+        .setBase('standard', { metalness: 0, roughness: 0.7 })
+        .setAnimated();
+    ember.addSettingRange({ id: 'glow', name: 'Glow', defaultValue: 50, min: 0, max: 100, step: 5 });
+
+    ember.registerBeforeShaderCompileCallback((shader, material, diceType, appearance) => {
+        shader.uniforms.time = game.dice3d.uniforms.time;
+        shader.uniforms.glow = { value: appearance.materialSettings.glow / 100 };
+        shader.fragmentShader = shader.fragmentShader
+            .replace('#include <common>', '#include <common>\nuniform float time;\nuniform float glow;')
+            .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.0, 0.35, 0.0) * glow * (0.6 + 0.4 * sin(time * 3.0));');
+    });
+
+    dice3d.addMaterial(ember);
+});
+```
+
+:::note
+Use a uniform for your settings when you can, like the `glow` above. If you write the value directly in the shader source, a new shader program is compiled for each different value.
+:::
+
+:::caution
+Dice with the same type and appearance share one three.js material. The process callback is called once for all of them, not once per die, so don't keep per-die data on the material.
+:::
+
+## Impact sounds
+
+`setImpactSounds(id)` changes the sounds of the dice using your material. The id is the one of a [set of impact sounds](/foundryvtt-dice-so-nice/api/sounds-surfaces-environments/#impact-sounds), either a default one or one you registered. In the first example, the copper uses the same `metal` sounds as the default metal material.
+
+If the dice system has its own impact sounds, they are used instead.

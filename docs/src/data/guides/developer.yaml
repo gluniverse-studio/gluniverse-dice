@@ -275,6 +275,11 @@ looks-code:
       to: sfx
     - label: I want shaders and animated materials
       to: shaders
+    - label: I want to add a new material
+      hint: with its own settings, shaders and sounds
+      to: materials
+    - label: I want my own dice sounds, table surfaces or lighting
+      to: sounds-environments
 
 theme:
   type: guide
@@ -328,7 +333,19 @@ shaders:
   type: guide
   label: Shaders
   page: api/quick/looks/shaders
-  related: [models, dice-set]
+  related: [models, dice-set, materials]
+
+materials:
+  type: guide
+  label: Materials
+  page: api/quick/looks/materials
+  related: [shaders, sounds-environments, theme]
+
+sounds-environments:
+  type: guide
+  label: Sounds and lighting
+  page: api/quick/looks/sounds-and-environments
+  related: [dice-set, materials]
 
 # react to dice so nice
 

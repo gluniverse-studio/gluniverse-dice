@@ -832,15 +832,17 @@ export class DiceColors {
 		}
 		
 		const loader = new AssetsLoader();
-		loader.load(textureList).then((resources) => {
+		//load each file on its own: one missing file used to stop Dice So Nice at startup
+		return Promise.all(textureList.map(file => loader.load(file).catch(() => ({})))).then((results) => {
+			const resources = Object.assign({}, ...results);
 			// Now we can set the textures and bump textures in the diceTextures and diceBumps object
 			for (const [key, value] of itemprops) {
 
 				if(value.atlas) {
 					if(value.source && value.source !== '')
-						DiceColors.diceTextures[key] = resources[value.atlas][value.source];
+						DiceColors.diceTextures[key] = resources[value.atlas]?.[value.source];
 					if(value.bump && value.bump !== '')
-						DiceColors.diceBumps[key] = resources[value.atlas][value.bump];
+						DiceColors.diceBumps[key] = resources[value.atlas]?.[value.bump];
 				} else {
 					if(value.source && value.source !== '') {
 						DiceColors.diceTextures[key] = resources[value.source];

@@ -69,6 +69,7 @@
     "DICESONICE.immersiveDarkness": "Enable Immersive Darkness mode (Dice react to scene lighting)",
     "DICESONICE.system": "Dice Presets (Faces)",
     "DICESONICE.SystemOptions": "System Settings",
+    "DICESONICE.MaterialOptions": "Material Settings",
     "DICESONICE.maxDiceNumber": "Max Number of Dice",
     "DICESONICE.maxDiceNumberHint": "Maximum number of displayed dice in an animation, applied independently to rolled dice and to persistent tabletop dice. Higher numbers will reduce performances",
     "DICESONICE.persistentDiceCapReached": "Dice So Nice: persistent dice limit reached. Remove some persistent dice before spawning more.",
