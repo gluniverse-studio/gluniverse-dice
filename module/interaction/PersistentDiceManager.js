@@ -1,6 +1,6 @@
-import { DiceSFXManager } from '../sfx/DiceSFXManager.js';
 import { SFXFormulaMatcher } from '../sfx/SFXFormulaMatcher.js';
 import { DiceNotation, COMPOUND_DICE } from '../DiceNotation.js';
+import { DiceEvents } from '../engine/DiceEvents.js';
 import { LEGACY_TO_METERS, GRAB_LIFT_PERSISTENT } from '../engine/SceneConstants.js';
 
 import {
@@ -144,6 +144,8 @@ export class PersistentDiceManager {
 			this.physicsWorker.exec('setCollisionResponse', { ids: [dicemesh.id], enabled: false });
 		}
 
+		DiceEvents.spawn(dicemesh);
+
 		return dicemesh;
 	}
 
@@ -168,7 +170,10 @@ export class PersistentDiceManager {
 			if (this.onSelectionChanged) this.onSelectionChanged();
 		}
 
-		if (!keepMesh) this.diceScene.scene.remove(dicemesh.parent.type === "Scene" ? dicemesh : dicemesh.parent);
+		if (!keepMesh) {
+			DiceEvents.despawn(dicemesh);
+			this.diceScene.scene.remove(dicemesh.parent.type === "Scene" ? dicemesh : dicemesh.parent);
+		}
 		await this.physicsWorker.exec("removeDice", [dicemesh.id]);
 	}
 
@@ -261,6 +266,7 @@ export class PersistentDiceManager {
 		const removedIds = remove.map(d => d.id);
 		for (const dicemesh of remove) {
 			this._forwardPendingBind(dicemesh);
+			DiceEvents.despawn(dicemesh);
 			this.diceScene.scene.remove(dicemesh.parent.type === "Scene" ? dicemesh : dicemesh.parent);
 			this.selectedPersistentDiceIds.delete(dicemesh.id);
 			const idx = this.persistentDiceList.indexOf(dicemesh);
@@ -582,96 +588,51 @@ export class PersistentDiceManager {
 	matchSFX(heldDice, sfxList, roll = null) {
 		if (!Array.isArray(sfxList) || sfxList.length === 0) return;
 
-		// handle advanced formula entries
-		const advancedEntries = sfxList.filter(sfx => sfx.mode === 'advanced' && sfx.formula);
-		if (advancedEntries.length > 0) {
-			const contextDice = heldDice.filter(dm => dm.forcedResult != null).map(dm => ({
-				type: dm.notation.type,
-				result: dm.forcedResult,
-				compositeResult: dm.notation.compositeResult || null,
-				compositeType: dm.notation.compositeType || null,
-				options: dm.options || {},
-				role: dm.notation.role || "basic",
-				termIndex: null,
-				termNumber: null,
-				termTotal: null,
-				termFaces: null,
-				termModifiers: null,
-				_mesh: dm
-			}));
-			// build term metadata so aggregate formulas (e.g. 2d6 >= 10) work on persistent dice
-			const typeGroups = new Map();
-			for (const d of contextDice) {
-				const key = d.compositeType || d.type;
-				if (!typeGroups.has(key)) typeGroups.set(key, []);
-				typeGroups.get(key).push(d);
+		const contextDice = heldDice.filter(dm => dm.forcedResult != null).map(dm => ({
+			type: dm.notation.type,
+			result: dm.forcedResult,
+			compositeResult: dm.notation.compositeResult || null,
+			compositeType: dm.notation.compositeType || null,
+			options: dm.options || {},
+			role: dm.notation.role || "basic",
+			termIndex: null,
+			termNumber: null,
+			termTotal: null,
+			termFaces: null,
+			termModifiers: null,
+			_mesh: dm
+		}));
+		// build term metadata so aggregate formulas (e.g. 2d6 >= 10) work on persistent dice
+		const typeGroups = new Map();
+		for (const d of contextDice) {
+			const key = d.compositeType || d.type;
+			if (!typeGroups.has(key)) typeGroups.set(key, []);
+			typeGroups.get(key).push(d);
+		}
+		let termIdx = 0;
+		for (const [typeKey, group] of typeGroups) {
+			const faces = parseInt(typeKey.slice(1));
+			const primaryDice = group.filter(d => !d.compositeType || d.type === typeKey);
+			const logicalCount = primaryDice.length || group.length;
+			const total = primaryDice.length > 0
+				? primaryDice.reduce((sum, d) => sum + (d.compositeResult ?? d.result), 0)
+				: group.reduce((sum, d) => sum + d.result, 0);
+			for (const d of group) {
+				d.termIndex = termIdx;
+				d.termFaces = faces;
+				d.termNumber = logicalCount;
+				d.termTotal = total;
 			}
-			let termIdx = 0;
-			for (const [typeKey, group] of typeGroups) {
-				const faces = parseInt(typeKey.slice(1));
-				const primaryDice = group.filter(d => !d.compositeType || d.type === typeKey);
-				const logicalCount = primaryDice.length || group.length;
-				const total = primaryDice.length > 0
-					? primaryDice.reduce((sum, d) => sum + (d.compositeResult ?? d.result), 0)
-					: group.reduce((sum, d) => sum + d.result, 0);
-				for (const d of group) {
-					d.termIndex = termIdx;
-					d.termFaces = faces;
-					d.termNumber = logicalCount;
-					d.termTotal = total;
-				}
-				termIdx++;
-			}
-			const rollTotal = roll?.total ?? null;
-			for (const sfx of advancedEntries) {
-				const matchedCtx = SFXFormulaMatcher.match(sfx.formula, { dice: contextDice, rollTotal });
-				const sfxClass = DiceSFXManager.SFX_MODE_CLASS?.[sfx.specialEffect];
-				const oncePerMesh = sfxClass?.PLAY_ONLY_ONCE_PER_MESH;
-				for (const ctx of matchedCtx) {
-					if (oncePerMesh && ctx.compositeType && ctx.type !== ctx.compositeType) continue;
-					const dm = ctx._mesh;
-					if (!dm.specialEffects) dm.specialEffects = [];
-					dm.specialEffects.push({ specialEffect: sfx.specialEffect, options: sfx.options || {} });
-				}
-			}
+			termIdx++;
 		}
 
-		// handle basic entries (existing per-die logic)
-		const basicSfxList = sfxList.filter(sfx => !sfx.mode || sfx.mode !== 'advanced');
-		for (const dicemesh of heldDice) {
-			if (dicemesh.forcedResult == null) continue;
-			const matched = this._matchPersistentSFX(
-				basicSfxList, dicemesh.notation.type,
-				dicemesh.forcedResult, dicemesh.notation.compositeResult || null, dicemesh.notation.compositeType || null
-			);
-			if (matched.length > 0) {
-				if (!dicemesh.specialEffects) dicemesh.specialEffects = [];
-				dicemesh.specialEffects.push(...matched);
-			}
+		const matched = SFXFormulaMatcher.matchLines(sfxList, contextDice, roll?.total ?? null);
+		for (const [ctx, specialEffects] of matched) {
+			const dm = ctx._mesh;
+			if (!dm.specialEffects) dm.specialEffects = [];
+			dm.specialEffects.push(...specialEffects);
+			dm.specialEffects = SFXFormulaMatcher.dedupe(dm.specialEffects);
 		}
-
-		// dedup across basic and advanced entries
-		for (const dicemesh of heldDice) {
-			if (dicemesh.specialEffects) {
-				dicemesh.specialEffects = dicemesh.specialEffects.filter(
-					(v, i, a) => a.findIndex(x => x.specialEffect === v.specialEffect) === i
-				);
-			}
-		}
-	}
-
-	//match SFX config entries against a persistent die's type and result
-	_matchPersistentSFX(sfxList, dieType, forcedResult, compositeResult = null, compositeType = null) {
-		if (!Array.isArray(sfxList) || sfxList.length === 0) return [];
-		const resultStr = String(forcedResult);
-		return sfxList.filter(sfx => {
-			if (compositeType && sfx.diceType === compositeType) {
-				const sfxClass = DiceSFXManager.SFX_MODE_CLASS?.[sfx.specialEffect];
-				if (sfxClass?.PLAY_ONLY_ONCE_PER_MESH && dieType !== sfx.diceType) return false;
-				return sfx.onResult.includes(String(compositeResult));
-			}
-			return sfx.diceType === dieType && sfx.onResult.includes(resultStr);
-		});
 	}
 
 }

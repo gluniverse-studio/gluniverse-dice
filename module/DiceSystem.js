@@ -6,9 +6,12 @@ export class DiceSystem extends DiceSettings {
         SPAWN: 0,
         CLICK: 1,
         RESULT: 2,
-        COLLIDE: 3, //not implemented, risk of performance impact 
-        DESPAWN: 4 //not implemented. need a use-case. "result" seems to be the enough for despawning animations
+        COLLIDE: 3,
+        DESPAWN: 4
     }
+
+    //counted here so DiceEvents.hitsWanted doesn't loop over the systems on each frame
+    static _collideListeners = 0;
 
     static generateHash = (str) => {
         let hash = 0,
@@ -193,6 +196,7 @@ export class DiceSystem extends DiceSettings {
             this._listeners[eventType] = [];
         }
         this._listeners[eventType].push(listener);
+        if (eventType === DiceSystem.DICE_EVENT_TYPE.COLLIDE) DiceSystem._collideListeners++;
     }
 
     off(eventType, listener) {
@@ -201,6 +205,7 @@ export class DiceSystem extends DiceSettings {
         const index = this._listeners[eventType].indexOf(listener);
         if (index > -1) {
             this._listeners[eventType].splice(index, 1);
+            if (eventType === DiceSystem.DICE_EVENT_TYPE.COLLIDE) DiceSystem._collideListeners--;
         }
     }
 
@@ -215,7 +220,12 @@ export class DiceSystem extends DiceSettings {
         if (!this._listeners[eventType]) return;
 
         for (const listener of this._listeners[eventType]) {
-            listener(event);
+            //a broken listener must not stop the throw or the other listeners
+            try {
+                listener(event);
+            } catch (err) {
+                console.error(`[Dice So Nice] dice event listener of "${this.id}" threw:`, err);
+            }
         }
     }
 

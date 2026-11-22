@@ -133,7 +133,7 @@ export class AnimationQueue {
             if (persistentItems.length > 0) {
                 const allHeldDice = [];
                 const mergedForcedByMesh = new Map();
-                let roll = null, primaries = null, sfxList = [], queuedAt = Infinity;
+                let roll = null, primaries = null, sfxList = null, queuedAt = Infinity;
                 for (const item of persistentItems) {
                     const p = item.params;
                     allHeldDice.push(...p.heldDice);
@@ -141,7 +141,8 @@ export class AnimationQueue {
                         mergedForcedByMesh.set(mesh, val);
                     }
                     if (!roll && p.roll) { roll = p.roll; primaries = p.primaries; }
-                    if (p.sfxList) sfxList.push(...p.sfxList);
+                    //an empty list from a remote throw stays empty: the local lines are only for local throws
+                    if (p.sfxList) (sfxList ??= []).push(...p.sfxList);
                     if (p.queuedAt) queuedAt = Math.min(queuedAt, p.queuedAt);
                 }
                 mergedPersistentData = {
@@ -150,7 +151,7 @@ export class AnimationQueue {
                     forcedByMesh: mergedForcedByMesh,
                     roll,
                     primaries,
-                    sfxList: sfxList.length > 0 ? sfxList : undefined,
+                    sfxList: sfxList ?? undefined,
                     queuedAt: Number.isFinite(queuedAt) ? queuedAt : Date.now()
                 };
             }

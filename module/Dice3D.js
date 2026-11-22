@@ -268,9 +268,10 @@ export class Dice3D {
      * Register special effect lines that players without a saved dice setup start with.
      * They show in the player settings as ordinary lines the player can edit or delete.
      * Lines from several packages add up.
-     * @param {Array<Object>} lines - `{ diceType, onResult: [String], specialEffect, options? }`, or
-     *   `{ mode: "advanced", formula, specialEffect, options? }`. diceType is a die type ("d20") or a trigger id
-     *   registered with addSFXTrigger, specialEffect a mode id from getSFXModes
+     * @param {Array<Object>} lines - `{ diceType, onResult: [String], role?, specialEffect, moment?, options? }`, or
+     *   `{ mode: "advanced", formula, specialEffect, moment?, options? }`. diceType is a die type ("d20"), "*" for any die or a trigger id
+     *   registered with addSFXTrigger, onResult can hold "*" for any result, role limits the line to the dice of a role,
+     *   specialEffect is a mode id from getSFXModes, moment is "result" (when the die lands, the default), "throw" or "collide"
      */
     addSFXDefaults(lines) {
         DiceSFXManager.addDefaults(lines);
@@ -955,6 +956,7 @@ export class Dice3D {
                 clearTimeout(this.timeoutHandle);
                 return;
             } else {
+                clearTimeout(this.timeoutHandle);
                 this.timeoutHandle = setTimeout(() => {
                     if (!this.box.rolling) {
                         const hasPersistentDice = this.box.persistentDiceList.length > 0;

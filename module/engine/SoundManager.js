@@ -117,15 +117,20 @@ export class SoundManager {
         return this.sets.get(SoundManager.surfaces.get(SoundManager.DEFAULT_SURFACE).sounds)?.table;
     }
 
-    generateCollisionSounds(workerCollides) {
+    generateCollisionSounds(hits) {
         const detectedCollides = new Array(1000);
         if (!this.sounds || !this.preloaded) return detectedCollides;
+
+        const workerCollides = [];
+        for (const hit of hits) {
+            if (hit.sound) workerCollides[hit.step] = hit.sound;
+        }
 
         for (let i = 0; i < workerCollides.length; i++) {
             const collide = workerCollides[i];
             if (!collide) continue;
 
-            const [source, sounds, strength] = collide;
+            const { source, sounds, strength } = collide;
             const sound = this.selectSound(source, sounds);
             if (sound)
                 detectedCollides[i] = [sound[0], sound[1], strength];

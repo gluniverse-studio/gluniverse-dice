@@ -11,12 +11,22 @@
             {{selectOptions triggerTypeList selected=diceType valueAttr="id" labelAttr="name"}}
         </select>
     </div>
+    <div class="sfx-data sfx-role">
+        <select data-sfx-role name="sfxLine[{{id}}][role]">
+            {{selectOptions roleList selected=role valueAttr="id" labelAttr="name"}}
+        </select>
+    </div>
     <div class="sfx-data sfx-flex-5">
         <select data-sfx-result data-sfx-result-dicetype="{{diceType}}" name="sfxLine[{{id}}][onResult]" multiple>
             {{selectOptions possibleResultList selected=onResult valueAttr="id" labelAttr="id"}}
         </select>
     </div>
     {{/if}}
+    <div class="sfx-data sfx-moment">
+        <select data-sfx-moment name="sfxLine[{{id}}][moment]">
+            {{selectOptions momentList selected=moment valueAttr="id" labelAttr="name"}}
+        </select>
+    </div>
     <div class="sfx-data sfx-flex-3">
         <select data-sfx-specialeffect name="sfxLine[{{id}}][specialEffect]">
             {{selectOptions specialEffectsMode selected=specialEffect localize=true}}

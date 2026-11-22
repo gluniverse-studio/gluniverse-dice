@@ -24,11 +24,11 @@ export class PlayMacro extends DiceSFX {
         const box = this.box;
         const dicemesh = this.dicemesh;
         const playSFX = (sfxId) => {
-            DiceSFXManager.playSFX({ specialEffect: sfxId, options: {} }, box, dicemesh);
+            DiceSFXManager.playSFX({ specialEffect: sfxId, options: {}, moment: this.moment }, box, dicemesh, this.hit);
         };
 
         try {
-            await macro.execute({ messageId, roll, dsnDie, dicemesh, playSFX });
+            await macro.execute({ messageId, roll, dsnDie, dicemesh, playSFX, moment: this.moment, hit: this.hit });
         } catch (err) {
             console.error(`[Dice So Nice] SFX macro "${macro.name}" threw an error:`, err);
         }

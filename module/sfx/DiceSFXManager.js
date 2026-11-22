@@ -43,6 +43,8 @@ export const DiceSFXManager = {
     //lines players without a saved setup start with, in registration order
     DEFAULT_LINES : [],
     renderQueue : [],
+    //{ id, dicemesh } of the effects between their start and the end of play()
+    starting : [],
     garbageCollector : [],
     GLTFLoader : null,
     TextureLoader: null,
@@ -85,29 +87,44 @@ export const DiceSFXManager = {
         if(sfx && sfx.id && sfx.specialEffectName && !sfx.initialized){
             DiceSFXManager.SFX_CLASS[sfx.id] = sfx;
             sfx.initialized = true;
-            await sfx.init();
+            //kept for the effects that start while the init still runs
+            sfx._initPromise = sfx.init();
+            await sfx._initPromise;
         }
     },
-    playSFX : async function(sfx, box, dicemesh){
+    isRunning : function(id, dicemesh){
+        return DiceSFXManager.renderQueue.some(instance => instance.dicemesh === dicemesh && instance.constructor.id === id)
+            || DiceSFXManager.starting.some(entry => entry.dicemesh === dicemesh && entry.id === id);
+    },
+    //hit: the collide event without dice
+    playSFX : async function(sfx, box, dicemesh, hit = null){
         let id = sfx.specialEffect;
+        const moment = sfx.moment ?? "result";
         return new Promise(async (resolve)=>{
+            //two instances of an effect on one die share its material, so the same effect doesn't start again on a die while it runs there
+            if(moment !== "result" && DiceSFXManager.isRunning(id, dicemesh))
+                return resolve();
+            const starting = { id, dicemesh };
+            DiceSFXManager.starting.push(starting);
+            const started = () => DiceSFXManager.starting.splice(DiceSFXManager.starting.indexOf(starting), 1);
             if(!DiceSFXManager.SFX_CLASS[id]){
                 if(DiceSFXManager.SFX_MODE_CLASS[id]){
                     await DiceSFXManager.addSFXMode(DiceSFXManager.SFX_MODE_CLASS[id]);
                 } else {
+                    started();
                     return resolve();
                 }
             }
+            await DiceSFXManager.SFX_CLASS[id]._initPromise;
             
             const options = Object.assign({}, sfx.options);
             if (sfx._messageId !== undefined) options._messageId = sfx._messageId;
             let sfxInstance = new DiceSFXManager.SFX_CLASS[id](box, dicemesh, options);
-            // Compute jitter using a simple Math.random based distribution.
-            const maxJitter = DiceSFXManager.playDelayJitter || 0;
-            const jitter = maxJitter > 0 ? Math.floor(Math.random() * (maxJitter + 1)) : 0;
-            const delay = (DiceSFXManager.playDelayBase || 0) + jitter;
-            setTimeout(()=>{
+            sfxInstance.moment = moment;
+            sfxInstance.hit = hit;
+            const play = () => {
                 sfxInstance.play(options).then(result => {
+                    started();
                     if(result !== false){
                         if(typeof sfxInstance.render === 'function')
                             DiceSFXManager.renderQueue.push(sfxInstance);
@@ -118,9 +135,18 @@ export const DiceSFXManager = {
                 }).catch(err => {
                     //a broken effect must not block the throw animation
                     console.error(err);
+                    started();
                     resolve();
                 });
-            }, delay);
+            };
+            //the delay spreads the landing effects, the others start with their event
+            if(moment !== "result")
+                return play();
+            // Compute jitter using a simple Math.random based distribution.
+            const maxJitter = DiceSFXManager.playDelayJitter || 0;
+            const jitter = maxJitter > 0 ? Math.floor(Math.random() * (maxJitter + 1)) : 0;
+            const delay = (DiceSFXManager.playDelayBase || 0) + jitter;
+            setTimeout(play, delay);
         });
     },
     renderSFX : function(){
@@ -139,7 +165,8 @@ export const DiceSFXManager = {
         let index = DiceSFXManager.renderQueue.indexOf(sfxInstance);
         if(index !== -1)
             DiceSFXManager.renderQueue.splice(index, 1);
-        if(DiceSFXManager.renderQueue.length == 0)
+        //an effect that ends while the dice roll must not start the hide timer, the end of the throw starts it
+        if(DiceSFXManager.renderQueue.length == 0 && !game.dice3d.box?.rolling)
             game.dice3d._afterShow();
     },
     clearQueue : function(){

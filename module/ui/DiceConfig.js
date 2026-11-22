@@ -264,8 +264,19 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         }
 
         this.navOrder = {};
-        let triggerTypeList = [{ id: "", name: "" }];
-        this.possibleResultList = {};
+        let triggerTypeList = [{ id: "", name: "" }, { id: "*", name: game.i18n.localize("DICESONICE.sfxAnyDie") }];
+        const anyResult = { id: "*", name: game.i18n.localize("DICESONICE.sfxAnyResult") };
+        const modifierTriggers = [
+            { id: "kh", name: "Keep Highest / Advantage" },
+            { id: "kl", name: "Keep Lowest / Disadvantage" },
+            { id: "dh", name: "Drop Highest" },
+            { id: "dl", name: "Drop Lowest" },
+            { id: "cs", name: "Counting Success" },
+            { id: "cf", name: "Counting Failure" },
+            { id: "x", name: "Exploded" },
+            { id: "r", name: "Rerolled" }
+        ];
+        this.possibleResultList = { "*": [anyResult, ...modifierTriggers] };
         let i = 0;
         const sfxExcludedCompound = new Set(
             Object.entries(COMPOUND_DICE).filter(([k]) => parseInt(k) > 100).map(([, places]) => places[0].type)
@@ -280,7 +291,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             this.navOrder[diceType] = i++;
             if (!sfxExcludedCompound.has(diceType)) {
                 triggerTypeList.push({ id: diceType, name: diceType });
-                this.possibleResultList[diceType] = [];
+                this.possibleResultList[diceType] = [anyResult];
                 let preset = this.diceFactory.systems.get("standard").dice.get(diceType);
                 let termClass = Object.values(CONFIG.Dice.terms).find(term => term.name == preset.term) || foundry.dice.terms.Die;
                 let term = new termClass({});
@@ -299,14 +310,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                     });
                 }
 
-                this.possibleResultList[diceType].push({ id: "kh", name: "Keep Highest / Advantage" });
-                this.possibleResultList[diceType].push({ id: "kl", name: "Keep Lowest / Disadvantage" });
-                this.possibleResultList[diceType].push({ id: "dh", name: "Drop Highest" });
-                this.possibleResultList[diceType].push({ id: "dl", name: "Drop Lowest" });
-                this.possibleResultList[diceType].push({ id: "cs", name: "Counting Success" });
-                this.possibleResultList[diceType].push({ id: "cf", name: "Counting Failure" });
-                this.possibleResultList[diceType].push({ id: "x", name: "Exploded" });
-                this.possibleResultList[diceType].push({ id: "r", name: "Rerolled" });
+                this.possibleResultList[diceType].push(...modifierTriggers);
             }
         });
 
@@ -315,6 +319,13 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         let specialEffects = this.reset ? DsnSettings.DEFAULT_SFX() : DsnSettings.SFX();
         this.triggerTypeList = [...triggerTypeList, ...DiceSFXManager.EXTRA_TRIGGER_TYPE];
         foundry.utils.mergeObject(this.possibleResultList, DiceSFXManager.EXTRA_TRIGGER_RESULTS, { applyOperators: true });
+        for (const id of Object.keys(DiceSFXManager.EXTRA_TRIGGER_RESULTS))
+            this.possibleResultList[id] = [anyResult, ...this.possibleResultList[id]];
+        this.sfxMomentList = [
+            { id: "result", name: game.i18n.localize("DICESONICE.sfxMomentResult") },
+            { id: "throw", name: game.i18n.localize("DICESONICE.sfxMomentThrow") },
+            { id: "collide", name: game.i18n.localize("DICESONICE.sfxMomentCollide") }
+        ];
 
         //Filter out the SFX that are not registered (skip advanced entries, they have no diceType)
         if (specialEffects) {
@@ -336,10 +347,14 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                     formula: isAdvanced ? (sfx.formula || '') : '',
                     diceType: sfx.diceType,
                     onResult: sfx.onResult,
+                    role: sfx.role ?? "",
+                    roleList: this._sfxRoleList(sfx.role),
+                    moment: sfx.moment ?? "result",
+                    momentList: this.sfxMomentList,
                     specialEffect: sfx.specialEffect,
                     specialEffectsMode: DiceSFXManager.SFX_MODE_LIST,
                     triggerTypeList: this.triggerTypeList,
-                    possibleResultList: this.possibleResultList[sfx.diceType],
+                    possibleResultList: this._sfxResultList(sfx.diceType, sfx.onResult),
                     formulaRolesHint: this._sfxFormulaRolesHint(),
                     options: hdbsTemplate(dialogContent.data)
                 }).then((html) => {
@@ -984,6 +999,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                     let hdbsTemplate = Handlebars.compile(dialogContent.content);
                     foundry.applications.handlebars.renderTemplate("modules/dice-so-nice/templates/partial-sfx.hbs", {
                         id: ID, diceType: "", onResult: [], specialEffect: "",
+                        role: "", roleList: this._sfxRoleList(), moment: "result", momentList: this.sfxMomentList,
                         isAdvanced: false,
                         specialEffectsMode: DiceSFXManager.SFX_MODE_LIST,
                         triggerTypeList: this.triggerTypeList, possibleResultList: [],
@@ -2006,6 +2022,11 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                 } else if (sfxLine[i].diceType == undefined || sfxLine[i].diceType == "" || sfxLine[i].onResult == "" || Array.isArray(sfxLine[i].diceType) || Array.isArray(sfxLine[i].specialEffect))
                     sfxLine.splice(i, 1);
             }
+            //no role and the "result" moment are the defaults, we don't save them
+            for (const line of sfxLine) {
+                if (!line.role) delete line.role;
+                if (!line.moment || line.moment === "result") delete line.moment;
+            }
             //Remove duplicate lines
             let dataArr = sfxLine.map(item => {
                 return [JSON.stringify(item), item]
@@ -2219,14 +2240,22 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         this.close();
     }
 
+    //the results of a die type, and the saved results the list doesn't have (a package line on "*" with a number), so a save keeps them
+    _sfxResultList(dicetype, selectedValues = []) {
+        const list = this.possibleResultList[dicetype];
+        if (!list) return list;
+        const missing = [selectedValues].flat().filter(value => value != null && value !== "" && !list.some(opt => opt.id === value));
+        return missing.length ? [...list, ...missing.map(value => ({ id: value, name: value }))] : list;
+    }
+
     _buildSlimSelectOptions(dicetype, selectedValues = []) {
         if (!dicetype || !this.possibleResultList[dicetype]) return [];
         const selected = new Set(Array.isArray(selectedValues) ? selectedValues : [selectedValues]);
         const isExtraTrigger = !!DiceSFXManager.EXTRA_TRIGGER_RESULTS[dicetype];
-        return this.possibleResultList[dicetype].map(opt => {
+        return this._sfxResultList(dicetype, [...selected]).map(opt => {
             let displayText = opt.id;
             //we assume that a custom trigger result added with a name means the ID doesn't mean much
-            if (isExtraTrigger) {
+            if (isExtraTrigger || opt.id === "*") {
                 displayText = opt.name;
             } else if (opt.name !== opt.id) {
                 displayText = `${opt.name} (${opt.id})`;
@@ -2237,6 +2266,16 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                 selected: selected.has(opt.id)
             };
         });
+    }
+
+    //"Any role" first, and the role of a saved line even when no package registers it anymore
+    _sfxRoleList(savedRole = "") {
+        const roles = [{ id: "", name: game.i18n.localize("DICESONICE.sfxAnyRole") }];
+        for (const role of this.diceFactory.getRoles())
+            roles.push({ id: role.id, name: game.i18n.localize(role.label ?? "") || role.id });
+        if (savedRole && !roles.some(role => role.id === savedRole))
+            roles.push({ id: savedRole, name: savedRole });
+        return roles;
     }
 
     _sfxFormulaRolesHint() {
@@ -2286,6 +2325,9 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         if (diceTypeSelect) {
             const diceType = diceTypeSelect.value;
             if (diceType) {
+                //the role goes in the formula as a tag: d*[fire]
+                const role = sfxLine.querySelector("[data-sfx-role]")?.value;
+                const die = (diceType === "*" ? "d*" : diceType) + (role ? "[" + role + "]" : "");
                 if (resultSelect) {
                     const selected = Array.from(resultSelect.selectedOptions).map(o => o.value);
                     const specialTriggers = ["kh", "kl", "dh", "dl", "cs", "cf", "x", "r"];
@@ -2293,23 +2335,23 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
 
                     if (selected.includes("kh") || selected.includes("kl") || selected.includes("dh") || selected.includes("dl")) {
                         const mod = selected.find(v => ["kh", "kl", "dh", "dl"].includes(v));
-                        formula = '!discarded(' + diceType + mod + ')';
+                        formula = '!discarded(' + die + mod + ')';
                     } else if (selected.includes("cs")) {
-                        formula = 'success(' + diceType + 'cs)';
+                        formula = 'success(' + die + 'cs)';
                     } else if (selected.includes("cf")) {
-                        formula = 'failure(' + diceType + 'cf)';
+                        formula = 'failure(' + die + 'cf)';
                     } else if (selected.includes("x")) {
-                        formula = 'exploded(' + diceType + ')';
+                        formula = 'exploded(' + die + ')';
                     } else if (selected.includes("r")) {
-                        formula = 'rerolled(' + diceType + ')';
+                        formula = 'rerolled(' + die + ')';
                     } else {
-                        formula = diceType;
-                        if (numericResults.length > 0) {
+                        formula = die;
+                        if (numericResults.length > 0 && !selected.includes("*")) {
                             formula += ' == ' + numericResults.join(',');
                         }
                     }
                 } else {
-                    formula = diceType;
+                    formula = die;
                 }
             }
         }
@@ -2320,10 +2362,12 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             this.slimSelectInstances.delete(resultSelect);
         }
 
-        // replace diceType + onResult with formula input
+        // replace diceType + role + onResult with formula input
         const diceTypeContainer = sfxLine.querySelector(".sfx-flex-2");
+        const roleContainer = sfxLine.querySelector(".sfx-role");
         const resultContainer = sfxLine.querySelector(".sfx-flex-5");
         if (diceTypeContainer) diceTypeContainer.remove();
+        if (roleContainer) roleContainer.remove();
         if (resultContainer) resultContainer.remove();
 
         const formulaDiv = document.createElement("div");
@@ -2342,8 +2386,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         errorIcon.setAttribute("data-sfx-formula-error", "");
         formulaDiv.appendChild(errorIcon);
 
-        const specialEffectDiv = sfxLine.querySelector(".sfx-flex-3");
-        sfxLine.insertBefore(formulaDiv, specialEffectDiv);
+        sfxLine.insertBefore(formulaDiv, sfxLine.querySelector(".sfx-moment"));
 
         // update mode state
         sfxLine.dataset.sfxMode = "advanced";
@@ -2366,7 +2409,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         const formulaContainer = sfxLine.querySelector(".sfx-formula-container");
         if (formulaContainer) formulaContainer.remove();
 
-        const specialEffectDiv = sfxLine.querySelector(".sfx-flex-3");
+        const momentDiv = sfxLine.querySelector(".sfx-moment");
 
         // create diceType dropdown
         const diceTypeDiv = document.createElement("div");
@@ -2382,6 +2425,19 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         });
         diceTypeDiv.appendChild(diceTypeSelect);
 
+        const roleDiv = document.createElement("div");
+        roleDiv.className = "sfx-data sfx-role";
+        const roleSelect = document.createElement("select");
+        roleSelect.setAttribute("data-sfx-role", "");
+        roleSelect.name = `sfxLine[${ID}][role]`;
+        for (const role of this._sfxRoleList()) {
+            const opt = document.createElement("option");
+            opt.value = role.id;
+            opt.textContent = role.name;
+            roleSelect.appendChild(opt);
+        }
+        roleDiv.appendChild(roleSelect);
+
         // create onResult multi-select
         const resultDiv = document.createElement("div");
         resultDiv.className = "sfx-data sfx-flex-5";
@@ -2392,8 +2448,9 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         resultSelect.multiple = true;
         resultDiv.appendChild(resultSelect);
 
-        sfxLine.insertBefore(resultDiv, specialEffectDiv);
-        sfxLine.insertBefore(diceTypeDiv, resultDiv);
+        sfxLine.insertBefore(resultDiv, momentDiv);
+        sfxLine.insertBefore(roleDiv, resultDiv);
+        sfxLine.insertBefore(diceTypeDiv, roleDiv);
 
         // update mode state
         sfxLine.dataset.sfxMode = "basic";

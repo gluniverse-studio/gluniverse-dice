@@ -1,6 +1,7 @@
 import { DiceScene } from '../engine/DiceScene.js';
 import { DiceSFXManager } from '../sfx/DiceSFXManager.js';
 import { DiceSystem } from '../DiceSystem.js';
+import { DiceEvents } from '../engine/DiceEvents.js';
 import { InputHandler } from '../interaction/InputHandler.js';
 import { PersistentDiceManager } from '../interaction/PersistentDiceManager.js';
 import { SoundManager } from '../engine/SoundManager.js';
@@ -157,9 +158,10 @@ export class DiceBox {
 					margin: this.display.containerMargin
 				});
 
-				this.physicsWorker.off('collide');
-				this.physicsWorker.on('collide', (data) => {
-					this.soundManager.eventCollide(data);
+				this.physicsWorker.off('hit');
+				this.physicsWorker.on('hit', (hit) => {
+					if (hit.sound) this.soundManager.eventCollide(hit.sound);
+					if (hit.position) DiceEvents.hit(hit, this.persistentDiceManager._buildMeshByIdMap());
 				});
 
 				this.persistentDiceManager = new PersistentDiceManager(this.diceScene, this.physicsWorker, this.dicefactory, this.soundManager);
@@ -183,8 +185,7 @@ export class DiceBox {
 				};
 				this.inputHandler.onSelectionChanged = () => this.updateSelectionOutlines();
 				this.inputHandler.onDiceClicked = (root, pos) => {
-					let diceSystem = root.userData?.system ?? "standard";
-					this.dicefactory.systems.get(diceSystem).fire(DiceSystem.DICE_EVENT_TYPE.CLICK, { dice: root, position: pos });
+					DiceEvents.fire(DiceSystem.DICE_EVENT_TYPE.CLICK, root, { position: pos });
 				};
 
 				let globalAnimationSpeed = game.settings.get("dice-so-nice", "globalAnimationSpeed");
@@ -376,7 +377,8 @@ export class DiceBox {
 					this.throwEngine.updateThrowPlayback(neededSteps);
 			} else if (!this.throwEngine.rolling && !anyPersistentThrowPlaying) {
 				this.physicsWorker.exec('playStep', {
-					time_diff: time_diff
+					time_diff: time_diff,
+					hitEvents: DiceEvents.hitsWanted()
 				}).then((result) => {
 					if (!result || !result.ids)
 						return;
@@ -426,6 +428,7 @@ export class DiceBox {
 						material.transparent = transparent;
 						material.opacity = opacity;
 					}
+					DiceEvents.despawn(entry.mesh);
 					const container = entry.mesh.parent?.type === "Scene" ? entry.mesh : entry.mesh.parent;
 					if (container) this.scene.remove(container);
 					this.fadingDice.splice(i, 1);
@@ -595,6 +598,7 @@ export class DiceBox {
 				material.transparent = transparent;
 				material.opacity = opacity;
 			}
+			DiceEvents.despawn(entry.mesh);
 			const container = entry.mesh.parent?.type === "Scene" ? entry.mesh : entry.mesh.parent;
 			if (container) this.scene.remove(container);
 		}
@@ -632,6 +636,8 @@ export class DiceBox {
 		}
 
 		for (const mesh of this.persistentDiceList) this.persistentDiceManager._forwardPendingBind(mesh);
+		for (const mesh of [...this.throwEngine.diceList, ...this.throwEngine.deadDiceList, ...this.persistentDiceList, ...this.fadingDice.map(entry => entry.mesh)])
+			DiceEvents.despawn(mesh);
 		this.diceScene.clearScene();
 
 		Utils.removeTicker(this.animateThrow);

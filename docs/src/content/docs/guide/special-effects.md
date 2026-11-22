@@ -21,7 +21,9 @@ Your game system or a dice module may add default rows. Edit or delete them like
 
 ## Basic Triggers
 
-By default, each SFX row uses Basic mode: pick a dice type and one or more results from dropdown menus.
+By default, each SFX row uses Basic mode: pick a dice type and one or more results from dropdown menus. **Any die**, at the top of the dice types, matches every die. **Any result**, at the top of the results, matches every result.
+
+The **Role** dropdown limits the row to the dice of a [dice role](/foundryvtt-dice-so-nice/guide/preferences/#dice-roles), like a damage type or a special die of your game system. Keep **Any role** to match every die.
 
 The result dropdown includes numeric face values and modifier-based triggers:
 
@@ -38,9 +40,19 @@ The result dropdown includes numeric face values and modifier-based triggers:
 
 Selecting multiple values works as OR: the effect triggers if any of the selected conditions match. Use Advanced mode if you need to combine conditions.
 
+## When an Effect Plays
+
+The **When** dropdown sets when the effect plays, in Basic and Advanced mode:
+
+- **When it lands**: when the die finishes rolling. This is the default.
+- **When it is thrown**: as soon as the die appears, while it rolls.
+- **When it hits something**: each time the die hits another die, the table or the edge of the roll area while it rolls.
+
+Effects that play when the die is thrown or when it hits something don't delay the chat message. On a big roll, the dice hit things many times: pick a short effect for **When it hits something**.
+
 ## Advanced Triggers (Formulas)
 
-Click the toggle button on any SFX row to switch to Advanced mode. This replaces the dropdowns with a formula input.
+Click the toggle button on any SFX row to switch to Advanced mode. This replaces the dropdowns with a formula input. A role picked in the row goes into the formula as a [role tag](#dice-roles).
 
 If the formula is invalid, a red error icon appears inside the input - hover over it for details.
 
@@ -173,6 +185,8 @@ Executes a Foundry macro when the trigger fires. The macro receives a context ob
 | `dsnDie` | The triggering die (`type`, `result`, `options`) |
 | `dicemesh` | The Three.js mesh of the triggering die |
 | `playSFX(sfxId)` | Trigger another visual effect on the same die |
+| `moment` | When the effect plays: `"result"` (when it lands), `"throw"` or `"collide"` (when it hits) |
+| `hit` | For **When it hits something**: what the die hit (`kind` is `"dice"`, `"table"` or `"wall"`, `other` is the other die), the contact point (`position`) and how hard the hit was (`strength`, from 0 to 1) |
 
 #### Example: Critical Hit Celebration
 

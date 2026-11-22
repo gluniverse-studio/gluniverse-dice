@@ -133,6 +133,7 @@ export class PersistentDice {
         if (!box?.rolling) return;
         const engine = box.throwEngine;
         engine.iteration = Math.max(engine.iterationsNeeded || 0, engine.minIterations || 0) + 1;
+        engine.hitCursor = engine.replayHits.length;
         await new Promise(resolve => {
             const poll = () => {
                 if (!box.rolling) resolve();

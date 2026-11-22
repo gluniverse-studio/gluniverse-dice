@@ -146,6 +146,16 @@
     min-width: 0;
 }
 
+.dice-so-nice .sfx-role {
+    flex: 0 0 100px;
+    min-width: 0;
+}
+
+.dice-so-nice .sfx-moment {
+    flex: 0 0 120px;
+    min-width: 0;
+}
+
 .dice-so-nice .sfx-data select {
     width: 100%;
     min-width: 0;

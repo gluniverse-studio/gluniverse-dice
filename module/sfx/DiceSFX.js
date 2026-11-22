@@ -15,6 +15,9 @@ export class DiceSFX {
 
         this.dicemesh = dicemesh;
         this.box = box;
+        //"result", "throw" or "collide", and the hit for "collide". Set by DiceSFXManager.playSFX before play()
+        this.moment = "result";
+        this.hit = null;
         this.destroyed = false;
         this.enableGC = false;
         this.renderReady = false;

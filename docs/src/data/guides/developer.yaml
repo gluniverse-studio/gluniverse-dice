@@ -273,6 +273,9 @@ looks-code:
       to: dice-set
     - label: I want effects when a result comes up
       to: sfx
+    - label: I want effects while the dice roll
+      hint: a trail, sparks on hits
+      to: effects-in-flight
     - label: I want shaders and animated materials
       to: shaders
     - label: I want to add a new material
@@ -327,7 +330,13 @@ sfx:
   type: guide
   label: Special effects
   page: api/quick/looks/special-effects
-  related: [die-position, dice-set]
+  related: [die-position, dice-set, effects-in-flight]
+
+effects-in-flight:
+  type: guide
+  label: Effects while the dice roll
+  page: api/quick/looks/effects-in-flight
+  related: [sfx, dice-hits]
 
 shaders:
   type: guide
@@ -360,8 +369,10 @@ react:
       to: before-roll
     - label: I want to run code once the dice have landed
       to: after-roll
-    - label: I want to react when a die spawns, lands or is clicked
+    - label: I want to react when a die spawns, lands, is clicked or leaves
       to: dice-events
+    - label: I want to react when a die hits something
+      to: dice-hits
     - label: I want to follow an interactive throw
       to: interactive-hooks
     - label: I want to get the position of a die on screen
@@ -391,7 +402,13 @@ dice-events:
   type: guide
   label: Dice events
   page: api/quick/react/dice-events
-  related: [models, sfx]
+  related: [models, sfx, dice-hits]
+
+dice-hits:
+  type: guide
+  label: Dice hits
+  page: api/quick/react/dice-hits
+  related: [dice-events, effects-in-flight]
 
 interactive-hooks:
   type: guide

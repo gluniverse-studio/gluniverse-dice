@@ -1,6 +1,7 @@
 import { DiceShapeLibrary } from './DiceShapeLibrary.js';
 import { DiceSFXManager } from '../sfx/DiceSFXManager.js';
 import { DiceSystem } from '../DiceSystem.js';
+import { DiceEvents } from './DiceEvents.js';
 import { DiceScene } from './DiceScene.js';
 import { SoundManager } from './SoundManager.js';
 import { LEGACY_TO_METERS } from './SceneConstants.js';
@@ -35,6 +36,11 @@ export class ThrowEngine {
 		this.playbackStaleAt = Infinity;
 		this.minIterations = 0;
 		this.detectedCollides = [];
+		this.replayHits = [];
+		this.hitCursor = 0;
+		this.meshById = null;
+		//the dice left from earlier throws keep their effects, only the dice of this throw play them on a hit
+		this.throwDice = null;
 		this.framerate = (1 / 60);
 		this.speed = 1;
 		this.throwingForce = "medium";
@@ -316,7 +322,32 @@ export class ThrowEngine {
 			dicemesh.parent.quaternion.fromArray(dicemesh.sim.stepQuaternions, 0);
 		}
 		this.diceScene.scene.add(dicemesh.parent);
-		this.dicefactory.systems.get(dicemesh.userData.system).fire(DiceSystem.DICE_EVENT_TYPE.SPAWN, { dice: dicemesh });
+		if (DiceEvents.spawn(dicemesh))
+			this.playEffects(dicemesh, "throw");
+	}
+
+	playEffects(dicemesh, moment, hit = null) {
+		return (dicemesh.specialEffects ?? []).filter(sfx => (sfx.moment ?? "result") === moment).map(sfx => DiceSFXManager.playSFX(sfx, this.sfxContext, dicemesh, hit));
+	}
+
+	//an effect carried by both dice of a hit plays once, on the first one
+	playHit(record) {
+		const event = DiceEvents.hit(record, this.meshById);
+		if (!event) return;
+		const { dice, ...hit } = event;
+		const played = [];
+		if (this.throwDice.has(dice)) {
+			for (const sfx of dice.specialEffects ?? []) {
+				if (sfx.moment !== "collide") continue;
+				DiceSFXManager.playSFX(sfx, this.sfxContext, dice, hit);
+				played.push(sfx.specialEffect);
+			}
+		}
+		if (!event.other || !this.throwDice.has(event.other)) return;
+		for (const sfx of event.other.specialEffects ?? []) {
+			if (sfx.moment === "collide" && !played.includes(sfx.specialEffect))
+				DiceSFXManager.playSFX(sfx, this.sfxContext, event.other, { ...hit, other: dice });
+		}
 	}
 
 	addDiceToScene() {
@@ -353,6 +384,10 @@ export class ThrowEngine {
 		if (this.detectedCollides[this.iteration]) {
 			this.soundManager.playAudioSprite(...this.detectedCollides[this.iteration]);
 		}
+
+		//unlike the sounds, no hit is lost when the game lags
+		while (this.hitCursor < this.replayHits.length && this.replayHits[this.hitCursor].step <= this.iteration)
+			this.playHit(this.replayHits[this.hitCursor++]);
 	}
 
 	fastForwardPlayback() {
@@ -361,6 +396,7 @@ export class ThrowEngine {
 			if (dicemesh.startAtIteration > this.iteration) this._spawnDiceIntoScene(dicemesh);
 		}
 		this.iteration = this.iterationsNeeded;
+		this.hitCursor = this.replayHits.length;
 		for (const child of this.diceScene.scene.children) {
 			const dicemesh = child.children && child.children.length ? child.children[0] : null;
 			if (!dicemesh?.sim || dicemesh.userData?.constrained) continue;
@@ -383,6 +419,7 @@ export class ThrowEngine {
 		const diceToRemove = [];
 		let dice;
 		while (dice = this.deadDiceList.pop()) {
+			DiceEvents.despawn(dice);
 			this.diceScene.scene.remove(dice.parent.type == "Scene" ? dice : dice.parent);
 			diceToRemove.push(dice.id);
 		}
@@ -482,6 +519,11 @@ export class ThrowEngine {
 
 		// === SIMULATE (one unified worker call) ===
 
+		const persistentSfxList = persistentThrowData ? (persistentThrowData.sfxList || this.persistentDiceManager?.sfxListForUser?.(game.user) || []) : [];
+		const hitEvents = DiceEvents.hitsWanted()
+			|| !!throws?.some(notation => notation.dice.some(dice => dice.specialEffects?.some(sfx => sfx.moment === "collide")))
+			|| persistentSfxList.some(sfx => sfx.moment === "collide");
+
 		this.rolling = true;
 
 		const simResult = await this.physicsWorker.exec('simulateThrow', {
@@ -489,7 +531,8 @@ export class ThrowEngine {
 			nbIterationsBetweenRolls: this.nbIterationsBetweenRolls,
 			framerate: this.framerate,
 			canBeFlipped: game.settings.get("dice-so-nice", "diceCanBeFlipped"),
-			impulses: impulses
+			impulses: impulses,
+			hitEvents: hitEvents
 		});
 
 		if (!simResult) {
@@ -502,7 +545,7 @@ export class ThrowEngine {
 			return;
 		}
 
-		const { ids, quaternionsBuffers, positionsBuffers, detectedCollides, deads, iterationsNeeded, faceValues, finalQuaternions } = simResult;
+		const { ids, quaternionsBuffers, positionsBuffers, hits, deads, iterationsNeeded, faceValues, finalQuaternions } = simResult;
 		const quaternions = quaternionsBuffers.map(buffer => new Float32Array(buffer));
 		const positions = positionsBuffers.map(buffer => new Float32Array(buffer));
 
@@ -546,7 +589,7 @@ export class ThrowEngine {
 		// === POST-SIM: PERSISTENT THROWN DICE ===
 
 		if (persistentThrowData) {
-			const { heldDice, forcedByMesh, roll, primaries, sfxList: externalSfxList } = persistentThrowData;
+			const { heldDice, forcedByMesh, roll, primaries } = persistentThrowData;
 
 			const typeLabels = primaries
 				? Array.from(new Set(primaries.map(d => d.notation.type.toUpperCase()))).join(", ")
@@ -606,8 +649,7 @@ export class ThrowEngine {
 
 			const pdm = this.persistentDiceManager;
 			if (pdm) {
-				const sfxList = externalSfxList || (pdm.sfxListForUser ? pdm.sfxListForUser(game.user) : []);
-				pdm.matchSFX(heldDice, sfxList, roll);
+				pdm.matchSFX(heldDice, persistentSfxList, roll);
 			}
 
 		}
@@ -615,8 +657,8 @@ export class ThrowEngine {
 		// === POST-SIM: PERSISTENT BYSTANDERS ===
 		// struck bystanders replay via updateThrowPlayback (runs for all throws, not just persistent)
 		const pdmBystander = this.persistentDiceManager;
+		const meshById = pdmBystander?._buildMeshByIdMap();
 		if (pdmBystander) {
-			const meshById = pdmBystander._buildMeshByIdMap();
 			for (let i = 0; i < ids.length; i++) {
 				if (consumedSimIndices.has(i)) continue;
 				const struckMesh = meshById.get(ids[i]);
@@ -631,13 +673,21 @@ export class ThrowEngine {
 
 		// === PLAYBACK SETUP ===
 
-		this.detectedCollides = this.soundManager.generateCollisionSounds(detectedCollides);
+		this.detectedCollides = this.soundManager.generateCollisionSounds(hits);
+		this.replayHits = hitEvents ? hits.filter(hit => hit.position) : [];
+		this.hitCursor = 0;
+		this.meshById = this.replayHits.length ? meshById : null;
+		this.throwDice = this.replayHits.length ? new Set([...this.diceList, ...(persistentThrowData?.heldDice ?? [])]) : null;
 		this.iteration = 0;
 		this.rolling = true;
 		this.running = (new Date()).getTime();
 		this.playbackStaleAt = persistentThrowData?.queuedAt ? persistentThrowData.queuedAt + 10000 : Infinity;
 		this.callback = callback;
 		this.throws = throws;
+
+		//thrown dice start their effects as they enter the scene, persistent dice are already in it
+		for (const dicemesh of persistentThrowData?.heldDice ?? [])
+			this.playEffects(dicemesh, "throw");
 	}
 
 	//Check if there's an animated dice to reduce render loop complexity if there's none
@@ -653,7 +703,7 @@ export class ThrowEngine {
 
 	fireResultEvents() {
 		for (let i = 0; i < this.diceList.length; i++) {
-			this.dicefactory.systems.get(this.diceList[i].userData.system).fire(DiceSystem.DICE_EVENT_TYPE.RESULT, { dice: this.diceList[i] });
+			DiceEvents.fire(DiceSystem.DICE_EVENT_TYPE.RESULT, this.diceList[i]);
 		}
 	}
 
@@ -682,6 +732,7 @@ export class ThrowEngine {
 			if (pt.swapQuat) {
 				dicemesh.quaternion.copy(pt.swapQuat);
 			}
+			DiceEvents.fire(DiceSystem.DICE_EVENT_TYPE.RESULT, dicemesh);
 
 			if (pt.roll) {
 				promises.push(
@@ -696,9 +747,7 @@ export class ThrowEngine {
 			}
 
 			if (dicemesh.specialEffects) {
-				for (const sfx of dicemesh.specialEffects) {
-					promises.push(DiceSFXManager.playSFX(sfx, this.sfxContext, dicemesh));
-				}
+				promises.push(...this.playEffects(dicemesh, "result"));
 				delete dicemesh.specialEffects;
 			}
 
@@ -710,14 +759,6 @@ export class ThrowEngine {
 	}
 
 	async handleSpecialEffectsInit() {
-		let promisesSFX = [];
-		this.diceList.forEach(dice => {
-			if (dice.specialEffects) {
-				dice.specialEffects.forEach(sfx => {
-					promisesSFX.push(DiceSFXManager.playSFX(sfx, this.sfxContext, dice));
-				});
-			}
-		});
-		return Promise.all(promisesSFX);
+		return Promise.all(this.diceList.flatMap(dice => this.playEffects(dice, "result")));
 	}
 }

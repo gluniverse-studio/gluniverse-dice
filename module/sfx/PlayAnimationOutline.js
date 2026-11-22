@@ -6,7 +6,8 @@ export class PlayAnimationOutline extends DiceSFX {
 
     /**@override play */
     async play() {
-        this.box.outlinePass.selectedObjects.push(this.dicemesh);
+        if (!this.box.outlinePass.selectedObjects.includes(this.dicemesh))
+            this.box.outlinePass.selectedObjects.push(this.dicemesh);
     }
 
     destroy(){

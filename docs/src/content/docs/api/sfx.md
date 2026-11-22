@@ -53,6 +53,8 @@ r.dice[0].options.sfx = { id: 'fate4df', result: r.result };
 r.toMessage();
 ```
 
+To play an effect on a critical or a success, tag the roll with a result of your trigger. Players can add a line on it, with a role and a moment.
+
 ## Default special effects
 Your package can give new players default special effect lines. Players find them in their **Special Effects** settings and can edit or delete them like their own lines.
 
@@ -69,16 +71,35 @@ Hooks.once('diceSoNiceReady', (dice3d) => {
 
 A line has the same fields as a line in the settings:
 
-- **diceType** - a die type (`"d20"`) or the id of a [custom trigger](#adding-a-type-of-trigger).
-- **onResult** - the results that play the effect (`["20"]`, `["critical"]`).
+- **diceType** - a die type (`"d20"`), `"*"` for any die (not `d*`, which is the formula syntax), or the id of a [custom trigger](#adding-a-type-of-trigger).
+- **onResult** - the results that play the effect (`["20"]`, `["critical"]`), or `["*"]` for any result.
+- **role** (optional) - only the dice of this [role](/foundryvtt-dice-so-nice/api/roles/) (`"fire"`).
+- **moment** (optional) - when the effect plays: `"result"` when the die lands (the default), `"throw"` when it is thrown, `"collide"` each time it hits something. See [Effects while the dice roll](#effects-while-the-dice-roll).
 - **specialEffect** - the effect id, see [`getSFXModes()`](#listing-available-special-effects).
 - **options** (optional) - the effect options, for example `{ path: 'modules/my-module/sounds/crit.ogg' }` for `PlaySoundCustom`.
 
-For an advanced line, replace `diceType` and `onResult` with `mode: 'advanced'` and a [formula](/foundryvtt-dice-so-nice/guide/special-effects/#advanced-triggers-formulas).
+For an advanced line, replace `diceType`, `onResult` and `role` with `mode: 'advanced'` and a [formula](/foundryvtt-dice-so-nice/guide/special-effects/#advanced-triggers-formulas). A formula targets a role with a tag, like `d*[fire]`.
 
 :::note[Players who already saved their settings]
 Default lines only go to players who never saved their special effects.
 :::
+
+## Effects while the dice roll
+
+By default, an effect plays when its die lands. With `moment: 'throw'`, it starts as soon as the die is thrown and can follow it while it rolls, for a trail for example. With `moment: 'collide'`, it plays each time the die hits another die, the table or the edge of the roll area while it rolls.
+
+```javascript
+Hooks.once('diceSoNiceReady', (dice3d) => {
+    dice3d.addSFXDefaults([
+        { mode: 'advanced', formula: 'd*[fire]', moment: 'throw', specialEffect: 'PlayAnimationOutline' },
+        { diceType: '*', onResult: ['*'], moment: 'collide', specialEffect: 'PlayAnimationImpact' }
+    ]);
+});
+```
+
+These effects start right away, without the short delay of the effects played when the dice land, and the chat message doesn't wait for them. A hit between two dice that both have the effect plays it once. The Impact effect is placed at the contact point.
+
+Keep the effects played on hits short: on a big roll, the dice hit things many times.
 
 ## Triggering a special effect
 You can also pass a fully defined special effect to a roll that will be played regardless of the users' settings.
@@ -93,6 +114,8 @@ r.dice[0].options.sfx = {
 };
 r.toMessage();
 ```
+
+A forced effect can also have a `moment`, for example `{ specialEffect: 'PlayAnimationOutline', moment: 'throw' }`.
 
 ### Playlist Support for PlaySoundCustom
 
@@ -129,6 +152,10 @@ Then, you need to override at least the `init` and `play` methods:
 - `render()` is optional. When you add it, it runs every frame until you set `this.destroyed = true`. Dice So Nice! waits for it before hiding the dice, so set it when your effect ends.
 - With `this.enableGC = true`, your `destroy()` method is called when the board is cleared. It is for effects without `render()` that still need cleaning.
 - `this.volume` is the volume for your sounds. It is already `0` when the sound is muted for this effect or this secret roll.
+- `this.moment` is when the effect plays: `"result"`, `"throw"` or `"collide"`.
+- `this.hit` is set when the effect plays on a hit: `{ kind, other, position, strength }`, the fields of a [hit](/foundryvtt-dice-so-nice/api/events/#hits).
+- `this.moment` and `this.hit` are set before `play()`, they are not set yet in the constructor.
+- In `render()`, `this.dicemesh.parent.position` is where the die is. It moves every frame while the die rolls.
 
 Please check our [Special Effects classes](https://gitlab.com/riccisi/foundryvtt-dice-so-nice/-/tree/master/module/sfx?ref_type=heads) to see what is currently possible.
 
@@ -141,6 +168,58 @@ Hooks.once('diceSoNiceReady', (dice3d) => {
     dice3d.addSFXMode(PlayMyCustomSFX);
 });
 ```
+
+### An effect that follows its die
+
+This effect drops embers behind its die while it rolls. Use it on a line with `moment: 'throw'`.
+
+```javascript
+import { DiceSFX } from '../dice-so-nice/api.js';
+import { Mesh, MeshBasicMaterial, SphereGeometry } from '../dice-so-nice/libs/three.module.min.js';
+
+class MyEmbers extends DiceSFX {
+    static id = 'MyEmbers';
+    static specialEffectName = 'My Embers';
+    static geometry = null;
+    static material = null;
+
+    // one geometry and one material for all the embers
+    static async init() {
+        this.geometry = new SphereGeometry(0.002);
+        this.material = new MeshBasicMaterial({ color: 0xff6600 });
+    }
+
+    async play() {
+        this.embers = [];
+        this.frames = 0;
+    }
+
+    render() {
+        // one ember every 3 frames, where the die is
+        if (this.frames++ % 3 === 0) {
+            const ember = new Mesh(MyEmbers.geometry, MyEmbers.material);
+            ember.position.copy(this.dicemesh.parent.position);
+            this.box.scene.add(ember);
+            this.embers.push(ember);
+        }
+        if (this.frames > 120) this.destroy();
+    }
+
+    // also called when the dice are cleared
+    destroy() {
+        for (const ember of this.embers)
+            this.box.scene.remove(ember);
+        this.destroyed = true;
+    }
+}
+
+Hooks.once('diceSoNiceReady', (dice3d) => {
+    dice3d.addSFXMode(MyEmbers);
+    dice3d.addSFXDefaults([{ diceType: '*', role: 'fire', onResult: ['*'], moment: 'throw', specialEffect: 'MyEmbers' }]);
+});
+```
+
+### Playing a video
 
 Below is a demo of a custom Special Effect class that plays a video file on top of the dice triggering the sfx.
 

@@ -9,6 +9,7 @@ export class PlayAnimationImpact extends DiceSFX {
     static sound = "modules/dice-so-nice/sfx/sounds/hit_glass.mp3";
     static planeImpact = null;
     static duration = 0.1;
+    static hitLife = 1000;
      /**@override constructor */
     constructor(box, dicemesh){
         super(box, dicemesh);
@@ -38,8 +39,9 @@ export class PlayAnimationImpact extends DiceSFX {
         let scale = this.computeScale();
         this.plane.scale.set(scale, scale, scale);
 
-        this.plane.position.x = this.dicemesh.parent.position.x;
-        this.plane.position.z = this.dicemesh.parent.position.z;
+        const position = this.hit?.position ?? this.dicemesh.parent.position;
+        this.plane.position.x = position.x;
+        this.plane.position.z = position.z;
         //lay flat on XZ, random spin
         this.plane.rotation.x = -Math.PI / 2;
         this.plane.rotation.z = Math.random() * Math.PI * 2;
@@ -48,7 +50,16 @@ export class PlayAnimationImpact extends DiceSFX {
             src: PlayAnimationImpact.sound,
             volume: this.volume
         }, false);
-        this.dicemesh.position.y -= LEGACY_TO_METERS;
+        //the die sinks into the table at the landing, not on each hit
+        if (!this.hit)
+            this.dicemesh.position.y -= LEGACY_TO_METERS;
+        //on a hit the crack only stays a moment, there can be many
+        if (this.hit) {
+            this.start = performance.now();
+            this.render = () => {
+                if (performance.now() - this.start > PlayAnimationImpact.hitLife) this.destroy();
+            };
+        }
 
     }
 

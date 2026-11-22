@@ -171,6 +171,7 @@ class PhysicsWorker {
         body.addEventListener('collide', this.eventCollide.bind(this));
 
         //We add some informations about the dice to the CANNON body to be used in the collide event
+        body.diceId = id;
         body.diceType = vectordata.type;
         body.diceShape = shape;
         body.diceSounds = diceSounds;
@@ -272,7 +273,7 @@ class PhysicsWorker {
     /**
      * Collide event handler for dice bodies.
      */
-    eventCollide({ body, target }) {
+    eventCollide({ body, target, contact }) {
         if (!body) return;
         //skip phantom collisions involving ghostified (no collision response) bodies
         if (body.collisionResponse === false || target.collisionResponse === false) return;
@@ -280,15 +281,64 @@ class PhysicsWorker {
         const now = body.world.stepnumber;
         const currentSoundType = body.mass > 0 ? 'dice' : 'table';
 
-        if (this.shouldSkipSound(now, currentSoundType)) return;
-
-        if (body.mass > 0) { // dice to dice collision
-            this.handleDiceCollision(body, target);
-        } else { // dice to table collision
-            this.handleTableCollision(body, target);
+        let sound = null;
+        if (!this.shouldSkipSound(now, currentSoundType)) {
+            if (body.mass > 0) { // dice to dice collision
+                sound = this.handleDiceCollision(body, target);
+            } else { // dice to table collision
+                sound = this.handleTableCollision(body, target);
+            }
+            this.updateLastSound(now);
         }
 
-        this.updateLastSound(now);
+        const strength = this.hitEvents ? this.hitStrength(body, target) : 0;
+        const hit = strength > 0 && this.canHit(now, target) && this.canHit(now, body);
+        if (!sound && !hit) return;
+
+        if (hit) {
+            target.lastHit = now;
+            if (body.diceId !== undefined) body.lastHit = now;
+        }
+        const kind = this.hitKind(body);
+        const record = {
+            step: this.iteration,
+            kind: kind,
+            dice: target.diceId,
+            other: kind === "dice" ? body.diceId : null,
+            position: hit ? this.contactPoint(contact) : null,
+            strength: strength,
+            sound: sound
+        };
+        if (this.animstate === "simulate")
+            this.hits.push(record);
+        else
+            this.host.emit("hit", record);
+    }
+
+    //same thresholds as handleDiceCollision and handleTableCollision, keep them in sync
+    hitStrength(body, target) {
+        if (body.mass > 0) {
+            const speed = body.velocity.length();
+            return speed < 250 ? 0 : this.calculateStrength(speed, 550, 0);
+        }
+        const speed = target.velocity.length();
+        return speed < 100 ? 0 : this.calculateStrength(speed, 500, 0);
+    }
+
+    //one hit per die every soundDelay steps max. The desk and the walls have no lastHit
+    canHit(now, body) {
+        return !(body.lastHit > now - this.soundDelay);
+    }
+
+    hitKind(body) {
+        if (body.diceId !== undefined) return "dice";
+        return this.barriers.includes(body) ? "wall" : "table";
+    }
+
+    //cannon-es reuses the contact objects, the point is copied right away
+    contactPoint(contact) {
+        const { bi, ri } = contact;
+        return [(bi.position.x + ri.x) * LEGACY_TO_METERS, (bi.position.y + ri.y) * LEGACY_TO_METERS, (bi.position.z + ri.z) * LEGACY_TO_METERS];
     }
 
     /**
@@ -310,18 +360,14 @@ class PhysicsWorker {
      */
     handleDiceCollision(body, target) {
         const speed = body.velocity.length();
-        if (speed < 250) return;
+        if (speed < 250) return null;
 
         const strength = this.calculateStrength(speed, 550, 0.2);
         const shouldMute = this.muteSoundSecretRolls && (body.secretRoll || target.secretRoll);
         const finalStrength = shouldMute ? 0 : strength;
 
-        if (this.animstate === "simulate") {
-            this.detectedCollides[this.iteration] = ["dice", body.diceSounds, finalStrength];
-        } else {
-            this.host.emit("collide", { source: "dice", sounds: body.diceSounds, strength: finalStrength });
-        }
         this.lastSoundType = 'dice';
+        return { source: "dice", sounds: body.diceSounds, strength: finalStrength };
     }
 
     /**
@@ -329,19 +375,14 @@ class PhysicsWorker {
      */
     handleTableCollision(body, target) {
         const speed = target.velocity.length();
-        if (speed < 100) return;
+        if (speed < 100) return null;
 
         const strength = this.calculateStrength(speed, 500, 0.2);
         const shouldMute = this.muteSoundSecretRolls && (body.secretRoll || target.secretRoll);
         const finalStrength = shouldMute ? 0 : strength;
 
-        if (this.animstate === "simulate") {
-            this.detectedCollides[this.iteration] = ["table", target.tableSounds, finalStrength];
-        } else {
-            this.host.emit("collide", { source: "table", sounds: target.tableSounds, strength: finalStrength });
-        }
-
         this.lastSoundType = 'table';
+        return { source: "table", sounds: target.tableSounds, strength: finalStrength };
     }
 
     /**
@@ -499,15 +540,16 @@ class PhysicsWorker {
         this.lastSoundType = '';
         this.lastSoundStep = 0;
         this.lastSound = 0;
-        this.detectedCollides = new Array(1000);
+        this.hits = [];
         this.iterationsNeeded = 0;
         this.animstate = 'simulate';
         this.iteration = 0;
     }
 
-    simulateThrow({minIterations, nbIterationsBetweenRolls, framerate, canBeFlipped, impulses}) {
+    simulateThrow({minIterations, nbIterationsBetweenRolls, framerate, canBeFlipped, impulses, hitEvents}) {
         const simulationStartTime = DEBUG_SIMULATION_PERF ? performance.now() : 0;
         this.reset();
+        this.hitEvents = hitEvents;
 
         this.minIterations = minIterations;
         this.nbIterationsBetweenRolls = nbIterationsBetweenRolls;
@@ -666,7 +708,7 @@ class PhysicsWorker {
             ids: ids,
             quaternionsBuffers: quaternionsBuffers,
             positionsBuffers: positionsBuffers,
-            detectedCollides: this.detectedCollides,
+            hits: this.hits,
             deads: deads,
             iterationsNeeded: this.iterationsNeeded,
             faceValues: faceValues,
@@ -733,9 +775,10 @@ class PhysicsWorker {
         return stopped;
     }
 
-    playStep({time_diff}) {
+    playStep({time_diff, hitEvents}) {
         if(this.animstate == 'simulate')
             return;
+        this.hitEvents = hitEvents;
         const ids = [];
         const quaternions = new Float32Array(this.diceList.size * 4);
         const positions = new Float32Array(this.diceList.size * 3);
