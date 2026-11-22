@@ -1,8 +1,9 @@
 import { AnimationMixer, Group, Vector3 } from 'three';
 import { DiceScene } from '../engine/DiceScene.js';
+import { ShaderUtils } from '../engine/ShaderUtils.js';
 import { TabletopObject } from '../TabletopObject.js';
 
-//objects added by packages, kept across box rebuilds. We move the root of each object, the model of the package is inside it
+//tabletop objects added by packages: scene placement, colliders in the physics worker, hit and frame events. Kept across box rebuilds
 export class TabletopObjects {
 
     constructor({ canvasVisibility }) {
@@ -11,9 +12,9 @@ export class TabletopObjects {
         this.group = new Group();
         this.box = null;
         this.readyBox = null;
-        //read before each frame, see DiceBox.renderScene and DiceEvents.hitsWanted
         this.listensFrames = false;
         this.wantsHits = false;
+        this.wantsClicks = false;
         this._flushQueued = false;
         this._drawQueued = false;
         this._framesChanged = false;
@@ -25,22 +26,19 @@ export class TabletopObjects {
         this._sentIds = new Set();
     }
 
-    //called on every box build
     async attach(box) {
         this.box = box;
         this.readyBox = null;
         if (!box.ready) return;
         await box.ready;
-        //a rebuild replaced the box while we waited
         if (this.box !== box) return;
         this.readyBox = box;
         box.tabletopObjects = this;
         box.throwEngine.objectGroup = this.group;
         box.scene.add(this.group);
-        //a new box has a new worker, which knows none of the colliders
         this._sentIds.clear();
         for (const object of this.objects.values()) {
-            //added before the first box, in diceSoNiceInit
+            //an object added in diceSoNiceInit, before the first box, has not loaded its file yet
             if (typeof object._modelSource === "string" && !object._modelToken) this._loadModel(object);
         }
         this._framesChanged = true;
@@ -91,15 +89,14 @@ export class TabletopObjects {
         this._firingFrame = true;
         try {
             for (const object of [...this.objects.values()]) {
-                if (object._hasListeners(TabletopObject.EVENT_TYPE.FRAME))
-                    object._fire(TabletopObject.EVENT_TYPE.FRAME, { object, delta });
+                if (object._hasListeners(TabletopObject.OBJECT_EVENT_TYPE.FRAME))
+                    object._fire(TabletopObject.OBJECT_EVENT_TYPE.FRAME, { object, delta });
             }
         } finally {
             this._firingFrame = false;
         }
     }
 
-    //called when the walls or the dice scale change
     layout() {
         for (const object of this.objects.values())
             this.moved(object);
@@ -121,7 +118,6 @@ export class TabletopObjects {
         this._updateListeners();
     }
 
-    //called by DiceEvents.hit, during the replay of a throw and on the live table
     hit(object, dice, record) {
         const soundManager = this.readyBox?.soundManager;
         if (object.impactSounds && soundManager) {
@@ -129,8 +125,23 @@ export class TabletopObjects {
             //same minimum as the table sounds, see PhysicsWorker.handleTableCollision
             soundManager.playObjectSound(object.impactSounds, muted ? 0 : Math.max(record.strength, 0.2));
         }
-        if (object._hasListeners(TabletopObject.EVENT_TYPE.HIT))
-            object._fire(TabletopObject.EVENT_TYPE.HIT, { object, dice, strength: record.strength, position: new Vector3(...record.position) });
+        if (object._hasListeners(TabletopObject.OBJECT_EVENT_TYPE.HIT))
+            object._fire(TabletopObject.OBJECT_EVENT_TYPE.HIT, { object, dice, strength: record.strength, position: new Vector3(...record.position) });
+    }
+
+    pick(raycaster) {
+        if (!this.wantsClicks) return null;
+        let picked = null;
+        for (const object of this.objects.values()) {
+            if (!object._hasListeners(TabletopObject.OBJECT_EVENT_TYPE.CLICK)) continue;
+            const [hit] = raycaster.intersectObject(object._root, true);
+            if (hit && !(picked?.distance < hit.distance)) picked = { object, point: hit.point, distance: hit.distance };
+        }
+        return picked;
+    }
+
+    click(object, position) {
+        object._fire(TabletopObject.OBJECT_EVENT_TYPE.CLICK, { object, position });
     }
 
     modelChanged(object) {
@@ -147,9 +158,11 @@ export class TabletopObjects {
     _updateListeners() {
         this.listensFrames = false;
         this.wantsHits = false;
+        this.wantsClicks = false;
         for (const object of this.objects.values()) {
-            if (object._hasListeners(TabletopObject.EVENT_TYPE.FRAME)) this.listensFrames = true;
-            if (object.collider && (object.impactSounds || object._hasListeners(TabletopObject.EVENT_TYPE.HIT))) this.wantsHits = true;
+            if (object._hasListeners(TabletopObject.OBJECT_EVENT_TYPE.FRAME)) this.listensFrames = true;
+            if (object._hasListeners(TabletopObject.OBJECT_EVENT_TYPE.CLICK)) this.wantsClicks = true;
+            if (object.collider && (object.impactSounds || object._hasListeners(TabletopObject.OBJECT_EVENT_TYPE.HIT))) this.wantsHits = true;
         }
     }
 
@@ -165,12 +178,10 @@ export class TabletopObjects {
 
     async _loadModel(object) {
         const source = object._modelSource;
-        //no board yet, or none with "Hide all"
         if (typeof source === "string" && !this.box?.ready) return;
         const token = object._modelToken = {};
         if (typeof source !== "string") return this._showModel(object, source ?? null);
         const gltf = await this.box.dicefactory.loaderGLTF.loadAsync(source).catch(() => null);
-        //removed, or given another model, while the file was loading
         if (object._modelToken !== token) return;
         const model = gltf?.scene ?? null;
         model?.traverse(node => {
@@ -179,7 +190,6 @@ export class TabletopObjects {
                 node.receiveShadow = true;
             }
         });
-        //like the animated dice models, DiceScene.renderScene updates the mixer
         if (gltf?.animations.length) {
             model.mixer = new AnimationMixer(model);
             model.mixer.clipAction(gltf.animations[0]).play();
@@ -188,12 +198,18 @@ export class TabletopObjects {
     }
 
     _showModel(object, model, animations = [], loaded = false) {
-        this._disposeModel(object);
+        if (model && model === object._loadedModel) [animations, loaded] = [object._animations, true];
+        else this._disposeModel(object);
         object._model = model;
         object._loadedModel = loaded ? model : null;
         object._animations = animations;
         object._root.clear();
-        if (model) object._root.add(model);
+        if (model) {
+            model.traverse(node => {
+                if (node.isMesh) ShaderUtils.addObjectBloom(node.material);
+            });
+            object._root.add(model);
+        }
         this._framesChanged = true;
         this._queue();
     }
@@ -207,7 +223,6 @@ export class TabletopObjects {
         for (const id of ids) {
             const object = this.objects.get(id);
             let collider = null;
-            //one broken collider must not stop the colliders of the other packages
             try {
                 if (object?.collider) collider = this._colliderData(box, object);
             } catch (err) {
@@ -240,7 +255,6 @@ export class TabletopObjects {
         return { id: object.id, shapes, position: { x, z }, yaw: object.rotation };
     }
 
-    //only a model loaded from a file: a model built by the package is left to it
     _disposeModel(object) {
         const model = object._loadedModel;
         if (!model) return;
@@ -259,7 +273,7 @@ export class TabletopObjects {
         });
     }
 
-    //changes made in the same task are drawn in one frame. A change made by a frame listener is in the frame being drawn
+    //the changes made in the same task are drawn once. A change made by a frame listener is already in the frame being drawn
     _queue({ draw = true } = {}) {
         if (draw && !this._firingFrame) this._drawQueued = true;
         if (this._flushQueued) return;
@@ -290,7 +304,6 @@ export class TabletopObjects {
         this._drawQueued = false;
         if (this._kept && !kept && !box.keepsCanvas && !box.rolling) {
             const engine = box.throwEngine;
-            //nothing left on the board, like removePersistentDie
             if (!engine.diceList.length && !engine.deadDiceList.length && !box.fadingDice.length) {
                 box.isVisible = false;
                 this.canvasVisibility.hideNow();

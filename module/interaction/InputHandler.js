@@ -45,10 +45,12 @@ export class InputHandler {
 			shakeCount: 0,
 			spinAccum: 0,
 			//tentative grab armed by Ctrl+pointerdown, promoted to drag past threshold
-			pendingGrab: null
+			pendingGrab: null,
+			objectDown: false
 		};
 
 		this.hoveredDie = null;
+		this.hoveredObject = null;
 
 		//reusable scratch objects for pre-roll rotation (avoid per-frame allocations)
 		this._preRollEuler = new Euler(0, 0, 0, 'XYZ');
@@ -61,6 +63,8 @@ export class InputHandler {
 		this.onPersistentEvent = null;
 		this.onSelectionChanged = null;
 		this.onDiceClicked = null;
+		this.onObjectClicked = null;
+		this.pickObject = null;
 	}
 
 	clearPendingThrowDice() {
@@ -110,7 +114,12 @@ export class InputHandler {
 		if ((this._isVisible && !anyReplayActive && !this.mouse.constraintDown) || canInteractPersistent) {
 			this.diceScene.raycaster.setFromCamera(this.mouse.pos, this.diceScene.camera);
 			const intersects = this.diceScene.raycaster.intersectObjects([...this.throwEngine.diceList, ...this.throwEngine.deadDiceList, ...persistentDiceList], true);
-			if (intersects.length) {
+			const picked = this.pickObject?.(this.diceScene.raycaster);
+			if (picked && !(intersects[0]?.distance < picked.distance)) {
+				this.hoveredObject = picked;
+				this.hoveredDie = null;
+			}
+			else if (intersects.length) {
 				this.hoveredDie = intersects[0];
 			}
 			else
@@ -267,7 +276,16 @@ export class InputHandler {
 		this.mouse.pos.x = ndc.x;
 		this.mouse.pos.y = ndc.y;
 		this.hoveredDie = null;
+		this.hoveredObject = null;
 		this.findHoveredDie();
+
+		if (this.hoveredObject) {
+			event.stopPropagation();
+			event.preventDefault();
+			this.mouse.objectDown = true;
+			this.onObjectClicked?.(this.hoveredObject.object, this.hoveredObject.point);
+			return true;
+		}
 
 		let entity = this.hoveredDie;
 		if (!entity) {
@@ -349,6 +367,11 @@ export class InputHandler {
 	}
 
 	async onMouseUp(event) {
+		if (this.mouse.objectDown) {
+			this.mouse.objectDown = false;
+			return true;
+		}
+
 		//tentative grab that never promoted - commit selection toggle on release
 		if (this.mouse.pendingGrab && !this.mouse.constraintDown) {
 			const pending = this.mouse.pendingGrab;

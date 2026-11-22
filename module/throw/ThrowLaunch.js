@@ -6,7 +6,7 @@ export class ThrowLaunch {
 
     static FORCES = { weak: 0.5, medium: 0.8, strong: 1.8 };
 
-    //a throw with a random strength gets (random + 3) times the throwing force, 3.5 on average
+    //without a strength, a throw goes (random + 3) times the throwing force: 3.5 on average
     static SPEED = 3.5;
 
     static force(name) {
@@ -15,7 +15,6 @@ export class ThrowLaunch {
 
     static complete(launch, seed = null) {
         const [r1, r2, r3] = ThrowLaunch._draw(seed);
-        //mostly from the lower left towards the upper right
         const drawn = { x: r1 * 2 - 0.5, y: -(r2 * 2 - 0.5) };
 
         const from = ThrowLaunch._point(launch?.from);

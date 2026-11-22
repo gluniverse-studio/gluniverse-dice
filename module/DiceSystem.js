@@ -220,7 +220,6 @@ export class DiceSystem extends DiceSettings {
         if (!this._listeners[eventType]) return;
 
         for (const listener of this._listeners[eventType]) {
-            //a broken listener must not stop the throw or the other listeners
             try {
                 listener(event);
             } catch (err) {

@@ -4,6 +4,7 @@ import { DiceSystem } from '../DiceSystem.js';
 import { DiceEvents } from './DiceEvents.js';
 import { DiceScene } from './DiceScene.js';
 import { SoundManager } from './SoundManager.js';
+import { DiceMaterial } from '../DiceMaterial.js';
 import { LEGACY_TO_METERS } from './SceneConstants.js';
 import { ThrowLaunch } from '../throw/ThrowLaunch.js';
 import {
@@ -19,7 +20,6 @@ const SPAWN_HEIGHT_RANGE = 200 * LEGACY_TO_METERS;
 const SPAWN_DROP_VELOCITY = -10 * LEGACY_TO_METERS;
 const COIN_LIFT_VELOCITY = 3000 * LEGACY_TO_METERS;
 const SPAWN_PLANAR_JITTER = 100 * LEGACY_TO_METERS;
-//area units, about the spread of the dice along an edge
 const SPAWN_SPREAD = 0.15;
 
 //owns throw orchestration: vector computation, physics simulation, face swapping,
@@ -42,7 +42,6 @@ export class ThrowEngine {
 		this.replayHits = [];
 		this.hitCursor = 0;
 		this.meshById = null;
-		//the dice left from earlier throws keep their effects, only the dice of this throw play them on a hit
 		this.throwDice = null;
 		this.framerate = (1 / 60);
 		this.speed = 1;
@@ -63,7 +62,6 @@ export class ThrowEngine {
 		//set by DiceBox - reference to persistent dice array for simulateThrow
 		this.persistentDiceList = [];
 
-		//set by game.dice3d.tabletopObjects - group of the tabletop objects in the scene
 		this.objectGroup = null;
 	}
 
@@ -79,7 +77,7 @@ export class ThrowEngine {
 	}
 
 	getVectors(notationVectors, launch) {
-		//at strength 1, so a strength of 0 still gives a direction
+		//at strength 1: with the strength of the launch, a strength of 0 would give no direction
 		const unit = ThrowLaunch.velocity({ direction: launch.direction, strength: 1 }, this.diceScene.display, 1);
 		const vector = { x: unit.x, y: unit.z };
 		const dist = Math.hypot(vector.x, vector.y);
@@ -164,6 +162,7 @@ export class ThrowEngine {
 
 			notationVectors.dice[i].vectors = {
 				type: diceobj.type,
+				role: notationVectors.dice[i].role || "basic",
 				pos,
 				velocity,
 				angle,
@@ -173,7 +172,6 @@ export class ThrowEngine {
 		return notationVectors;
 	}
 
-	//a die thrown from a point: spread across the direction, kept inside the walls
 	_startAround(from, direction, { min, max }) {
 		const side = (Math.random() * 2 - 1) * SPAWN_SPREAD / Math.hypot(direction.x, direction.y);
 		const start = this.diceScene.areaToWorld({ x: from.x - direction.y * side, y: from.y + direction.x * side });
@@ -240,29 +238,12 @@ export class ThrowEngine {
 		let dicemesh = await this.dicefactory.create(scopedTextureCache || this.diceScene.renderer.scopedTextureCache, diceobj.type, appearance, diceLibrary);
 		if (!dicemesh) return null;
 
-		let mass = diceobj.mass;
-		switch (appearance.material) {
-			case "metal":
-				mass *= 7;
-				break;
-			case "wood":
-				mass *= 0.65;
-				break;
-			case "glass":
-			case "resin":
-			case "frosted":
-				mass *= 2;
-				break;
-			case "stone":
-				mass *= 1.5;
-				break;
-		}
-
 		dicemesh.castShadow = this.dicefactory.shadows;
 		dicemesh.receiveShadow = this.dicefactory.shadows;
 		dicemesh.userData.system = appearance.system;
 		//3d models have no materialData
 		const shownMaterial = dicemesh.material?.userData?.materialData?.material ?? appearance.material;
+		const mass = diceobj.mass * (DiceMaterial.materials.get(shownMaterial)?.weight ?? 1);
 		const sounds = SoundManager.resolveSounds(this.dicefactory.systems.get(appearance.system), shownMaterial, type === "dc");
 		dicemesh.userData.diceSounds = sounds.diceSounds;
 		dicemesh.userData.tableSounds = sounds.tableSounds;
@@ -359,11 +340,10 @@ export class ThrowEngine {
 		return (dicemesh.specialEffects ?? []).filter(sfx => (sfx.moment ?? "result") === moment).map(sfx => DiceSFXManager.playSFX(sfx, this.sfxContext, dicemesh, hit));
 	}
 
-	//when both dice of a hit have the same effect, it plays once, on the first die
 	playHit(record) {
 		const event = DiceEvents.hit(record, this.meshById);
 		if (!event) return;
-		const { dice, ...hit } = event;
+		const { dice, type, result, role, ...hit } = event;
 		const played = [];
 		if (this.throwDice.has(dice)) {
 			for (const sfx of dice.specialEffects ?? []) {
@@ -414,7 +394,6 @@ export class ThrowEngine {
 			this.soundManager.playAudioSprite(...this.detectedCollides[this.iteration]);
 		}
 
-		//unlike the sounds, no hit is lost when the game lags
 		while (this.hitCursor < this.replayHits.length && this.replayHits[this.hitCursor].step <= this.iteration)
 			this.playHit(this.replayHits[this.hitCursor++]);
 	}
@@ -706,7 +685,6 @@ export class ThrowEngine {
 		this.callback = callback;
 		this.throws = throws;
 
-		//thrown dice start their effects as they enter the scene, persistent dice are already in it
 		for (const dicemesh of persistentThrowData?.heldDice ?? [])
 			this.playEffects(dicemesh, "throw");
 	}

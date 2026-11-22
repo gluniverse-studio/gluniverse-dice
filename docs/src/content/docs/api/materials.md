@@ -33,7 +33,7 @@ The constructor takes an id and a name. Prefix the id with your package id to av
 - **options** are the parameters of this material (`metalness`, `roughness`, `clearcoat`, `transmission`, etc.)
 - (Optional) **images** are the paths of the maps to load: `roughnessMap`, `metalnessMap` and `normalMap`
 
-`dice3d.addMaterial` returns a Promise, resolved when the images are loaded.
+`dice3d.addMaterial` returns a Promise, resolved when the images are loaded. Call `setBase` before it: a material added without a base is never shown, and its id can't be registered again.
 
 You only define the surface of the dice. Dice So Nice still draws the labels, colors, texture, outline and edges selected by the player.
 
@@ -59,7 +59,7 @@ Hooks.once('diceSoNiceReady', (dice3d) => {
 });
 ```
 
-Note that the settings and the callbacks of your material are not used when the fallback is displayed. Its impact sounds are still played.
+Note that the settings and the callbacks of your material are not used when the fallback is displayed. Its impact sounds and its weight are still used.
 
 ## Settings
 
@@ -76,6 +76,8 @@ If the player did not select your material directly (it comes from a colorset, a
 This is useful when the three.js parameters are not enough, like a surface that glows or moves. `registerProcessMaterialCallback` and `registerBeforeShaderCompileCallback` are also available on a `DiceMaterial`, with the same arguments as on a dice system. See [Custom shaders](/foundryvtt-dice-so-nice/api/shaders/). They are used for every die using your material, whatever its dice system is. If the dice system has callbacks too, the ones of the material are called first.
 
 If your shader is animated, call `setAnimated()`. Without it, Dice So Nice stops rendering when the dice are at rest and your animation freezes.
+
+Note that the first frame drawn with your material doesn't have your shader changes yet, they show from the next frame.
 
 ```javascript
 import { DiceMaterial } from '../dice-so-nice/api.js';
@@ -111,3 +113,13 @@ Dice with the same type and appearance share one three.js material. The process 
 `setImpactSounds(id)` changes the sounds of the dice using your material. The id is the one of a [set of impact sounds](/foundryvtt-dice-so-nice/api/sounds-surfaces-environments/#impact-sounds), either a default one or one you registered. In the first example, the copper uses the same `metal` sounds as the default metal material.
 
 If the dice system has its own impact sounds, they are used instead.
+
+## Weight
+
+`setWeight(weight)` makes the dice using your material heavier or lighter than plastic dice, 1 by default. The default materials use: metal 7, wood 0.65, glass, resin and frosted 2, stone 1.5.
+
+```javascript
+copper.setWeight(7);
+```
+
+Like the impact sounds, the weight is the one of the material the die shows, also when the material comes from a colorset, a texture or a Dice Library die. A heavy die pushes the lighter dice it hits. The weight only changes how the dice move, never their results.

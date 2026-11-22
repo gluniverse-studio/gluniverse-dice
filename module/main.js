@@ -713,7 +713,6 @@ Hooks.on("deleteChatMessage", (message) => {
 });
 
 Hooks.on("userConnected", async (user, connected) => {
-    //while the box is rebuilt, wait for the persistent dice to be back
     await game.dice3d?.persistent?.rebuilding;
     if (!game.dice3d?.box?.initialized) return;
     if (!connected) {

@@ -4,6 +4,7 @@ import {
 	Group,
 	HalfFloatType,
 	HemisphereLight,
+	MathUtils,
 	PerspectiveCamera,
 	Quaternion,
 	Scene,
@@ -19,18 +20,28 @@ import { DiceLibrary } from '../engine/DiceLibrary.js';
 import { DiceColors, TEXTURELIST } from '../engine/DiceColors.js';
 import { DsnSettings } from '../settings/DsnSettings.js';
 
-//pictures of a die for renderDieImage, drawn one at a time on the board renderer, never during a roll
 export class DiePictures {
 
 	static CACHE_SIZE = 300;
-	static FOV = 30;
-	static ELEVATION = 55 * Math.PI / 180;
+	//in degrees: the die turns by yaw around the vertical, tips toward the camera by tilt, then leans to the side by lean
+	static VIEWS = {
+		default: { elevation: 15, fov: 25, yaw: 30, tilt: 40 },
+		model: { elevation: 40, fov: 30 },
+		d2: { elevation: 50, fov: 30, lean: 30 },
+		d4: { elevation: 40, fov: 30, yaw: 30 },
+		d6: { elevation: 35, fov: 25, yaw: 45, level: true },
+		d12: { elevation: 15, fov: 25, yaw: 18, tilt: 40 },
+		//more tilt on small faces, or the face under the shown one is the one facing the camera
+		d20: { elevation: 15, fov: 25, yaw: 30, tilt: 55 },
+		d24: { elevation: 15, fov: 25, yaw: 30, tilt: 55 },
+		d30: { elevation: 15, fov: 25, yaw: 30, tilt: 55 }
+	};
 
 	constructor({ queue, startup }) {
 		this.queue = queue;
 		this.startup = startup;
 		this.box = null;
-		//data url promises by key, the last used at the end
+		//data url promises by key, from the least to the most recently used
 		this._pictures = new Map();
 		this._jobs = Promise.resolve();
 		this._gpu = null;
@@ -48,11 +59,10 @@ export class DiePictures {
 		if (!box.ready) return null;
 		await box.ready;
 		const factory = box.dicefactory;
-		//"picture" is not a registered role: the look is resolved like a role slot, over the global appearance of the player
+		//"picture" is not a registered role: the look is resolved like a role slot over the global look of the player
 		const roleContext = { picture: { player: look, customizable: true, userId: game.user.id } };
 		const appearance = factory.getAppearanceForDice(DsnSettings.APPEARANCE(game.user), dieType, DsnSettings._roleNotation("picture"), roleContext);
 		const diceobj = factory.resolvePreset(dieType, appearance);
-		//loaded here, before the job: a load inside the job could end during a roll
 		if (!diceobj.modelLoaded) await (diceobj.modelFile ? diceobj.loadModel(factory.loaderGLTF) : diceobj.loadTextures());
 		if (appearance.libraryDieId) await this._preloadLibraryDie(appearance);
 		const diceLibrary = DiceLibrary.getLibraryForUser(game.user);
@@ -93,7 +103,6 @@ export class DiePictures {
 		} catch (error) {
 			if (this.box === box || !retry) throw error;
 		}
-		//a rebuild replaced the box meanwhile
 		return this._make(job, false);
 	}
 
@@ -105,15 +114,15 @@ export class DiePictures {
 		const renderer = box.renderer;
 		const gpu = this._resources(renderer);
 		try {
-			const dicemesh = await factory.create(gpu.textureCache, dieType, foundry.utils.deepClone(appearance), diceLibrary);
-			//the first frame of the animation of a model
+			//faces of 128 px are as sharp as the 256 of the board up to a picture of 128 px. Not smaller: the engraving of the labels is blurred over a few pixels, on a smaller face it gets too wide
+			const tileSize = size > 128 ? 256 : 128;
+			const dicemesh = await factory.create(gpu.textureCache, dieType, foundry.utils.deepClone(appearance), diceLibrary, tileSize);
 			dicemesh.mixer?.update(0);
 			const holder = new Group();
 			if (dicemesh.userData.modelScale)
 				holder.scale.setScalar(dicemesh.userData.modelScale);
 			holder.add(dicemesh);
-			this._turn(holder, dicemesh, factory, dieType, appearance, value);
-			this._frame(gpu.camera, holder);
+			this._frame(gpu.camera, holder, this._turn(holder, dicemesh, factory, dieType, appearance, value));
 
 			const lights = factory.realisticLighting ? DiceScene.LIGHTS.realistic : DiceScene.LIGHTS.basic;
 			gpu.ambient.color.set(lights.ambient);
@@ -132,7 +141,7 @@ export class DiePictures {
 			const bloomValue = bloom.value;
 			gpu.scene.add(holder);
 			try {
-				//at 1 a die draws its glow only. Only the composer of the board sets it, before each of its frames
+				//at 1, a die draws only its glow. Only the composer of the board sets it, before each of its frames
 				bloom.value = 0;
 				renderer.setClearColor(0x000000, 0);
 				renderer.setRenderTarget(gpu.linear);
@@ -149,7 +158,7 @@ export class DiePictures {
 				gpu.scene.remove(holder);
 			}
 		} finally {
-			//a material can use tens of MB of textures, a grid of pictures must not keep them
+			//a material of a look can contain tens of MB of textures, a grid of pictures must not keep them
 			factory.disposeCachedMaterials("picture");
 		}
 		const pixels = new Uint8Array(size * size * 4);
@@ -162,19 +171,37 @@ export class DiePictures {
 
 	_turn(holder, dicemesh, factory, dieType, appearance, value) {
 		const diceobj = factory.resolvePreset(dieType, appearance);
+		const view = DiePictures.VIEWS[diceobj.modelFile ? "model" : diceobj.shape] ?? DiePictures.VIEWS.default;
 		const faceValue = DiePictures._shapeValue(factory.get(dieType), diceobj.shape, value);
-		const normal = DiceShapeLibrary.faceNormals(diceobj.shape)?.find(face => face.value === faceValue)?.normal;
-		if (!normal) return;
-		//a d4 shows the value of its bottom face
+		const faces = DiceShapeLibrary.faceNormals(diceobj.shape);
+		const normal = faces?.find(face => face.value === faceValue)?.normal;
+		if (!normal) return { view };
 		const isD4 = diceobj.shape == "d4";
 		holder.quaternion.setFromUnitVectors(normal, new Vector3(0, isD4 ? -1 : 1, 0));
-		if (isD4 || diceobj.modelFile) return;
-		const labelUp = this._labelUp(dicemesh.geometry, normal);
-		if (!labelUp) return;
-		labelUp.applyQuaternion(holder.quaternion);
-		//turn around the vertical axis so the label points away from the camera
-		const yaw = Math.PI - Math.atan2(labelUp.x, labelUp.z);
+		let yaw = MathUtils.degToRad(view.yaw ?? 0);
+		let baseline = null;
+		if (isD4) {
+			let nearest = Math.PI;
+			for (const face of faces) {
+				const direction = face.normal.clone().applyQuaternion(holder.quaternion);
+				const azimuth = Math.atan2(direction.x, direction.z);
+				if (direction.y > 0 && Math.abs(azimuth) < Math.abs(nearest)) nearest = azimuth;
+			}
+			yaw -= nearest;
+		} else if (!diceobj.modelFile) {
+			const labelUp = this._labelUp(dicemesh.geometry, normal);
+			if (labelUp) {
+				if (view.level) baseline = labelUp.clone().cross(normal);
+				labelUp.applyQuaternion(holder.quaternion);
+				//turn around the vertical axis so the label points away from the camera
+				yaw += Math.PI - Math.atan2(labelUp.x, labelUp.z);
+			}
+		}
 		holder.quaternion.premultiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), yaw));
+		if (view.tilt) holder.quaternion.premultiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), MathUtils.degToRad(view.tilt)));
+		if (view.lean) holder.quaternion.premultiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), MathUtils.degToRad(view.lean)));
+		baseline?.applyQuaternion(holder.quaternion);
+		return { view, baseline };
 	}
 
 	static _shapeValue(preset, shape, value) {
@@ -218,7 +245,7 @@ export class DiePictures {
 		return up;
 	}
 
-	_frame(camera, holder) {
+	_frame(camera, holder, { view, baseline }) {
 		holder.updateWorldMatrix(true, true);
 		const bounds = new Sphere();
 		const sphere = new Sphere();
@@ -231,11 +258,17 @@ export class DiePictures {
 			else bounds.union(sphere);
 			empty = false;
 		});
-		const distance = bounds.radius * 1.05 / Math.sin(DiePictures.FOV * Math.PI / 360);
-		camera.position.set(0, Math.sin(DiePictures.ELEVATION), Math.cos(DiePictures.ELEVATION)).multiplyScalar(distance).add(bounds.center);
+		const elevation = MathUtils.degToRad(view.elevation);
+		const distance = bounds.radius * 1.05 / Math.sin(MathUtils.degToRad(view.fov / 2));
+		camera.fov = view.fov;
+		camera.position.set(0, Math.sin(elevation), Math.cos(elevation)).multiplyScalar(distance).add(bounds.center);
 		camera.near = distance - bounds.radius * 1.5;
 		camera.far = distance + bounds.radius * 1.5;
 		camera.lookAt(bounds.center);
+		if (baseline) {
+			const screen = baseline.applyQuaternion(camera.quaternion.clone().invert());
+			camera.rotateZ(Math.atan2(screen.y, screen.x));
+		}
 		camera.updateProjectionMatrix();
 	}
 
@@ -259,11 +292,9 @@ export class DiePictures {
 			}
 		}
 		context.putImageData(image, 0, 0);
-		//the browser writes a png when it can't write webp
 		return canvas.toDataURL("image/webp");
 	}
 
-	//a library die that no appearance uses was not preloaded at startup
 	async _preloadLibraryDie(appearance) {
 		const owner = DiceLibrary.resolveOwner(appearance.libraryDieOwner) ?? game.user;
 		const die = DiceLibrary.getFromUser(owner, appearance.libraryDieId);
@@ -288,7 +319,7 @@ export class DiePictures {
 		scene.add(ambient, light);
 		this._gpu = {
 			renderer,
-			//like the persistent dice: materials of their own in the factory cache, the textures of the board
+			//like the persistent dice: the textures of the board, but materials of their own in the factory cache, see disposeCachedMaterials("picture")
 			textureCache: { ...renderer.scopedTextureCache, type: "picture" },
 			linear: new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4 }),
 			rgba: new WebGLRenderTarget(1, 1, { depthBuffer: false }),
@@ -296,7 +327,7 @@ export class DiePictures {
 			scene,
 			ambient,
 			light,
-			camera: new PerspectiveCamera(DiePictures.FOV, 1, 0.01, 100),
+			camera: new PerspectiveCamera(),
 			clearColor: new Color()
 		};
 		return this._gpu;

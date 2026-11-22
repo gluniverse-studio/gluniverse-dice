@@ -97,7 +97,7 @@ Hooks.on('diceSoNiceRollComplete', (messageId, companionIds) => {
 });
 ```
 ## Dice events
-Called for every die on the board, whatever its dice system, thrown or persistent. Each hook gets an event object, see the [Events API](/foundryvtt-dice-so-nice/api/events/#any-die).
+Called for every die on the board, whatever its dice system, thrown or persistent. Each hook gets an event object with the die, its type, its result and its role, see the [Events API](/foundryvtt-dice-so-nice/api/events/#any-die).
 * `diceSoNiceDiceSpawn`: a die appears on the board.
 * `diceSoNiceDiceCollide`: a die hits another die, the table, the edge of the roll area or a tabletop object. See [Hits](/foundryvtt-dice-so-nice/api/events/#hits).
 * `diceSoNiceDiceResult`: a die finishes rolling.

@@ -30,6 +30,7 @@ r.toMessage();
 - `options.sfx` can also force an effect on a roll, whatever the players' settings.
 - `dice3d.getSFXModes()` lists the effect ids.
 - Write a new effect by extending `DiceSFX` and registering it with `dice3d.addSFXMode`.
+- An effect can shake or tint all the dice with a class on `game.dice3d.canvas`, the element of the 3D layer, see [Shaking the dice](/foundryvtt-dice-so-nice/api/sfx/#shaking-the-dice).
 - A line can also play when the die is thrown or each time it hits something, see [Play an effect while a die rolls](/foundryvtt-dice-so-nice/api/quick/looks/effects-in-flight/).
 
 ## Full documentation

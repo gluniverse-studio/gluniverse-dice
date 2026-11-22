@@ -43,7 +43,6 @@ export const DiceSFXManager = {
     //lines players without a saved setup start with, in registration order
     DEFAULT_LINES : [],
     renderQueue : [],
-    //{ id, dicemesh } of the effects between their start and the end of play()
     starting : [],
     garbageCollector : [],
     GLTFLoader : null,
@@ -87,7 +86,6 @@ export const DiceSFXManager = {
         if(sfx && sfx.id && sfx.specialEffectName && !sfx.initialized){
             DiceSFXManager.SFX_CLASS[sfx.id] = sfx;
             sfx.initialized = true;
-            //kept for the effects that start before the init is done
             sfx._initPromise = sfx.init();
             await sfx._initPromise;
         }
@@ -96,12 +94,11 @@ export const DiceSFXManager = {
         return DiceSFXManager.renderQueue.some(instance => instance.dicemesh === dicemesh && instance.constructor.id === id)
             || DiceSFXManager.starting.some(entry => entry.dicemesh === dicemesh && entry.id === id);
     },
-    //hit: the collide event without its dice field, null for the other moments
     playSFX : async function(sfx, box, dicemesh, hit = null){
         let id = sfx.specialEffect;
         const moment = sfx.moment ?? "result";
         return new Promise(async (resolve)=>{
-            //two instances of an effect on one die share its material, so an effect doesn't start again on a die while it is still playing on it
+            //two instances of an effect on one die share its material, so an effect doesn't start again on a die where it is still running
             if(moment !== "result" && DiceSFXManager.isRunning(id, dicemesh))
                 return resolve();
             const starting = { id, dicemesh };
@@ -122,7 +119,6 @@ export const DiceSFXManager = {
                 await DiceSFXManager.SFX_CLASS[id]._initPromise;
                 sfxInstance = new DiceSFXManager.SFX_CLASS[id](box, dicemesh, options);
             } catch(err) {
-                //an effect that fails to load must not block the throw animation
                 console.error(err);
                 started();
                 return resolve();
@@ -146,7 +142,6 @@ export const DiceSFXManager = {
                     resolve();
                 });
             };
-            //the delay is only for the "result" effects, the others start with their event
             if(moment !== "result")
                 return play();
             // Compute jitter using a simple Math.random based distribution.
@@ -172,7 +167,6 @@ export const DiceSFXManager = {
         let index = DiceSFXManager.renderQueue.indexOf(sfxInstance);
         if(index !== -1)
             DiceSFXManager.renderQueue.splice(index, 1);
-        //an effect that ends while the dice roll must not start the hide timer, the end of the throw starts it
         if(DiceSFXManager.renderQueue.length == 0 && !game.dice3d.box?.rolling)
             game.dice3d._afterShow();
     },

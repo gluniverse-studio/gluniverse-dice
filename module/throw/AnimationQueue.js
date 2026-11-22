@@ -31,7 +31,6 @@ export class AnimationQueue {
         return this._currentAnimation;
     }
 
-    //like idle(), but also waits for the rolls still in the accumulator
     async settled() {
         while (true) {
             const animation = this._currentAnimation;
@@ -41,7 +40,6 @@ export class AnimationQueue {
         }
     }
 
-    //the next rolls wait for this promise, used while the box is rebuilt
     hold(promise) {
         this._currentAnimation = this._currentAnimation.then(() => promise);
     }

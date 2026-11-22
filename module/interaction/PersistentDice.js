@@ -18,7 +18,6 @@ export class PersistentDice {
         this._persistentDiceData = new Map();
         this._restoringDice = false;
 
-        //set while the box is rebuilt: spawn, remove, clear and the messages of the other players wait for the dice to be back
         this.rebuilding = null;
         this._running = new Set();
     }
@@ -57,7 +56,6 @@ export class PersistentDice {
         this._reopen();
     }
 
-    //true while a spawn, remove, clear or message of another player is not done, or while this player has a die in hand
     busy() {
         return this._running.size > 0 || !!this.box.inputHandler?.mouse.constraintDown;
     }
@@ -66,7 +64,6 @@ export class PersistentDice {
         while (this.busy()) await new Promise(resolve => setTimeout(resolve, 100));
     }
 
-    //before a rebuild: the place and the rotation of each persistent die, to put it back on the next box
     takeDice() {
         const box = this.box;
         return box.persistentDiceList.map(mesh => {
@@ -86,7 +83,7 @@ export class PersistentDice {
                 },
                 lockedBy: data.lockedBy,
                 position: box.diceScene.worldToArea(container.position.x, container.position.z),
-                //the dice are smaller in a smaller window
+                //in dice, because the dice are smaller in a smaller window
                 height: container.position.y / this.factory.baseScale,
                 body: container.quaternion.clone(),
                 mesh: mesh.quaternion.clone()
@@ -94,13 +91,12 @@ export class PersistentDice {
         });
     }
 
-    //no socket message and no flag write: the dice did not change
     async putBackDice(dice) {
         const box = this.box;
         if (!dice.length || !box.ready) return;
         await box.ready;
         const locked = [];
-        //no physics step before every die is back: a die lying on another would fall
+        //_preparingThrow also stops the physics steps until every die is back: a die lying on another would fall
         box._preparingThrow = true;
         try {
             for (const die of dice) {

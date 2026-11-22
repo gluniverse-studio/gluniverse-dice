@@ -186,7 +186,7 @@ game.dice3d.show(data).then((displayed) => {
 
 ## Choosing where the dice come from
 
-By default, the dice of a roll enter from a random edge of the table. Set the `dice-so-nice.launch` flag on the chat message to choose where they come from, which way they go and how hard they are thrown.
+By default, the dice of a roll enter from a random edge of the table. Set the `dice-so-nice.launch` flag on the chat message to choose where they come from, which way they head and how hard they are thrown.
 ```javascript
 let r = await new Roll('3d6').evaluate();
 await r.toMessage({
@@ -206,13 +206,13 @@ Positions are relative to the area where the dice roll on each screen: `x` goes 
 
 Each field is optional:
 * Without `from`, the dice enter from the edge behind them.
-* Without `direction`, they go from `from` towards the center of the table, or in a direction Dice So Nice! picks when there is no `from`.
+* Without `direction`, they head from `from` towards the center of the table, or in a direction Dice So Nice! picks when there is no `from`.
 * Without `strength`, Dice So Nice! picks one. 1 is a usual throw and 0 drops the dice.
 
 Every player sees the dice of a roll leave the same way, and the throwing force each player picked in their settings still applies on their screen. For rolls your code doesn't make, set the flag from a `preCreateChatMessage` hook, as in the [quick guide](/foundryvtt-dice-so-nice/api/quick/rolls/throw-launch/). With `animateRoll`, put it in the message data. `showForRoll` and `show` don't read it.
 
 :::note
-Each screen simulates its own throw: the dice leave from the same place in the same direction, but they don't follow the same path. They always finish rolling on the results of the roll.
+Each screen simulates its own throw: the dice leave from the same place in the same direction, but they don't follow the same path. They always land on the results of the roll.
 :::
 
 ## Disabling/Enabling the 3D animation programmatically
@@ -320,15 +320,31 @@ game.dice3d
 ```
 
 ## Getting the screen position of a die
-Projects a die mesh to viewport coordinates, in CSS pixels. Useful to place any DOM element or canvas effect on top of a 3D die. It accounts for the rolling area offset and returns `null` when the 3D canvas is not ready.
+Projects a die mesh to viewport coordinates, in CSS pixels. Useful to place any DOM element or canvas effect on top of a 3D die. It accounts for the rolling area offset and returns `null` when the 3D canvas is not ready. It takes any three.js object of the 3D scene, so it also works with the model of a [tabletop object](/foundryvtt-dice-so-nice/api/tabletop-objects/), a part of it, or an object added by your special effect.
 ```js
 /**
- * Project a die mesh to screen space
- * @param {Object3D} dicemesh
+ * Project a three.js object to screen space
+ * @param {Object3D} object - a die mesh, the model of a tabletop object or any object of the 3D scene
  * @returns {{x: Number, y: Number}|null}
  */
 game.dice3d.getScreenPosition(dicemesh);
 ```
+
+## Getting the place of a point of the screen in the roll area
+This is the other way around: from viewport coordinates in CSS pixels, like the `clientX` and `clientY` of a pointer event, to a place in the roll area. The place uses the units of the [launch flag](#choosing-where-the-dice-come-from) and of [tabletop objects](/foundryvtt-dice-so-nice/api/tabletop-objects/#place-and-size): `x` goes from 0 (left wall) to 1 (right wall), `y` from 0 (top wall) to 1 (bottom wall). A point outside the walls, like one over the sidebar, gives a value below 0 or above 1. It returns `null` when the 3D canvas is not ready.
+```js
+/**
+ * Get the place of a point of the screen in the roll area
+ * @param {{x: Number, y: Number}} point
+ * @returns {{x: Number, y: Number}|null}
+ */
+game.dice3d.getAreaPosition({ x: event.clientX, y: event.clientY });
+```
+
+## The element of the 3D layer
+`game.dice3d.canvas` is the element that contains the 3D dice, `#dice-box-canvas`, from the `diceSoNiceReady` hook. It is the same element when Dice So Nice rebuilds the dice box, after a window resize or a change of quality, so your classes and styles stay on it.
+
+You can add your own classes, a `transform` or a `filter` to it, for example to shake or tint the dice for an effect (see [the example](/foundryvtt-dice-so-nice/api/sfx/#shaking-the-dice)), and read its rectangle with `getBoundingClientRect()`. Leave its position, size, `pointer-events`, `z-index`, `display`, `opacity` and content to Dice So Nice: it sets them to place, show, hide and fade the dice.
 
 ## Accessing the list of Dice Systems
 If you need to create your own Dice Settings dialog, you will probably need to access the list of existing (and loaded) systems.

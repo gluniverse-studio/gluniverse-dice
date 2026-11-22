@@ -3,7 +3,7 @@ title: Tabletop Objects
 description: API for putting your own 3D objects on the Dice So Nice tabletop, with colliders the dice bounce off and an event when a die hits them.
 ---
 
-A tabletop object is a 3D object your package puts on the tabletop, next to the dice: a mascot, a candle, a dice tower or the edge of a GM screen. It is rendered with the dice, in the same light, and the dice can pass in front of it or behind it. It can have a collider the dice bounce off, and your code can be told when a die hits it.
+A tabletop object is a 3D object your package puts on the tabletop, next to the dice: a mascot, a candle, a dice tower or the edge of a GM screen. It is rendered with the dice, in the same light, and the dice can pass in front of it or behind it. It can have a collider the dice bounce off, and your code can be told when a die hits it or when a player clicks on it.
 
 Objects should be added from the [`diceSoNiceReady` hook](/foundryvtt-dice-so-nice/api/hooks/#dicesoniceready).
 
@@ -30,7 +30,7 @@ Hooks.once('diceSoNiceReady', (dice3d) => {
 
 The constructor takes an id. Prefix it with your package id to avoid conflicts. If an object with the same id is already on the tabletop, the new one is not added.
 
-`dice3d.addTabletopObject` returns a Promise, resolved when the model is loaded. If you call it in the `diceSoNiceInit` hook, the Promise is resolved at once and the model is loaded later, when the 3D canvas is ready. To remove the object, call `dice3d.removeTabletopObject(id)`.
+`dice3d.addTabletopObject` returns a Promise, resolved when the model is loaded. Called from the `diceSoNiceInit` hook, before the dice box exists, it is resolved right away and the model is loaded later. To take the object away, call `dice3d.removeTabletopObject(id)`.
 
 You can call the setters at any time, before or after the object is added. Once the object is on the tabletop, changes show right away.
 
@@ -46,13 +46,21 @@ The model and the collider are measured in dice: 1 is the edge of a standard d6.
 
 With these units, your object keeps its place and its size compared to the dice when the window is resized, when the sidebar is collapsed and when the player changes the size of the dice.
 
+To go from the screen to a place in the roll area, use [`game.dice3d.getAreaPosition`](/foundryvtt-dice-so-nice/api/roll/#getting-the-place-of-a-point-of-the-screen-in-the-roll-area) with viewport coordinates in CSS pixels. For the other way, [`game.dice3d.getScreenPosition`](/foundryvtt-dice-so-nice/api/roll/#getting-the-screen-position-of-a-die) takes the model of your object. For example, to show a label of your own above the tower:
+
+```javascript
+const { x, y } = game.dice3d.getScreenPosition(tower.model);
+myLabel.style.left = `${x}px`;
+myLabel.style.top = `${y - 80}px`;
+```
+
 ## Model
 
 `setModel(model)` takes the path of a glTF file (`.glb` or `.gltf`, Draco compression is supported) or a three.js object you built. The origin of your model is put on the table, at the position of the object.
 
 The meshes of a file cast and receive shadows when the player has shadows on. For your own meshes, set `castShadow` and `receiveShadow`.
 
-To build a model with code, import three.js from the `libs` folder of Dice So Nice, the copy Dice So Nice renders with:
+To build a model with code, import three.js from the `libs` folder of Dice So Nice:
 
 ```javascript
 import { Mesh, CylinderGeometry, MeshStandardMaterial } from '../dice-so-nice/libs/three.module.min.js';
@@ -84,11 +92,11 @@ Hooks.once('diceSoNiceReady', (dice3d) => {
 
 Without a collider, your object is only rendered and the dice go through it.
 
-Keep in mind that:
+Note that:
 - A throw uses the objects as they were when it started. If you move or remove an object while the dice roll, the dice of that throw behave as if it had not changed, and the next throw uses the change. You can wait for the end of a roll with the [`diceSoNiceRollComplete` hook](/foundryvtt-dice-so-nice/api/hooks/#dicesonicerollcomplete).
 - Persistent dice resting on or against your object fall when you move or remove it.
 - Use a few simple shapes: each one slows down the throws a little.
-- Dice come in from the edges of the roll area. Keep tall objects a bit away from the walls, or a die may start inside one.
+- Dice come in from the edges of the roll area, or around the point given with [`from`](/foundryvtt-dice-so-nice/api/roll/#choosing-where-the-dice-come-from) in the launch flag. Keep tall objects a bit away from the walls and from that point, or a die may start inside one.
 
 ## Persistent objects
 
@@ -101,7 +109,7 @@ The first animation of a model file plays in a loop. You can find all its animat
 To animate your model with code, listen to the `FRAME` event of your object. It is called before each frame Dice So Nice renders, with `delta`, the time in seconds since the previous frame. With the candle above:
 
 ```javascript
-candle.on(TabletopObject.EVENT_TYPE.FRAME, ({ object, delta }) => {
+candle.on(TabletopObject.OBJECT_EVENT_TYPE.FRAME, ({ object, delta }) => {
     object.model.rotation.y += delta;
 });
 ```
@@ -114,10 +122,10 @@ To animate your object, move its model, not the object itself. A new position, r
 
 ## Hits
 
-Listen to the `HIT` event to know when a die hits your object. During a throw, the event is triggered when the hit is displayed on screen.
+Listen to the `HIT` event to know when a die hits your object. During a throw, the event comes when the hit is displayed on screen.
 
 ```javascript
-tower.on(TabletopObject.EVENT_TYPE.HIT, ({ dice, strength, position }) => {
+tower.on(TabletopObject.OBJECT_EVENT_TYPE.HIT, ({ dice, strength, position }) => {
     console.log(dice, strength, position);
 });
 ```
@@ -130,11 +138,42 @@ The event has the following attributes:
 
 The [`diceSoNiceDiceCollide` hook](/foundryvtt-dice-so-nice/api/events/#hits) also gets these hits, with `kind` set to `"object"` and your object in `other`.
 
-By default, a hit makes no sound. With `setImpactSounds(id)`, your object plays the `table` sounds of a [set of impact sounds](/foundryvtt-dice-so-nice/api/sounds-surfaces-environments/#impact-sounds) when it is hit, at the volume of the player. The event is triggered either way.
+By default, a hit makes no sound. With `setImpactSounds(id)`, your object plays the `table` sounds of a [set of impact sounds](/foundryvtt-dice-so-nice/api/sounds-surfaces-environments/#impact-sounds) when it is hit, at the volume of the player. The event comes either way.
 
 You can remove a listener with `.off`.
 
+## Clicks
+
+Listen to the `CLICK` event to know when a player clicks on your object.
+
+```javascript
+tower.on(TabletopObject.OBJECT_EVENT_TYPE.CLICK, ({ object, position }) => {
+    console.log(object, position);
+});
+```
+
+The event has your `object` and the `position` of the click in the 3D scene, a three.js `Vector3`, like a [click on a die](/foundryvtt-dice-so-nice/api/events/).
+
+Your object can be clicked when a die could be: the **Allow interaction with rolled dice** world setting is on, the 3D layer is shown and no dice are rolling. Note that:
+- Only an object with a `CLICK` listener can be clicked. The clicks on the other objects go through them, to the dice behind or to the game canvas.
+- A click on your object is not sent to the game canvas below it.
+- When a die is in front of your object, the die gets the click.
+
+Dice So Nice doesn't move your object, but you can do it with the click, your own pointer listeners and [`game.dice3d.getAreaPosition`](/foundryvtt-dice-so-nice/api/roll/#getting-the-place-of-a-point-of-the-screen-in-the-roll-area). This moves the tower under the cursor until the button is released:
+
+```javascript
+tower.on(TabletopObject.OBJECT_EVENT_TYPE.CLICK, () => {
+    const move = (event) => {
+        const place = game.dice3d.getAreaPosition({ x: event.clientX, y: event.clientY });
+        if (place) tower.setPosition(place);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', () => window.removeEventListener('pointermove', move), { once: true });
+});
+```
+
 ## Rendering
 
-- Your object does not glow, and it hides the glow of the dice behind it.
+- With **Glowing Lights** on, the `emissive` color and the `emissiveMap` of a `MeshStandardMaterial`, `MeshPhysicalMaterial`, `MeshPhongMaterial`, `MeshLambertMaterial` or `MeshToonMaterial` glow like the dice. A mesh with another material does not glow, and it hides the glow of the dice behind it.
+- The materials are checked when the model is set: if you give a mesh another material or add a mesh later, call `setModel(object.model)`, which also works for a model file without loading it again. To turn a light on and off, changing its `emissive` color is enough.
 - The board uses a logarithmic depth buffer. If you write your own `ShaderMaterial`, include the `logdepthbuf` chunks of three.js, or your mesh is drawn at the wrong depth.

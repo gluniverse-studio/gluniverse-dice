@@ -77,10 +77,8 @@ export class DsnSettings {
         };
     }
 
-    //the settings of the Display tab that setQuality can change
     static QUALITY_KEYS = ["bumpMapping", "shadowQuality", "glow", "antialiasing", "useHighDPI", "advancedGlass", "persistentDiceOutlines"];
 
-    //a can contain only some of the quality settings
     static qualityChanged(a, b) {
         return DsnSettings.QUALITY_KEYS.some(key => key in a && a[key] != b[key]);
     }

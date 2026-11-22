@@ -34,6 +34,7 @@ import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { LEGACY_TO_METERS, BARRIERS_SCALE } from './SceneConstants.js';
+import { ShaderUtils } from './ShaderUtils.js';
 
 //shared rendering foundation: scene, renderer, camera, lighting, shadow plane, display
 export class DiceScene {
@@ -57,7 +58,6 @@ export class DiceScene {
 		return DiceScene.environments.get(id) ?? DiceScene.environments.get(DiceScene.DEFAULT_ENVIRONMENT);
 	}
 
-	//the lights of the board, also used for the pictures of renderDieImage
 	static LIGHTS = {
 		realistic: { ambient: 0xf0f0f0, ground: 0x080820, spotlight: 0xffd7a0, ambientIntensity: 1.5, intensity: 0.1 },
 		basic: { ambient: 0xffffff, ground: 0x080820, spotlight: 0xffffff, ambientIntensity: 7.0, intensity: 0.2 }
@@ -147,7 +147,7 @@ export class DiceScene {
 			this.scene = new Scene();
 			const cacheKey = this.config.rendererCacheKey;
 
-			//antialias, tone mapping and pixel ratio are only set when a renderer is created, so a cached renderer of another quality is replaced (if it is not in the page)
+			//antialias, tone mapping and pixel ratio are only set when a renderer is made (below): a cached renderer made at another quality is replaced, unless it is in the page
 			const cached = game.dice3d.dice3dRenderers[cacheKey];
 			if (cached && !cached.domElement.isConnected && cached.scopedTextureCache?.quality !== DiceScene._rendererQuality(this.dicefactory)) {
 				cached.forceContextLoss();
@@ -198,7 +198,7 @@ export class DiceScene {
 
 	loadContextScopedTextures(type) {
 		return new Promise(resolve => {
-			this.renderer.scopedTextureCache = { type: type };
+			this.renderer.scopedTextureCache = { type: type, renderer: this.renderer };
 			if (this.dicefactory.realisticLighting) {
 
 				this._loadPbrAtlas().then(async () => {
@@ -472,6 +472,7 @@ export class DiceScene {
 
 		this._bloomBlackColor = new Color(0, 0, 0);
 		this._bloomDarkMaterial = new MeshBasicMaterial({ color: 'black' });
+		this._bloomHiddenMaterial = new MeshBasicMaterial({ visible: false });
 		this._bloomMaterials = {};
 		this._bloomLayer = new Layers();
 		this._bloomLayer.set(1);
@@ -547,10 +548,10 @@ export class DiceScene {
 
 			let hasEmissive = false;
 			let black = this._bloomBlackColor;
-			//a mesh out of the bloom layer is drawn black in the bloom pass, its emissive color doesn't count (tabletop objects)
+			//a mesh drawn black in the bloom pass (see _darkenNonBloomed): its emissive color doesn't count
 			const bloomLayer = this._bloomLayer;
 			this.scene.traverseVisible(function (object) {
-				if (object.material && object.material.emissive != undefined && !object.material.emissive.equals(black) && bloomLayer.test(object.layers)) {
+				if (object.material && object.material.emissive != undefined && !object.material.emissive.equals(black) && (bloomLayer.test(object.layers) || ShaderUtils.hasObjectBloom(object.material))) {
 					hasEmissive = true;
 					return;
 				}
@@ -569,10 +570,15 @@ export class DiceScene {
 	}
 
 	_darkenNonBloomed(obj) {
-		if (obj.isMesh && this._bloomLayer.test(obj.layers) === false) {
+		if ((obj.isMesh || obj.isLine || obj.isPoints || obj.isSprite) && this._bloomLayer.test(obj.layers) === false && !this._objectGlows(obj.material)) {
 			this._bloomMaterials[obj.uuid] = obj.material;
-			obj.material = this._bloomDarkMaterial;
+			obj.material = obj.isMesh ? this._bloomDarkMaterial : this._bloomHiddenMaterial;
 		}
+	}
+
+	//tabletop objects are out of the bloom layer: a material with the glow edit and an emissive color keeps its own shader, the others are a flat black draw
+	_objectGlows(material) {
+		return ShaderUtils.hasObjectBloom(material) && !material.emissive.equals(this._bloomBlackColor);
 	}
 
 	_restoreMaterial(obj) {
@@ -645,7 +651,7 @@ export class DiceScene {
 		};
 	}
 
-	//same formulas as PhysicsWorker.addBarriers, which pairs the top wall (-Z) with margin.bottom. Keep them in sync
+	//same formulas as PhysicsWorker.addBarriers, which pairs the top wall (-Z) with margin.bottom
 	_areaWalls() {
 		const width = this.display.containerWidth;
 		const height = this.display.containerHeight;

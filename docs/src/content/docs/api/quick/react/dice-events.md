@@ -21,16 +21,17 @@ Hooks.once('diceSoNiceReady', (dice3d) => {
 To react to every die, whatever its dice system, use the hooks instead:
 
 ```javascript
-Hooks.on('diceSoNiceDiceResult', (event) => {
-    console.log(event.dice);
+Hooks.on('diceSoNiceDiceResult', ({ dice, type, result, role }) => {
+    console.log(dice, type, result, role);
 });
 ```
 
 ## Next steps
 
+- Every event has the die (`dice`), its `type` (`"d20"`), its `result` and its `role`. The result is known before the throw: you already have it when the die spawns. A persistent die only has one while it is thrown.
 - The other types are `SPAWN`, `COLLIDE`, `CLICK` and `DESPAWN`, and their hooks `diceSoNiceDiceSpawn`, `diceSoNiceDiceCollide`, `diceSoNiceDiceClick` and `diceSoNiceDiceDespawn`. A click event also has the `position`.
 - Remove a listener with `.off`, or `Hooks.off` for a hook.
-- `DESPAWN` is triggered once per die: use it to forget what you stored for a die.
+- `DESPAWN` comes once per die: use it to drop what you keep for a die.
 - Events are a good place to start the extra animations of a 3D model.
 
 ## Full documentation

@@ -53,7 +53,7 @@ r.dice[0].options.sfx = { id: 'fate4df', result: r.result };
 r.toMessage();
 ```
 
-To play an effect on a critical or a success, tag the roll with a result of your trigger. Players can add a line on it, with a role and a moment.
+This is also how you get an effect on a critical or a success: pass a result of your trigger, like `critical`. Players can then add a line on this result, with a role and a moment.
 
 ## Default special effects
 Your package can give new players default special effect lines. Players find them in their **Special Effects** settings and can edit or delete them like their own lines.
@@ -74,19 +74,19 @@ A line has the same fields as a line in the settings:
 - **diceType** - a die type (`"d20"`), `"*"` for any die (not `d*`, which is the formula syntax), or the id of a [custom trigger](#adding-a-type-of-trigger).
 - **onResult** - the results that play the effect (`["20"]`, `["critical"]`), or `["*"]` for any result.
 - **role** (optional) - only the dice of this [role](/foundryvtt-dice-so-nice/api/roles/) (`"fire"`).
-- **moment** (optional) - when the effect plays: `"result"` when the die finishes rolling (the default), `"throw"` when it is thrown, `"collide"` each time it hits something. See [Effects while the dice roll](#effects-while-the-dice-roll).
+- **moment** (optional) - when the effect plays: `"result"` when the die has finished rolling (the default), `"throw"` when it is thrown, `"collide"` each time it hits something. See [Effects while the dice roll](#effects-while-the-dice-roll).
 - **specialEffect** - the effect id, see [`getSFXModes()`](#listing-available-special-effects).
 - **options** (optional) - the effect options, for example `{ path: 'modules/my-module/sounds/crit.ogg' }` for `PlaySoundCustom`.
 
 For an advanced line, replace `diceType`, `onResult` and `role` with `mode: 'advanced'` and a [formula](/foundryvtt-dice-so-nice/guide/special-effects/#advanced-triggers-formulas). A formula targets a role with a tag, like `d*[fire]`.
 
 :::note[Players who already saved their settings]
-Default lines only go to players who never saved their special effects.
+Default lines only go to players who never saved their special effects. For a line that plays for the whole table, the GM adds it in their own **Special Effects** settings and ticks **(GM Only) Enable this SFX for all players** in its **Options**.
 :::
 
 ## Effects while the dice roll
 
-By default, an effect plays when its die finishes rolling. With `moment: 'throw'`, it starts as soon as the die is thrown and can follow it while it rolls, for a trail for example. With `moment: 'collide'`, it plays each time the die hits another die, the table, the edge of the roll area or a [tabletop object](/foundryvtt-dice-so-nice/api/tabletop-objects/) while it rolls.
+By default, an effect plays when its die has finished rolling. With `moment: 'throw'`, it starts as soon as the die is thrown and can follow it while it rolls, for a trail for example. With `moment: 'collide'`, it plays each time the die hits another die, the table, the edge of the roll area or a [tabletop object](/foundryvtt-dice-so-nice/api/tabletop-objects/) while it rolls.
 
 ```javascript
 Hooks.once('diceSoNiceReady', (dice3d) => {
@@ -97,7 +97,9 @@ Hooks.once('diceSoNiceReady', (dice3d) => {
 });
 ```
 
-These effects start right away, without the short delay of the `result` effects, and the chat message doesn't wait for them. A hit between two dice that both have the effect plays it once. The Impact effect is placed at the contact point.
+These effects start right away, without the short delay of the effects played at the end of the roll, and the chat message doesn't wait for them. A hit between two dice that both have the effect plays it once. The Impact effect is placed at the contact point.
+
+An effect does not start again on a die where it is still running: if your effect lasts longer than the time between two hits, the hits in between play nothing.
 
 Keep the effects played on hits short: on a big roll, the dice hit things many times.
 
@@ -156,6 +158,7 @@ Then, you need to override at least the `init` and `play` methods:
 - `this.hit` is set when the effect plays on a hit: `{ kind, other, position, strength }`, the fields of a [hit](/foundryvtt-dice-so-nice/api/events/#hits).
 - `this.moment` and `this.hit` are set before `play()`, they are not set yet in the constructor.
 - In `render()`, `this.dicemesh.parent.position` is where the die is. It moves every frame while the die rolls.
+- `this.box.dicefactory.baseScale` is the edge of a standard d6 in the 3D scene. The dice are bigger in a bigger window or with a bigger dice scale in the player's settings, so size what you add from it.
 
 Please check our [Special Effects classes](https://gitlab.com/riccisi/foundryvtt-dice-so-nice/-/tree/master/module/sfx?ref_type=heads) to see what is currently possible.
 
@@ -185,19 +188,21 @@ class MyEmbers extends DiceSFX {
 
     // one geometry and one material for all the embers
     static async init() {
-        this.geometry = new SphereGeometry(0.002);
+        this.geometry = new SphereGeometry(1);
         this.material = new MeshBasicMaterial({ color: 0xff6600 });
     }
 
     async play() {
         this.embers = [];
         this.frames = 0;
+        this.size = this.box.dicefactory.baseScale / 12;
     }
 
     render() {
         // one ember every 3 frames, where the die is
         if (this.frames++ % 3 === 0) {
             const ember = new Mesh(MyEmbers.geometry, MyEmbers.material);
+            ember.scale.setScalar(this.size);
             ember.position.copy(this.dicemesh.parent.position);
             this.box.scene.add(ember);
             this.embers.push(ember);
@@ -218,6 +223,39 @@ Hooks.once('diceSoNiceReady', (dice3d) => {
     dice3d.addSFXDefaults([{ diceType: '*', role: 'fire', onResult: ['*'], moment: 'throw', specialEffect: 'MyEmbers' }]);
 });
 ```
+
+### Shaking the dice
+
+An effect can also work on the whole 3D layer, the element `game.dice3d.canvas`. This one shakes the dice for a short moment with a CSS animation, then takes its class off so the layer is back as it was.
+
+```css
+/* in the stylesheet of your package */
+.my-module-shake {
+    animation: my-module-shake 0.4s;
+}
+@keyframes my-module-shake {
+    25% { transform: translate(-6px, 3px); }
+    50% { transform: translate(5px, -4px); }
+    75% { transform: translate(-3px, -2px); }
+}
+```
+
+```javascript
+import { DiceSFX } from '../dice-so-nice/api.js';
+
+class MyShake extends DiceSFX {
+    static id = 'MyShake';
+    static specialEffectName = 'My Shake';
+
+    async play() {
+        const layer = game.dice3d.canvas;
+        layer.classList.add('my-module-shake');
+        layer.addEventListener('animationend', () => layer.classList.remove('my-module-shake'), { once: true });
+    }
+}
+```
+
+Your effect can change the classes, the `transform` and the `filter` of the layer. Dice So Nice sets its position, size, `pointer-events`, `z-index`, `display` and `opacity`, see [The element of the 3D layer](/foundryvtt-dice-so-nice/api/roll/#the-element-of-the-3d-layer).
 
 ### Playing a video
 
@@ -272,11 +310,14 @@ class PlayMyCustomSFX extends DiceSFX {
         let scale = (this.box.dicefactory.baseScale / 100) * 0.3;
         this.plane.scale.set(scale, scale, scale);
 
+        // Lay the plane flat, facing the camera above the table
+        this.plane.rotation.x = -Math.PI / 2;
+
         // Position the plane
         this.plane.position.copy(this.dicemesh.parent.position);
 
-        // Adjust Z position to be just above the dice
-        this.plane.position.z += this.dicemesh.geometry.boundingSphere.radius;
+        // Adjust Y position to be just above the dice
+        this.plane.position.y += this.dicemesh.geometry.boundingSphere.radius;
 
         this.box.scene.add(this.plane);
         const video = PlayMyCustomSFX.videoTexture.image;

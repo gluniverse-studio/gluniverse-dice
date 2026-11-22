@@ -51,7 +51,6 @@
     "DICESONICE.MSAA": "MSAA (Hardware, Recommended)",
     "DICESONICE.shadowQuality": "Shadows Quality",
     "DICESONICE.imageQuality": "Image Quality",
-    "DICESONICE.temporaryQualityNotice": "A game system or a module changed the display quality for this session. The settings below are your own: they apply again after a reload, or as soon as you save a change to them.",
     "DICESONICE.glow": "Glowing lights",
     "DICESONICE.persistentDiceOutlines": "Persistent dice outlines",
     "DICESONICE.bumpMapping": "Realistic lighting",

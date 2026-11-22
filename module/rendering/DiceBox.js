@@ -58,7 +58,6 @@ export class DiceBox {
 		this.initialized = false;
 		this.ready = null;
 
-		//set by game.dice3d.tabletopObjects once the box is ready
 		this.tabletopObjects = null;
 	}
 
@@ -194,6 +193,8 @@ export class DiceBox {
 				this.inputHandler.onDiceClicked = (root, pos) => {
 					DiceEvents.fire(DiceSystem.DICE_EVENT_TYPE.CLICK, root, { position: pos });
 				};
+				this.inputHandler.pickObject = (raycaster) => this.tabletopObjects?.pick(raycaster) ?? null;
+				this.inputHandler.onObjectClicked = (object, pos) => this.tabletopObjects.click(object, pos);
 
 				let globalAnimationSpeed = game.settings.get("dice-so-nice", "globalAnimationSpeed");
 				if (globalAnimationSpeed === "0")

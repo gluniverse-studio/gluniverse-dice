@@ -101,6 +101,15 @@
     min-height: 30px;
     padding: 3px 0;
     font-weight: bold;
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--color-cool-5);
+}
+
+.theme-light .dice-so-nice:not(.theme-dark) .sfxs-list .sfx-header,
+.dice-so-nice.theme-light .sfxs-list .sfx-header {
+    background: url("../../../ui/parchment.jpg") repeat;
 }
 
 .dice-so-nice .sfxs-list .sfx-name {

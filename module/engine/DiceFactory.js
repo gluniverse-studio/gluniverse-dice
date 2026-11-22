@@ -14,6 +14,7 @@ import {TARGET_D6_EDGE_METERS} from './SceneConstants.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { ShaderUtils } from './ShaderUtils';
+import { NormalMapPass } from './NormalMapPass.js';
 import PhysicsWorker from 'web-worker:../web-workers/PhysicsWorker.js';
 import WebworkerPromise from 'webworker-promise';
 
@@ -914,7 +915,7 @@ export class DiceFactory {
 				const mat = this.baseMaterialCache[material];
 				if(mat.map instanceof CanvasTexture)
 					mat.map.dispose();
-				if(mat.normalMap instanceof CanvasTexture)
+				if(mat.normalMap instanceof CanvasTexture || mat.normalMap?.isDataTexture)
 					mat.normalMap.dispose();
 				if(mat.emissiveMap instanceof CanvasTexture)
 					mat.emissiveMap.dispose();
@@ -923,100 +924,12 @@ export class DiceFactory {
 				//chrome/iridescent reuse a height texture for metalnessMap, stored on userData
 				if(mat.userData?.heightMap instanceof CanvasTexture)
 					mat.userData.heightMap.dispose();
-				if(mat.userData?.detailNormalMap instanceof CanvasTexture)
+				if(mat.userData?.detailNormalMap instanceof CanvasTexture || mat.userData?.detailNormalMap?.isDataTexture)
 					mat.userData.detailNormalMap.dispose();
 				mat.dispose();
 				delete this.baseMaterialCache[material];
 			}
 		}
-	}
-
-	heightCanvasToNormalCanvas(srcCanvas, strength = this.normalMapStrength){
-		const w = srcCanvas.width;
-		const h = srcCanvas.height;
-		const srcCtx = srcCanvas.getContext("2d");
-		const srcData = srcCtx.getImageData(0, 0, w, h).data;
-
-		//read the red channel as height - bump canvas is grayscale (white = high, dark = engraved)
-		const raw = new Float32Array(w * h);
-		for(let i = 0; i < w * h; i++) {
-			raw[i] = srcData[i * 4] / 255.0;
-		}
-
-		//separable 1-2-1 Gaussian blur (3 passes ≈ 7×7 kernel) to smooth
-		//high-frequency height noise before the Sobel pass
-		const tmp = new Float32Array(w * h);
-		let src = raw, dst = tmp;
-		const blurPasses = 3;
-		for(let pass = 0; pass < blurPasses; pass++) {
-			const mid = (pass === blurPasses - 1) ? new Float32Array(w * h) : dst;
-			for(let y = 0; y < h; y++) {
-				for(let x = 0; x < w; x++) {
-					const l = x > 0 ? src[y * w + x - 1] : src[y * w + x];
-					const c = src[y * w + x];
-					const r = x < w - 1 ? src[y * w + x + 1] : src[y * w + x];
-					mid[y * w + x] = (l + 2 * c + r) * 0.25;
-				}
-			}
-			for(let y = 0; y < h; y++) {
-				for(let x = 0; x < w; x++) {
-					const t = y > 0 ? mid[(y - 1) * w + x] : mid[y * w + x];
-					const c = mid[y * w + x];
-					const b = y < h - 1 ? mid[(y + 1) * w + x] : mid[y * w + x];
-					dst[y * w + x] = (t + 2 * c + b) * 0.25;
-				}
-			}
-			src = dst;
-			dst = (src === tmp) ? raw : tmp;
-		}
-		const heights = src;
-
-		const dstCanvas = document.createElement("canvas");
-		dstCanvas.width = w;
-		dstCanvas.height = h;
-		const dstCtx = dstCanvas.getContext("2d");
-		const dstImage = dstCtx.createImageData(w, h);
-		const out = dstImage.data;
-
-		const sample = (x, y) => {
-			if(x < 0) x = 0; else if(x >= w) x = w - 1;
-			if(y < 0) y = 0; else if(y >= h) y = h - 1;
-			return heights[y * w + x];
-		};
-
-		for(let y = 0; y < h; y++) {
-			for(let x = 0; x < w; x++) {
-				const tl = sample(x - 1, y - 1);
-				const t  = sample(x,     y - 1);
-				const tr = sample(x + 1, y - 1);
-				const l  = sample(x - 1, y);
-				const r  = sample(x + 1, y);
-				const bl = sample(x - 1, y + 1);
-				const b  = sample(x,     y + 1);
-				const br = sample(x + 1, y + 1);
-
-				//Sobel kernels - gx = horizontal slope, gy = vertical slope (canvas-Y down)
-				const gx = (tr + 2 * r + br) - (tl + 2 * l + bl);
-				const gy = (bl + 2 * b + br) - (tl + 2 * t + tr);
-
-				//build tangent-space normal. negate gradients so brighter (higher) regions
-				//point outward; flipY=false on the texture aligns canvas-Y with V down.
-				let nx = -gx * strength;
-				let ny = -gy * strength;
-				let nz = 1.0;
-				const len = Math.sqrt(nx * nx + ny * ny + nz * nz);
-				nx /= len; ny /= len; nz /= len;
-
-				const idx = (y * w + x) * 4;
-				out[idx]     = (nx * 0.5 + 0.5) * 255;
-				out[idx + 1] = (ny * 0.5 + 0.5) * 255;
-				out[idx + 2] = (nz * 0.5 + 0.5) * 255;
-				out[idx + 3] = 255;
-			}
-		}
-
-		dstCtx.putImageData(dstImage, 0, 0);
-		return dstCanvas;
 	}
 
 	//Stripped version from the Foundry Core library to avoid reloading fonts
@@ -1066,13 +979,13 @@ export class DiceFactory {
 		return diceobj;
 	}
 
-	//for a 3D model, create() adds the uuid of each of its materials to this key
+	//for a 3D model, the caller adds the uuid of each of its materials to the key
 	materialKey(type, appearance, materialData = null) {
 		const look = materialData ? materialData.cacheString : appearance.system;
 		return type+look+this.systems.get(appearance.system).getCacheString(appearance.systemSettings);
 	}
 
-	async create(scopedTextureCache, type, appearance, diceLibrary = null) {
+	async create(scopedTextureCache, type, appearance, diceLibrary = null, tileSize = null) {
 		let diceobj = this.resolvePreset(type, appearance);
 		let scopedScale = (scopedTextureCache.type == "board" || scopedTextureCache.type == "persistent") ? this.baseScale : this.showcaseScale;
 		if (!diceobj) return null;
@@ -1167,13 +1080,13 @@ export class DiceFactory {
 		}else{
 			let materialData = this.generateMaterialData(diceobj, appearance, diceLibrary);
 
-			let baseMaterialCacheString = scopedTextureCache.type+this.materialKey(type, appearance, materialData);
+			let baseMaterialCacheString = scopedTextureCache.type+(tileSize ?? "")+this.materialKey(type, appearance, materialData);
 			let material;
 			if(this.baseMaterialCache[baseMaterialCacheString]){
 				material = this.baseMaterialCache[baseMaterialCacheString];
 			}
 			else {
-				material = this.createMaterial(scopedTextureCache, baseMaterialCacheString, diceobj, materialData);
+				material = this.createMaterial(scopedTextureCache, baseMaterialCacheString, diceobj, materialData, tileSize);
 				DiceMaterial.materials.get(material.userData.registeredMaterial)?._processMaterial(type, material, appearance);
 				//send to the system for processing
 				material = this.systems.get(appearance.system).processMaterial(type, material, appearance);
@@ -1211,7 +1124,7 @@ export class DiceFactory {
 		return dicemesh;
 	}
 
-	createMaterial(scopedTextureCache, baseMaterialCacheString, diceobj, materialData) {
+	createMaterial(scopedTextureCache, baseMaterialCacheString, diceobj, materialData, tileSize = null) {
 		if(this.baseMaterialCache[baseMaterialCacheString])
 			return this.baseMaterialCache[baseMaterialCacheString];
 
@@ -1338,7 +1251,8 @@ export class DiceFactory {
 		}
 
 		let texturesPerLine = Math.ceil(Math.sqrt(labelsTotal));
-		let sizeTexture = 256;
+		//the uvs of the dice models are fractions of this canvas: another tile size must be 256 divided by a power of two, so the canvas is divided by the same number
+		let sizeTexture = tileSize ?? 256;
 		let ts = this.calc_texture_size(Math.sqrt(labelsTotal)*sizeTexture, true);
 		
 		canvas.width = canvas.height = canvasBump.width = canvasBump.height = canvasEmissive.width = canvasEmissive.height = ts;
@@ -1437,6 +1351,13 @@ export class DiceFactory {
 
 		//var img    = canvas.toDataURL("image/png");
 		//document.write('<img src="'+img+'"/>');
+		const glassMask = this.advancedGlass && this.material_options[materialData.material]?.usesTransmissionMask;
+		const bumpTexture = new CanvasTexture(canvasBump);
+		bumpTexture.flipY = false;
+		if(!glassMask){
+			bumpTexture.generateMipmaps = false;
+			bumpTexture.minFilter = LinearFilter;
+		}
 		//generate basetexture for caching
 		if(!this.baseMaterialCache[baseMaterialCacheString]){
 			let texture = new CanvasTexture(canvas);
@@ -1447,10 +1368,7 @@ export class DiceFactory {
 			mat.map.anisotropy = game.dice3d.box.anisotropy;
 
 			if(this.realisticLighting){
-				let normalCanvas = this.heightCanvasToNormalCanvas(canvasBump);
-				let sobelNormalMap = new CanvasTexture(normalCanvas);
-				sobelNormalMap.flipY = false;
-				sobelNormalMap.anisotropy = game.dice3d.box.anisotropy;
+				const sobelNormalMap = NormalMapPass.fromBump(scopedTextureCache.renderer, bumpTexture, this.normalMapStrength, game.dice3d.box.anisotropy);
 				//phong and lambert materials have no roughness
 				const nScale = Math.max(0.2, Math.min(1.0, (mat.roughness ?? 1) / 0.3));
 				if(mat.userData.hasMaterialNormalMap) {
@@ -1599,13 +1517,12 @@ export class DiceFactory {
 		if(materialSelected.registered && !materialSelected.fallback)
 			mat.userData.registeredMaterial = materialSelected.registered;
 
-		if(this.advancedGlass && this.material_options[materialData.material]?.usesTransmissionMask) {
-			let glassMaskMap = new CanvasTexture(canvasBump);
-			glassMaskMap.flipY = false;
-			mat.transmissionMap = glassMaskMap;
+		if(glassMask) {
+			mat.transmissionMap = bumpTexture;
 			mat.transparent = false;
 			mat.userData.advancedGlassMask = true;
-		}
+		} else
+			bumpTexture.dispose();
 
 		if(this.advancedGlass && shownMaterial === 'resin') {
 			let resinColor = new Color(materialData.background);
@@ -1666,6 +1583,7 @@ export class DiceFactory {
 		if (labels[index] === undefined) return null;
 
 		const FA_PRO_FAMILY = '"Font Awesome 7 Pro"';
+		const tileScale = ts / 256;
 		const buildFontStr = (size, type) => (type === FA_PRO_FAMILY ? '900 ' : '') + size + 'pt ' + type;
 
 		let forecolor = materialData.foreground;
@@ -1835,9 +1753,9 @@ export class DiceFactory {
 
 				//faux-engraved look: shadow only affects fillText/strokeText on the bump canvas
 				contextBump.shadowColor = "#000000";
-				contextBump.shadowOffsetX = 1;
-				contextBump.shadowOffsetY = 1;
-				contextBump.shadowBlur = 3;
+				contextBump.shadowOffsetX = tileScale;
+				contextBump.shadowOffsetY = tileScale;
+				contextBump.shadowBlur = 3 * tileScale;
 
 				let fontsize = ts / (1 + 2 * margin);
 				let textstarty = (ts / 2);
@@ -1915,15 +1833,15 @@ export class DiceFactory {
 					// attempt to outline the text with a meaningful color
 					if (outlinecolor != 'none' && outlinecolor != backcolor) {
 						context.strokeStyle = outlinecolor;
-						context.lineWidth = 5;
+						context.lineWidth = 5 * tileScale;
 						context.strokeText(textlines[i], textstartx+x, textstarty+y);
 
 						contextBump.strokeStyle = "#555555";
-						contextBump.lineWidth = 5;
+						contextBump.lineWidth = 5 * tileScale;
 						contextBump.strokeText(textlines[i], textstartx+x, textstarty+y);
 
 						contextEmissive.strokeStyle = "#999999";
-						contextEmissive.lineWidth = 5;
+						contextEmissive.lineWidth = 5 * tileScale;
 						contextEmissive.strokeText(textlines[i], textstartx+x, textstarty+y);
 
 						if (textline == '6' || textline == '9') {
@@ -2065,7 +1983,7 @@ export class DiceFactory {
 						isTexture = true;
 						let baseTextureSize = 60 / (text[i].frame.w / ts);
 						if (diceobj.labelScale) {
-							baseTextureSize = 120 * diceobj.labelScale;
+							baseTextureSize = 120 * diceobj.labelScale * tileScale;
 						}
 						//d4 per-value image options: scale, flip, vertical offset along the
 						//local y axis (which points from center toward the vertex after rotation)
@@ -2122,16 +2040,16 @@ export class DiceFactory {
 						if (vertexOutlinecolor != 'none' && vertexOutlinecolor != backcolor) {
 							context.strokeStyle = vertexOutlinecolor;
 
-							context.lineWidth = 5;
+							context.lineWidth = 5 * tileScale;
 							context.strokeText(text[i], destX, destY);
 
 							contextBump.strokeStyle = "#555555";
-							contextBump.lineWidth = 5;
+							contextBump.lineWidth = 5 * tileScale;
 							contextBump.strokeText(text[i], destX, destY);
 
 							if (vertexDrawEmissive) {
 								contextEmissive.strokeStyle = "#999999";
-								contextEmissive.lineWidth = 5;
+								contextEmissive.lineWidth = 5 * tileScale;
 								contextEmissive.strokeText(text[i], destX, destY);
 							}
 						}

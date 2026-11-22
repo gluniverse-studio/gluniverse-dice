@@ -30,6 +30,7 @@ export class DiceMaterial extends DiceSettings {
         this._translucent = false;
         this._animated = false;
         this._impactSounds = null;
+        this._weight = 1;
 
         this._registeredProcessMaterialCallbacks = [];
         this._registeredBeforeShaderCompileCallbacks = [];
@@ -63,6 +64,10 @@ export class DiceMaterial extends DiceSettings {
         return this._impactSounds;
     }
 
+    get weight() {
+        return this._weight;
+    }
+
     /**
      * Set the three.js material used for the dice.
      * Dice So Nice still draws the faces (labels, colors, texture, outline, edge) and adds the environment map.
@@ -78,7 +83,7 @@ export class DiceMaterial extends DiceSettings {
 
     /**
      * Set the default material used when the player disabled "Realistic Lighting", or "Advanced translucent rendering" for a translucent material. Plastic by default.
-     * The settings and callbacks of this material are not used on the fallback, its impact sounds are.
+     * The settings and callbacks of this material are not used on the fallback, its impact sounds and its weight are.
      * @param {string} materialId - a default material id ("plastic", "metal", "glass"...)
      * @return {DiceMaterial} this material, for chaining
      */
@@ -117,6 +122,17 @@ export class DiceMaterial extends DiceSettings {
      */
     setImpactSounds(soundsId) {
         this._impactSounds = soundsId;
+        return this;
+    }
+
+    /**
+     * Set the weight of the dice using this material, compared to plastic. 1 by default.
+     * The default metal is 7, wood 0.65, glass, resin and frosted 2, stone 1.5.
+     * @param {number} weight - ex: 3 for dice three times heavier than plastic dice
+     * @return {DiceMaterial} this material, for chaining
+     */
+    setWeight(weight) {
+        this._weight = weight;
         return this;
     }
 
@@ -172,5 +188,8 @@ const BUILTIN_MATERIALS = {
 for (const [id, name] of Object.entries(BUILTIN_MATERIALS))
     DiceMaterial.register(new DiceMaterial(id, name));
 //the other default materials keep the plastic sounds, see SoundManager.resolveSounds
-DiceMaterial.materials.get("metal").setImpactSounds("metal");
-DiceMaterial.materials.get("wood").setImpactSounds("wood");
+DiceMaterial.materials.get("metal").setImpactSounds("metal").setWeight(7);
+DiceMaterial.materials.get("wood").setImpactSounds("wood").setWeight(0.65);
+for (const id of ["glass", "resin", "frosted"])
+    DiceMaterial.materials.get(id).setWeight(2);
+DiceMaterial.materials.get("stone").setWeight(1.5);

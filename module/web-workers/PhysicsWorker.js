@@ -91,7 +91,6 @@ class PhysicsWorker {
             { materials: [this.desk_body_material, this.dice_body_material], options: { friction: 0.01, restitution: 0.5 } },
             { materials: [this.barrier_body_material, this.dice_body_material], options: { friction: 0, restitution: 0.95 } },
             { materials: [this.dice_body_material, this.dice_body_material], options: { friction: 0.01, restitution: 0.7 } },
-            //a die bounces off a tabletop object like off another die
             { materials: [this.object_body_material, this.dice_body_material], options: { friction: 0.01, restitution: 0.7 } }
         ];
 
@@ -152,14 +151,12 @@ class PhysicsWorker {
 
     setObjects(objects) {
         for (const object of objects) {
-            //one broken collider must not stop the colliders of the other packages
             try {
                 this._setObject(object);
             } catch (err) {
                 console.error(`[Dice So Nice] the collider of the tabletop object "${object.id}" can't be built:`, err);
             }
         }
-        //wake the dice so they react to what moved under them
         for (const [, dice] of this.diceList) dice.wakeUp();
     }
 
@@ -347,7 +344,7 @@ class PhysicsWorker {
         const object = body.objectId !== undefined;
 
         let sound = null;
-        //a tabletop object has no mass, like the table, but it plays its own sounds, see TabletopObjects.hit
+        //a tabletop object has no mass, like the table, but it must not play the table sounds: it plays its own, see TabletopObjects.hit
         if (!object && !this.shouldSkipSound(now, currentSoundType)) {
             if (body.mass > 0) { // dice to dice collision
                 sound = this.handleDiceCollision(body, target);
@@ -358,7 +355,6 @@ class PhysicsWorker {
         }
 
         const strength = this.hitEvents ? this.hitStrength(body, target) : 0;
-        //a hit on a tabletop object has its own limit for each die and object, it doesn't take the place of the other hits of the die
         const hit = strength > 0 && (object ? this.canHitObject(now, target, body.objectId) : this.canHit(now, target) && this.canHit(now, body));
         if (!sound && !hit) return;
 
@@ -394,7 +390,7 @@ class PhysicsWorker {
         return speed < 100 ? 0 : this.calculateStrength(speed, 500, 0);
     }
 
-    //one hit per die every soundDelay steps max. The desk and the walls have no lastHit
+    //one hit per die every soundDelay steps max. The desk and the walls have no lastHit, and !(undefined > x) is true
     canHit(now, body) {
         return !(body.lastHit > now - this.soundDelay);
     }

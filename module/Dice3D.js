@@ -8,7 +8,7 @@ import { DiceScene } from './engine/DiceScene.js';
 import { DiceSFXManager } from './sfx/DiceSFXManager.js';
 import { Utils } from './Utils.js';
 import { ThinFilmFresnelMap } from './libs/ThinFilmFresnelMap.js';
-import { TextureLoader, Vector3 } from 'three';
+import { Plane, Raycaster, TextureLoader, Vector2, Vector3 } from 'three';
 import { DiceTourMain } from './tours/DiceTourMain.js';
 import { DiceSFX } from './sfx/DiceSFX.js';
 import { DiceSystem } from './DiceSystem.js';
@@ -248,7 +248,7 @@ export class Dice3D {
     /**
      * Add an object to the tabletop. If an object with the same id is already on the tabletop, the object is not added.
      * @param {TabletopObject} object
-     * @returns {Promise} resolved when the model of the object is loaded. /!\ Called in the `diceSoNiceInit` hook, it is resolved at once and the model is loaded later, when the 3D canvas is ready /!\
+     * @returns {Promise} resolved when the model of the object is loaded. Called in diceSoNiceInit, before the dice box exists, it is resolved right away and the model is loaded later
      */
     addTabletopObject(object) {
         return this.tabletopObjects.add(object);
@@ -289,8 +289,8 @@ export class Dice3D {
      * Lines from several packages add up.
      * @param {Array<Object>} lines - `{ diceType, onResult: [String], role?, specialEffect, moment?, options? }`, or
      *   `{ mode: "advanced", formula, specialEffect, moment?, options? }`. diceType is a die type ("d20"), "*" for any die or a trigger id
-     *   registered with addSFXTrigger, onResult can contain "*" for any result, role limits the line to the dice of a role,
-     *   specialEffect is a mode id from getSFXModes, moment is "result" (when the die finishes rolling, the default), "throw" or "collide"
+     *   registered with addSFXTrigger, onResult can contain "*" for any result, role limits the line to the dice of a role, ex: "fire",
+     *   specialEffect is a mode id from getSFXModes, moment is "result" (once the die has finished rolling, the default), "throw" or "collide"
      */
     addSFXDefaults(lines) {
         DiceSFXManager.addDefaults(lines);
@@ -366,7 +366,6 @@ export class Dice3D {
             hideNow: () => this._hideCanvas(),
             showInPlace: () => this._showCanvas()
         };
-        //resolved at the end of the startup: fonts loaded, persistent dice restored
         this._startup = new Promise(resolve => this._startupEnded = resolve);
         this._qualityOverride = null;
         this.pendingThrows = new PendingThrowManager();
@@ -379,6 +378,12 @@ export class Dice3D {
         this.pendingThrows.pipeline = this.pipeline;
         this.pendingThrows.persistent = this.persistent;
         this.pictures = new DiePictures({ queue: this.queue, startup: this._startup });
+
+        /**
+         * The element of the 3D layer, #dice-box-canvas. It is the same element when the dice box is rebuilt
+         * @type {HTMLElement}
+         */
+        this.canvas = null;
 
         //the units exist before the hook, its listeners reach the facade delegates
         Hooks.call("diceSoNiceInit", this);
@@ -510,9 +515,9 @@ export class Dice3D {
             area.top = config.rollingArea.top;
         }
 
-        this.canvas = document.createElement("div");
+        this.canvas ??= document.createElement("div");
         this.canvas.id = "dice-box-canvas";
-        this.canvas.style.cssText = `position: absolute; left: ${area.left}px; top: ${area.top}px; pointer-events: none;`;
+        Object.assign(this.canvas.style, { position: "absolute", left: `${area.left}px`, top: `${area.top}px`, pointerEvents: "none" });
         if (config.canvasZIndex === "over") {
             this.canvas.style.zIndex = 1000;
             document.body.append(this.canvas);
@@ -566,7 +571,6 @@ export class Dice3D {
         this.tabletopObjects.attach(this.box);
     }
 
-    //the quality of setQuality overrides the saved settings but is never written into them, so saving the settings can't save it
     _withQuality(config) {
         return { ...config, ...this._qualityOverride };
     }
@@ -621,7 +625,6 @@ export class Dice3D {
         return this._rebuildBox();
     }
 
-    //needed() is called again once the dice finished rolling: if it returns false, the rebuild is skipped
     _rebuildBox(needed = null) {
         this._rebuild = this._rebuild.then(() => this._rebuildNow(needed))
             .catch(err => console.error("[Dice So Nice] dice box rebuild failed", err));
@@ -632,7 +635,6 @@ export class Dice3D {
         await this._startup;
         await this.queue.settled();
         if (!this.box.initialized || (needed && !needed())) return;
-        //the changes of persistent dice and the rolls wait until the dice are back on the new box
         this.persistent.closeForRebuild();
         let reopen;
         try {
@@ -653,13 +655,13 @@ export class Dice3D {
         const keptDice = this.persistent.takeDice();
         const oldBox = this.box;
 
-        //the hide timer of the last roll would hide the new canvas
         clearTimeout(this.timeoutHandle);
         this._cancelCanvasFade();
-        //in auto mode the canvas may have been raised over the windows
-        const { zIndex, display } = this.canvas.style;
-        this.canvas.remove();
-        //the browser limits the number of WebGL contexts: release the old one now, not when it is garbage collected
+        const { zIndex } = this.canvas.style;
+        //packages keep the element of the layer, only the canvas of the old renderer goes
+        this.canvas.replaceChildren();
+        this.canvas.style.opacity = "";
+        //the browser caps the number of WebGL contexts: release the old one now, not when it is garbage collected
         this.dice3dRenderers.board.forceContextLoss();
         this.dice3dRenderers.board.dispose();
         this.dice3dRenderers.board = null;
@@ -682,8 +684,7 @@ export class Dice3D {
         this.canvas.style.zIndex = zIndex;
         await this.box.ready;
         await this.persistent.putBackDice(keptDice);
-        //a click on the canvas during the rebuild may have hidden it, and a persistent tabletop object may have been added meanwhile
-        this.canvas.style.display = this.box.keepsCanvas ? "" : display;
+        this.canvas.style.display = this.box.keepsCanvas ? "" : "none";
     }
 
     _installWelcomeButtons() {
@@ -971,7 +972,7 @@ export class Dice3D {
 
     /**
      * Project a die mesh to screen space
-     * @param {Object3D} dicemesh A die mesh, as received by a macro special effect
+     * @param {Object3D} dicemesh A die mesh, as received by a macro special effect or a dice event, or the model of a tabletop object
      * @returns {{x: Number, y: Number}|null} Viewport coordinates in CSS pixels, null when the 3D box is not ready
      */
     getScreenPosition(dicemesh) {
@@ -979,7 +980,7 @@ export class Dice3D {
         if (!camera || !dicemesh?.isObject3D) return null;
         //the mesh is in a scaled container, so we read the world position
         const projected = dicemesh.getWorldPosition(new Vector3()).project(camera);
-        const rect = this.canvas.getBoundingClientRect();
+        const rect = this._canvasRect();
         return {
             x: rect.left + (projected.x + 1) / 2 * rect.width,
             y: rect.top + (1 - projected.y) / 2 * rect.height
@@ -987,14 +988,38 @@ export class Dice3D {
     }
 
     /**
-     * Get a picture of a die, as the dice of this player look on the board.
-     * The pictures are drawn one at a time and never while dice are rolling, so the promise can wait for the end of a roll
+     * Get the place of a point of the screen in the roll area, as used by TabletopObject.setPosition and the launch flag
+     * @param {{x: Number, y: Number}} point Viewport coordinates in CSS pixels, like the clientX and clientY of a pointer event
+     * @returns {{x: Number, y: Number}|null} x from 0 (left wall) to 1 (right wall), y from 0 (top wall) to 1 (bottom wall), below 0 or above 1 outside the walls. null when the 3D box is not ready
+     */
+    getAreaPosition({ x, y }) {
+        const camera = this.box?.camera;
+        if (!camera) return null;
+        const rect = this._canvasRect();
+        const raycaster = new Raycaster();
+        raycaster.setFromCamera(new Vector2((x - rect.left) / rect.width * 2 - 1, 1 - (y - rect.top) / rect.height * 2), camera);
+        const point = raycaster.ray.intersectPlane(new Plane(new Vector3(0, 1, 0), 0), new Vector3());
+        return point && this.box.diceScene.worldToArea(point.x, point.z);
+    }
+
+    //a hidden element has no size, so we measure it shown for a moment. Nothing is painted in between
+    _canvasRect() {
+        if (this.canvas.style.display !== "none") return this.canvas.getBoundingClientRect();
+        const { visibility } = this.canvas.style;
+        Object.assign(this.canvas.style, { visibility: "hidden", display: "" });
+        const rect = this.canvas.getBoundingClientRect();
+        Object.assign(this.canvas.style, { visibility, display: "none" });
+        return rect;
+    }
+
+    /**
+     * Get a picture of a die, as the dice of this player look on the board
      * @param {String} dieType - a die type, ex: "d20"
-     * @param {Object} [appearance] - `{ global?: {...}, d20?: {...} }`, same fields as a player appearance. Omitted fields come from the global appearance of the player
+     * @param {Object} [appearance] - `{ global?: {...}, d20?: {...} }`, same fields as a player appearance. The fields you omit come from the global look of the player
      * @param {Object} [options]
      * @param {Number} [options.size] - width and height of the picture in pixels (default: 128)
-     * @param {Number} [options.face] - value shown on the top face (default: the highest value of the die)
-     * @returns {Promise<String|null>} a data URL, null when the 3D dice are hidden on this client
+     * @param {Number} [options.face] - value the die shows (default: the highest value of the die)
+     * @returns {Promise<String|null>} a data URL (webp, or png on a browser that can't write webp), null when the 3D dice are hidden on this client
      */
     renderDieImage(dieType, appearance = {}, options = {}) {
         return this.pictures.render(dieType, appearance, options);
@@ -1002,8 +1027,8 @@ export class Dice3D {
 
     /**
      * Change the display quality of this client for the session. Nothing is saved: it ends on reload, with setQuality(null),
-     * or when the player saves a quality change in the Display tab. If dice are rolling, the change waits for the end of the roll
-     * @param {String|Object|null} quality - "low", "medium" or "high", an object with some settings of getQuality, ex: { glow: false }, or null for the player's settings
+     * or when the player saves a quality change in the Display tab. When dice are rolling, the change waits until the roll is finished
+     * @param {String|Object|null} quality - "low", "medium" or "high", an object with some settings of getQuality, ex: { glow: false }, or null to go back to the player's settings
      * @returns {Promise} resolved once the dice box uses this quality
      */
     async setQuality(quality) {
@@ -1015,7 +1040,6 @@ export class Dice3D {
                 if (key in quality) this._qualityOverride[key] = quality[key];
             }
         }
-        //before the box is built, or with the 3D dice hidden
         if (!this.box?.ready) return;
         const changed = () => DsnSettings.qualityChanged(this._withQuality(DsnSettings.CONFIG()), this.box.config);
         if (changed()) await this._rebuildBox(changed);
@@ -1024,8 +1048,8 @@ export class Dice3D {
     /**
      * Get the display quality of this client
      * @returns {Object} `{ imageQuality, bumpMapping, shadowQuality, glow, antialiasing, useHighDPI, advancedGlass, persistentDiceOutlines, temporary }`.
-     *   imageQuality is the Image Quality of the player's settings. With a quality set by setQuality, it is "low", "medium" or "high" when the values are the ones of that preset, "custom" otherwise.
-     *   temporary is true while a quality set by setQuality is used
+     *   imageQuality is the Image Quality of the player's settings. While a quality of setQuality is used, it is "low", "medium" or "high" when the values are the ones of that preset, "custom" otherwise.
+     *   temporary is true while a quality of setQuality is used
      */
     getQuality() {
         const config = this.box?.config ?? this._withQuality(DsnSettings.CONFIG());
@@ -1131,7 +1155,6 @@ export class Dice3D {
         this.canvas.style.transition = `opacity ${duration}ms ease`;
         this.canvas.style.opacity = "0";
         this._canvasFadeTimer = setTimeout(() => {
-            //a persistent tabletop object can be added during the fade
             if (!this.box.keepsCanvas) this.canvas.style.display = "none";
             this.canvas.style.transition = "";
             this.canvas.style.opacity = "";
@@ -1158,7 +1181,6 @@ export class Dice3D {
         }
     }
 
-    //unlike _beforeShow, the canvas is not raised over the open windows
     _showCanvas() {
         if (this.canvas.style.display === "none") {
             this.canvas.style.display = "";

@@ -22,7 +22,6 @@ export class PersistentDiceManager {
 		this.throwEngine = null;
 
 		this.persistentDiceList = [];
-		//to put the dice back after a rebuild, see PersistentDice.takeDice
 		this.spawnInputs = new WeakMap();
 		this.selectedPersistentDiceIds = new Set();
 		this.persistentDiceVisibility = "all";
@@ -136,7 +135,6 @@ export class PersistentDiceManager {
 		objectContainer.position.set(vectordata.pos.x, vectordata.pos.y, vectordata.pos.z);
 		if (opts.pose) {
 			objectContainer.quaternion.copy(opts.pose.body);
-			//the face swap is on the mesh, not on the container
 			dicemesh.quaternion.copy(opts.pose.mesh);
 		}
 		this.diceScene.scene.add(objectContainer);
@@ -157,7 +155,7 @@ export class PersistentDiceManager {
 		return dicemesh;
 	}
 
-	//the worker builds the rotation of a body from an axis and a fraction of a turn
+	//the worker builds the rotation of a body from an axis and a fraction of a turn (a), not an angle
 	static _axisAngle(quaternion) {
 		const sign = quaternion.w < 0 ? -1 : 1;
 		const angle = 2 * Math.acos(Math.min(1, sign * quaternion.w));

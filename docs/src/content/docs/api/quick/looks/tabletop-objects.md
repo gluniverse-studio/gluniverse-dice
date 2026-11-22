@@ -15,7 +15,7 @@ Hooks.once('diceSoNiceReady', (dice3d) => {
         .setPosition({ x: 0.5, y: 0.75 })
         .setPersistent();
 
-    mascot.on(TabletopObject.EVENT_TYPE.HIT, ({ dice, strength }) => {
+    mascot.on(TabletopObject.OBJECT_EVENT_TYPE.HIT, ({ dice, strength }) => {
         //make it wobble, play a sound...
     });
 
@@ -25,7 +25,7 @@ Hooks.once('diceSoNiceReady', (dice3d) => {
 
 ## Hits
 
-The `HIT` event is triggered when a die hits your object, at the moment the hit is displayed on screen. It has the die (`dice`), the `strength` of the hit from 0 to 1, and the point of contact (`position`).
+The `HIT` event comes when a die hits your object, at the moment the hit is displayed on screen. It has the die (`dice`), the `strength` of the hit from 0 to 1, and the point of contact (`position`).
 
 ## Next steps
 
@@ -35,6 +35,7 @@ The `HIT` event is triggered when a die hits your object, at the moment the hit 
 - A collider is made of boxes, spheres and upright cylinders.
 - `setImpactSounds('surface.wood_tray')` makes your object knock when it is hit.
 - The first animation of a model file plays in a loop. For an animation of your own, use the `FRAME` event and `setAnimated()`.
+- The `CLICK` event comes when a player clicks on your object. With `game.dice3d.getAreaPosition`, you can then move it under the cursor.
 
 ## Full documentation
 

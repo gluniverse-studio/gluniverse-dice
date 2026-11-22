@@ -23,7 +23,7 @@ Hooks.once('diceSoNiceReady', (dice3d) => {
 - Not sure a material is what you need? The [Materials](/foundryvtt-dice-so-nice/api/materials/) page explains the difference with a colorset and a dice system.
 - Prefix the id with your package id to avoid conflicts.
 - Players who disabled **Realistic Lighting** see the fallback instead, `plastic` by default.
-- A material can have its own settings, custom shaders and impact sounds.
+- A material can have its own settings, custom shaders, impact sounds and weight: `setWeight(7)` makes its dice as heavy as metal dice.
 - To use your material in a theme, set the `material` attribute of your colorset to its id.
 
 ## Full documentation

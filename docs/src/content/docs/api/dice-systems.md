@@ -121,6 +121,30 @@ Hooks.once('diceSoNiceReady', (dice3d) => {
 });
 ```
 
+## Effects that come with your dice
+
+A look can bring its own effects, like its own effect on a natural 20. Ship it as a dice system: the system [listens to the events](/foundryvtt-dice-so-nice/api/events/#the-dice-of-your-dice-system) of its own dice and starts what you want. Players get the effect when they pick your dice, without adding a special effect line. It plays on every screen that shows these dice, whatever the special effects settings of the player.
+
+In this example, a natural 20 on one of your d20 shakes the dice, with the CSS of [Shaking the dice](/foundryvtt-dice-so-nice/api/sfx/#shaking-the-dice), and plays a sound:
+
+```javascript
+import { DiceSystem } from '../dice-so-nice/api.js';
+
+Hooks.once('diceSoNiceReady', (dice3d) => {
+    const pack = new DiceSystem('my-dice', 'My Dice', 'default', 'My Dice Pack');
+    dice3d.addSystem(pack);
+    // then add the presets of the system with dice3d.addDicePreset
+
+    pack.on(DiceSystem.DICE_EVENT_TYPE.RESULT, ({ type, result }) => {
+        if (type !== 'd20' || result !== 20) return;
+        const layer = game.dice3d.canvas;
+        layer.classList.add('my-module-shake');
+        layer.addEventListener('animationend', () => layer.classList.remove('my-module-shake'), { once: true });
+        foundry.audio.AudioHelper.play({ src: 'modules/my-module/sounds/crit.ogg' });
+    });
+});
+```
+
 ## Preloading Presets
 
 If your system registers internal presets that users may never select in their settings, you can force-preload them to avoid a lag on the first roll that uses them. Call this once after registering your presets from the `diceSoNiceReady` hook.

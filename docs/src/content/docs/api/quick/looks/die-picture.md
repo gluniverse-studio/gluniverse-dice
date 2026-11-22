@@ -3,7 +3,7 @@ title: Show a picture of a die
 description: Get an image of a die in any look, to show it in your own window.
 ---
 
-`game.dice3d.renderDieImage` draws one die and gives you its picture as a data URL, ready for an `<img>`. The die looks like the dice of the player on the board, and the fields you omit come from the global appearance of the player.
+`game.dice3d.renderDieImage` draws one die and gives you its picture as a data URL, ready for an `<img>`. The die looks like the dice of the player on the board, and the fields your look omits come from the global look of the player.
 
 ```javascript
 const img = document.createElement('img');
@@ -15,7 +15,6 @@ img.src = url ?? '';
 
 - The look has the shape of a player appearance: a `global` part and optional parts per die type, with `colorset`, `material`, `diceColor`...
 - It returns `null` when the player hides the 3D dice.
-- The pictures are drawn one at a time and never while dice are rolling, so during a roll the promise waits for its end.
 
 ## Full documentation
 

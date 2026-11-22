@@ -259,7 +259,6 @@ export class DiceLibraryDialog extends HandlebarsApplicationMixin(ApplicationV2)
         for (const img of root.querySelectorAll(".dice-library-section:not(.collapsed) img.die-picture:not([src])")) {
             const { dieType, dieId, pictureOwner } = img.dataset;
             const die = DiceLibrary.getFromUser(DiceLibrary.resolveOwner(pictureOwner), dieId);
-            //as the dice editor shows it
             const look = { [dieType]: { libraryDieId: dieId, libraryDieOwner: pictureOwner, system: die?.baseAppearance?.system || "standard", colorset: "custom" } };
             game.dice3d.renderDieImage(dieType, look, { size }).then(url => {
                 if (url) img.src = url;

@@ -1,8 +1,11 @@
-import { ShaderChunk, Vector2 } from 'three';
+import { Material, ShaderChunk, Vector2 } from 'three';
 import { DiceMaterial } from '../DiceMaterial.js';
 import { DiceSystem } from '../DiceSystem.js';
 
 export class ShaderUtils {
+
+	static OBJECT_BLOOM_TYPES = new Set(["MeshStandardMaterial", "MeshPhysicalMaterial", "MeshPhongMaterial", "MeshLambertMaterial", "MeshToonMaterial"]);
+	static _objectBloomMaterials = new WeakSet();
 
 	static applyDiceSoNiceShader(shader) {
 
@@ -82,6 +85,40 @@ export class ShaderUtils {
 					gl_FragColor.rgb = vec3(0.0);
 				#endif
 			}
+		`
+		);
+	}
+
+	static hasObjectBloom(material) {
+		return ShaderUtils._objectBloomMaterials.has(material);
+	}
+
+	static addObjectBloom(material) {
+		if (!ShaderUtils.OBJECT_BLOOM_TYPES.has(material.type) || material.onBeforeCompile === ShaderUtils.applyDiceSoNiceShader || ShaderUtils._objectBloomMaterials.has(material)) return;
+		ShaderUtils._objectBloomMaterials.add(material);
+		const compile = material.onBeforeCompile;
+		const key = material.customProgramCacheKey;
+		material.onBeforeCompile = function (shader, renderer) {
+			compile.call(this, shader, renderer);
+			//without realistic lighting there is no bloom composer, and globalBloom stays at 1: the object would only draw its glow
+			if (game.dice3d?.DiceFactory?.realisticLighting) ShaderUtils.objectBloomShaderFragment(shader);
+		};
+		//the default key of three.js is the source of onBeforeCompile, which would now be the function above for every material
+		material.customProgramCacheKey = function () {
+			return (key === Material.prototype.customProgramCacheKey ? compile.toString() : key.call(this)) + "|dsnObjectBloom";
+		};
+		material.needsUpdate = true;
+	}
+
+	static objectBloomShaderFragment(shader) {
+		shader.uniforms.globalBloom = game.dice3d.uniforms.globalBloom;
+		shader.fragmentShader = /* glsl */`
+			uniform float globalBloom;
+			${shader.fragmentShader}
+		`.replace(
+			/* glsl */`#include <dithering_fragment>`,
+			/* glsl */`#include <dithering_fragment>
+			if (globalBloom > 0.5) gl_FragColor.rgb = totalEmissiveRadiance;
 		`
 		);
 	}

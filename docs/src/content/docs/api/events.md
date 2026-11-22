@@ -4,10 +4,10 @@ description: API for reacting when a die spawns, hits something, finishes rollin
 ---
 
 Dice So Nice will trigger 5 types of events.
-- When a dice spawn
+- When a die spawns
 - When a die hits another die, the table, the edge of the roll area or a tabletop object
-- When a dice finishes rolling
-- When a dice is clicked
+- When a die finishes rolling
+- When a die is clicked
 - When a die leaves the board
 
 They are triggered for the dice thrown for a roll and for persistent dice.
@@ -51,7 +51,18 @@ Hooks.once('diceSoNiceReady', (dice3d) => {
 });
 ```
 
-`event.dice` is the three.js mesh of the die. A click event also has the `position` of the click, and a hit has the fields described in [Hits](#hits).
+Every event has the following attributes:
+- **dice** is the three.js mesh of the die
+- **type** is the die type, ex: `"d20"`
+- **result** is the result of the die, ex: `17`. Dice So Nice knows it before the throw, so you already have it when the die spawns
+- **role** is the [role](/foundryvtt-dice-so-nice/api/roles/) of the die, `"basic"` for a die without a role
+
+A click event also has the `position` of the click, and a hit has the fields described in [Hits](#hits).
+
+The result is the one of the roll, not the label of a face: a die with symbols gives the number behind the symbol, a fate die gives -1, 0 or 1, and a d4 gives its result whether its numbers are read at the top or at the bottom. Note that:
+- A d100 is thrown as two dice. The tens die has the type `"d100"` and the tens digit, the units die has the type `"d10"` and the units digit: a 73 gives 7 and 3, a 100 gives 0 and 0.
+- A ghost die, from a roll the player is not allowed to see, has no result: `null`.
+- A persistent die has a result while it is thrown and in its `RESULT` event. The rest of the time it is `null`, because on the table it can be moved or knocked over.
 
 You can remove a listener by using the `.off` method
 
@@ -72,15 +83,16 @@ To react to every die on the board, whatever its dice system, use the hooks. Eac
 | `DESPAWN` | `diceSoNiceDiceDespawn` |
 
 ```js
-Hooks.on('diceSoNiceDiceResult', (event) => {
-    console.log(event.dice);
+Hooks.on('diceSoNiceDiceResult', ({ dice, type, result }) => {
+    if (type === 'd20' && result === 20)
+        console.log('A natural 20!', dice);
 });
 ```
 
 ## Hits
 
 A `COLLIDE` event is triggered each time a die hits something, while it rolls or when a die on the table is moved or dropped. It has the following attributes:
-- **dice** is the die
+- **dice** is the three.js mesh of the die, with its **type**, **result** and **role** like in every event
 - **kind** is what the die hit: `"dice"`, `"table"`, `"wall"` (the edge of the roll area) or `"object"` (a [tabletop object](/foundryvtt-dice-so-nice/api/tabletop-objects/))
 - **other** is the other die for a hit between two dice, the `TabletopObject` for a hit on a tabletop object, `null` otherwise
 - **position** is the contact point in the 3D scene, a three.js `Vector3`
@@ -96,12 +108,12 @@ Hooks.on('diceSoNiceDiceCollide', ({ dice, kind, other, position, strength }) =>
 A hit between two dice calls the hook once, with both dice. A dice system gets one event for each of its dice, with its own die as `dice`.
 
 :::note
-Each player's computer simulates its own throw, so the hits are different on each screen. Hits are only computed when someone listens to them: remove your listener with `Hooks.off` or `.off` when you no longer need it.
+Each player's computer simulates its own throw, so the hits are different on each screen. Hits are only computed when someone listens to them, and for a throw it is decided when the dice are thrown: a listener added while the dice roll gets the hits of the next throw. Remove your listener with `Hooks.off` or `.off` when you no longer need it.
 :::
 
 ## Cleaning up when a die leaves
 
-The `DESPAWN` event is triggered once per die: when the dice are cleared, at the end of their fade out, when a persistent die is removed, and when the board is rebuilt (a window resize, a change of display quality). After a rebuild, persistent dice come back as new dice, with a `SPAWN` event. Use `DESPAWN` to forget what you stored for a die:
+The `DESPAWN` event is triggered once per die. If you store data for a die, like the hit count in the example below, this is where you delete it. The event is triggered when the dice are cleared, at the end of their fade out, when a persistent die is removed, and when the board is rebuilt (a window resize, a change of display quality). After a rebuild, persistent dice come back as new meshes, with a new `id` and a `SPAWN` event.
 
 ```js
 const hits = new Map();

@@ -218,7 +218,6 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         delete data.sfxLine;
 
         data.isUser = this.isUser;
-        data.temporaryQuality = game.dice3d.getQuality().temporary;
 
         //remove MSAA if not supported
         if (game.canvas.app.renderer.context.webGLVersion < 2) {
@@ -249,7 +248,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                 autoscale: config.autoscale
             });
             await this.diceScene.initialize();
-            this.diceFactory.setQualitySettings(this._previewQuality(config));
+            this.diceFactory.setQualitySettings(game.dice3d._withQuality(config));
             this.diceScene.setupBloomPipeline();
 
             this.showcaseView = new ShowcaseView(this.diceScene, this.diceFactory);
@@ -864,7 +863,6 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                     let hdbsTemplate = Handlebars.compile(dialogContent.content);
                     sfxLine.querySelector(".sfx-hidden [data-sfx-hidden-options]").innerHTML = hdbsTemplate(dialogContent.data);
                 } else if (target.matches("[data-imageQuality]")) {
-                    //custom starts from the high values
                     const quality = DsnSettings.qualityPreset(target.value) ?? DsnSettings.qualityPreset("high");
                     this.element.querySelector("[data-bumpMapping]").checked = quality.bumpMapping;
                     this.element.querySelector("[data-shadowQuality]").value = quality.shadowQuality;
@@ -1569,34 +1567,32 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         });
     }
 
-    //Not used because SFX aren't initialized. Keeping it here for later use.
     getShowcaseSFX() {
-        let sfxList = [];
-
-        this.element.querySelectorAll(".sfx-line").forEach(element => {
-            const resultSelect = element.querySelector("[data-sfx-result]");
-            let sfx = {
-                diceType: element.querySelector("[data-sfx-dicetype]").value,
-                onResult: resultSelect ? Array.from(resultSelect.selectedOptions).map(o => o.value) : [],
-                specialEffect: element.querySelector("[data-sfx-specialeffect]").value,
-                options: {}
-            };
-            element.querySelectorAll("[data-sfx-hidden-options] input, [data-sfx-hidden-options] select").forEach(el => {
-                let name = el.getAttribute("name").match(/.*\[(.*)\]$/)[1];
-                if (el.type === "checkbox")
-                    sfx.options[name] = el.checked;
-                else
-                    sfx.options[name] = el.value;
-            });
-            if (sfx.diceType && sfx.onResult && sfx.specialEffect)
-                sfxList.push(sfx);
-        });
-        return sfxList;
+        const formData = this.parseInputs(new foundry.applications.ux.FormDataExtended(this.element).object);
+        return formData.sfxLine ? DiceConfig._sfxListFromForm(formData.sfxLine) : [];
     }
 
-    //the preview shares the factory of the board: it uses the quality the player is editing, else the one in use
-    _previewQuality(config) {
-        return DsnSettings.qualityChanged(config, DsnSettings.CONFIG()) ? config : game.dice3d._withQuality(config);
+    static _sfxListFromForm(sfxLine) {
+        sfxLine = Object.values(sfxLine);
+        //Remove empty lines
+        for (let i = sfxLine.length - 1; i >= 0; i--) {
+            if (sfxLine[i].mode === 'advanced') {
+                if (!sfxLine[i].formula || !sfxLine[i].specialEffect || !SFXFormulaMatcher.validate(sfxLine[i].formula).valid)
+                    sfxLine.splice(i, 1);
+            } else if (sfxLine[i].diceType == undefined || sfxLine[i].diceType == "" || sfxLine[i].onResult == "" || Array.isArray(sfxLine[i].diceType) || Array.isArray(sfxLine[i].specialEffect))
+                sfxLine.splice(i, 1);
+        }
+        for (const line of sfxLine) {
+            if (!line.role) delete line.role;
+            if (!line.moment || line.moment === "result") delete line.moment;
+        }
+        //Remove duplicate lines
+        let dataArr = sfxLine.map(item => {
+            return [JSON.stringify(item), item]
+        });
+        let mapArr = new Map(dataArr);
+
+        return [...mapArr.values()];
     }
 
     onApply(event = null) {
@@ -1608,16 +1604,18 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         container?.classList.add("loading");
 
         setTimeout(async () => {
+            if (!this.rendered) return;
             let config = this.getShowcaseAppearance();
             this.diceFactory.disposeCachedMaterials("showcase");
 
             if (this.isUser) {
-                this.diceFactory.setQualitySettings(this._previewQuality(config));
+                this.diceFactory.setQualitySettings(game.dice3d._withQuality(config));
                 this.diceScene.updateRenderSettings();
             }
             await this.diceFactory.preloadPresets(true, null, config.appearance);
             if (config.roleAppearance)
                 await this.diceFactory.preloadPresets(true, null, this._prepareRoleScope(config.roleAppearance, { keepHidden: false }));
+            if (!this.rendered) return;
 
             this.showcaseView.showExtraDice = config.showExtraDice;
             await this.showcaseView.showcase(config);
@@ -1999,28 +1997,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         //Remove custom settings if custom isn't selected to prevent losing them in the user save
         let sfxLine = formData.sfxLine;
         if (sfxLine) {
-            sfxLine = Object.values(sfxLine);
-            //Remove empty lines
-            for (let i = sfxLine.length - 1; i >= 0; i--) {
-                if (sfxLine[i].mode === 'advanced') {
-                    if (!sfxLine[i].formula || !sfxLine[i].specialEffect || !SFXFormulaMatcher.validate(sfxLine[i].formula).valid)
-                        sfxLine.splice(i, 1);
-                } else if (sfxLine[i].diceType == undefined || sfxLine[i].diceType == "" || sfxLine[i].onResult == "" || Array.isArray(sfxLine[i].diceType) || Array.isArray(sfxLine[i].specialEffect))
-                    sfxLine.splice(i, 1);
-            }
-            //no role and the "result" moment are the defaults, we don't save them
-            for (const line of sfxLine) {
-                if (!line.role) delete line.role;
-                if (!line.moment || line.moment === "result") delete line.moment;
-            }
-            //Remove duplicate lines
-            let dataArr = sfxLine.map(item => {
-                return [JSON.stringify(item), item]
-            });
-            let mapArr = new Map(dataArr);
-
-            sfxLine = [...mapArr.values()];
-
+            sfxLine = DiceConfig._sfxListFromForm(sfxLine);
             delete formData.sfxLine;
         }
 
@@ -2231,7 +2208,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         this.close();
     }
 
-    //the results of a die type, and the saved results the list doesn't have (a package line on "*" with a number), so a save keeps them
+    //a saved result the list doesn't have (a package line on "*" with a number) is added, or a save would drop it
     _sfxResultList(dicetype, selectedValues = []) {
         const list = this.possibleResultList[dicetype];
         if (!list) return list;
@@ -2259,7 +2236,6 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         });
     }
 
-    //the role of a saved line stays in the list even when no package registers it anymore, so a save keeps it
     _sfxRoleList(savedRole = "") {
         const roles = [{ id: "", name: game.i18n.localize("DICESONICE.sfxAnyRole") }];
         for (const role of this.diceFactory.getRoles())
@@ -2315,7 +2291,6 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         if (diceTypeSelect) {
             const diceType = diceTypeSelect.value;
             if (diceType) {
-                //the role goes in the formula as a tag: d*[fire]
                 const role = sfxLine.querySelector("[data-sfx-role]")?.value;
                 const die = (diceType === "*" ? "d*" : diceType) + (role ? "[" + role + "]" : "");
                 if (resultSelect) {

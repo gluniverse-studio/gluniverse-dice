@@ -1,8 +1,9 @@
 export class TabletopObject {
 
-    static EVENT_TYPE = {
+    static OBJECT_EVENT_TYPE = {
         HIT: 0,
-        FRAME: 1
+        FRAME: 1,
+        CLICK: 2
     }
 
     /**
@@ -24,7 +25,6 @@ export class TabletopObject {
         this._impactSounds = null;
         this._listeners = {};
 
-        //set by game.dice3d.tabletopObjects
         this._unit = null;
         this._root = null;
         this._modelToken = null;
@@ -44,7 +44,7 @@ export class TabletopObject {
     }
 
     /**
-     * The animations of the model file. Empty for a three.js object
+     * The animations of the model file, empty for a three.js object you built
      * @type {Array<AnimationClip>}
      */
     get animations() {
@@ -81,7 +81,6 @@ export class TabletopObject {
 
     /**
      * Set the model of the object, measured in dice: 1 is the edge of a standard d6.
-     * The origin of the model is put on the table, at the position of the object.
      * @param {string|Object3D} model - the path of a glTF file (.glb or .gltf), or a three.js object
      * @return {TabletopObject} this object, for chaining
      */
@@ -95,7 +94,7 @@ export class TabletopObject {
      * Set the collider of the object: the dice bounce off it. The shapes are measured in dice, placed relative to the object.
      * A shape is `{ type: "box", size: [x, y, z] }`, `{ type: "sphere", radius }` or `{ type: "cylinder", radius, height }`,
      * with an optional `position: [x, y, z]` of its center. Without a position, the shape stands on the table.
-     * @param {Array<Object>|null} shapes - null to remove the collider
+     * @param {Array<Object>|null} shapes - null to remove the collider, the dice then go through the object
      * @return {TabletopObject} this object, for chaining
      */
     setCollider(shapes) {
@@ -106,8 +105,7 @@ export class TabletopObject {
 
     /**
      * Set the place of the object in the roll area: x from 0 (left wall) to 1 (right wall), y from 0 (top wall) to 1 (bottom wall).
-     * The center, `{ x: 0.5, y: 0.5 }`, by default.
-     * @param {{x: number, y: number}} position
+     * @param {{x: number, y: number}} position - ex: { x: 0.5, y: 0.5 }, the center and the default
      * @return {TabletopObject} this object, for chaining
      */
     setPosition(position) {
@@ -163,8 +161,8 @@ export class TabletopObject {
     }
 
     /**
-     * Set the sounds played when a die hits the object. Silent by default. Only the table sounds of the set are played.
-     * @param {string} soundsId - a default set ("surface.wood_tray"...) or one registered with game.dice3d.addImpactSounds
+     * Set the sounds played when a die hits the object. Silent by default.
+     * @param {string} soundsId - the id of a set of impact sounds with table sounds, a default one, ex: "surface.wood_tray", or one registered with game.dice3d.addImpactSounds
      * @return {TabletopObject} this object, for chaining
      */
     setImpactSounds(soundsId) {
@@ -193,7 +191,6 @@ export class TabletopObject {
 
     _fire(eventType, event) {
         for (const listener of this._listeners[eventType] ?? []) {
-            //a broken listener must not stop the throw or the other listeners
             try {
                 listener(event);
             } catch (err) {

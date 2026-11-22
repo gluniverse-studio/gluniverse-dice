@@ -34,7 +34,6 @@ export class SpawnLayout {
 		};
 	}
 
-	//the first row is at the bottom
 	static _centerPosition(index, totalCount) {
 		if (totalCount <= 0) return { x: 0.5, y: 0.5 };
 
