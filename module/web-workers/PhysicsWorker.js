@@ -91,7 +91,7 @@ class PhysicsWorker {
             { materials: [this.desk_body_material, this.dice_body_material], options: { friction: 0.01, restitution: 0.5 } },
             { materials: [this.barrier_body_material, this.dice_body_material], options: { friction: 0, restitution: 0.95 } },
             { materials: [this.dice_body_material, this.dice_body_material], options: { friction: 0.01, restitution: 0.7 } },
-            //a die bounces off a tabletop object like off a landed die
+            //a die bounces off a tabletop object like off another die
             { materials: [this.object_body_material, this.dice_body_material], options: { friction: 0.01, restitution: 0.7 } }
         ];
 

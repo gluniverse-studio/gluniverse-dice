@@ -1066,7 +1066,7 @@ export class DiceFactory {
 		return diceobj;
 	}
 
-	//a 3D model adds the uuid of each of its materials
+	//for a 3D model, create() adds the uuid of each of its materials to this key
 	materialKey(type, appearance, materialData = null) {
 		const look = materialData ? materialData.cacheString : appearance.system;
 		return type+look+this.systems.get(appearance.system).getCacheString(appearance.systemSettings);

@@ -13,17 +13,19 @@ Open the **3D Dice Settings** dialog and go to the **Special Effects** tab.
 
 ![Special Effects tab](../../../assets/special-effects-tab.webp)
 
-Each SFX row has a **trigger condition** (which dice and results to match) and an **effect** (what happens). Click **+** to add a new row. The gear icon opens per-effect options when available.
+Each line of the list is one effect: the dice and results it matches (**Dice**), when it plays (**When**) and the effect itself (**Special effect**). Click a line, or its pencil, to change it: its fields open in place of the line, one line at a time. Click **+** to add a line, it opens immediately.
+
+In an open line, **Options** opens the settings of the effect when it has some, like the file of a custom sound. **Done** closes the line. Nothing is saved until you click **Save** at the bottom of the window.
 
 The **Show other players' special effects** checkbox controls whether SFX from other players play on your screen.
 
-Your game system or a dice module may add default rows. Edit or delete them like any other row.
+Your game system or a dice module may add default lines. Edit or delete them like any other line.
 
 ## Basic Triggers
 
-By default, each SFX row uses Basic mode: pick a dice type and one or more results from dropdown menus. **Any die**, at the top of the dice types, matches every die. **Any result**, at the top of the results, matches every result.
+By default, a line uses Basic mode: pick a **Dice type** and one or more results in **On result**. **Any die**, at the top of the dice types, matches every die. **Any result**, at the top of the results, matches every result.
 
-The **Role** dropdown limits the row to the dice of a [dice role](/foundryvtt-dice-so-nice/guide/preferences/#dice-roles), like a damage type or a special die of your game system. Keep **Any role** to match every die.
+The **Role** dropdown limits the line to the dice of a [dice role](/foundryvtt-dice-so-nice/guide/preferences/#dice-roles), like a damage type or a special die of your game system. Keep **Any role** to match every die.
 
 The result dropdown includes numeric face values and modifier-based triggers:
 
@@ -44,17 +46,17 @@ Selecting multiple values works as OR: the effect triggers if any of the selecte
 
 The **When** dropdown sets when the effect plays, in Basic and Advanced mode:
 
-- **When it lands**: when the die finishes rolling. This is the default.
-- **When it is thrown**: as soon as the die appears, while it rolls.
-- **When it hits something**: each time the die hits another die, the table, the edge of the roll area or an object a module put on the tabletop, while it rolls.
+- **On landing**: when the die finishes rolling. This is the default.
+- **On throw**: as soon as the die appears, while it rolls.
+- **On hit**: each time the die hits another die, the table, the edge of the roll area or an object a module put on the tabletop, while it rolls.
 
-Effects that play when the die is thrown or when it hits something don't delay the chat message. On a big roll, the dice hit things many times: pick a short effect for **When it hits something**.
+Effects that play on throw or on hit don't delay the chat message. On a big roll, the dice hit things many times: pick a short effect for **On hit**.
 
 ## Advanced Triggers (Formulas)
 
-Click the toggle button on any SFX row to switch to Advanced mode. This replaces the dropdowns with a formula input. A role picked in the row goes into the formula as a [role tag](#dice-roles).
+Open a line and click **Use a formula** to switch it to Advanced mode. A formula field replaces **Dice type**, **Role** and **On result**, and starts with the dice and results you picked. A role goes into the formula as a [role tag](#dice-roles). **Use dice type and result** switches the line back, the formula is discarded.
 
-If the formula is invalid, a red error icon appears inside the input - hover over it for details.
+If the formula is invalid, a red error icon appears inside the input - hover over it for details. The closed line shows the formula in red, and a line with an invalid formula is not saved.
 
 ### Per-die Matching
 
@@ -185,8 +187,8 @@ Executes a Foundry macro when the trigger fires. The macro receives a context ob
 | `dsnDie` | The triggering die (`type`, `result`, `options`) |
 | `dicemesh` | The Three.js mesh of the triggering die |
 | `playSFX(sfxId)` | Trigger another visual effect on the same die |
-| `moment` | When the effect plays: `"result"` (when it lands), `"throw"` or `"collide"` (when it hits) |
-| `hit` | For **When it hits something**: what the die hit (`kind` is `"dice"`, `"table"` or `"wall"`, `other` is the other die), the contact point (`position`) and how hard the hit was (`strength`, from 0 to 1) |
+| `moment` | When the effect plays: `"result"` (**On landing**), `"throw"` (**On throw**) or `"collide"` (**On hit**) |
+| `hit` | For **On hit**: what the die hit (`kind` is `"dice"`, `"table"`, `"wall"` or `"object"`, `other` is the other die or the object a module put on the tabletop), the contact point (`position`) and how hard the hit was (`strength`, from 0 to 1) |
 
 #### Example: Critical Hit Celebration
 

@@ -396,7 +396,7 @@ react:
       to: before-roll
     - label: I want to run code once the dice have landed
       to: after-roll
-    - label: I want to react when a die spawns, lands, is clicked or leaves
+    - label: I want to react when a die spawns, finishes rolling, is clicked or leaves
       to: dice-events
     - label: I want to react when a die hits something
       to: dice-hits

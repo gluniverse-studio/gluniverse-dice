@@ -74,7 +74,7 @@ A line has the same fields as a line in the settings:
 - **diceType** - a die type (`"d20"`), `"*"` for any die (not `d*`, which is the formula syntax), or the id of a [custom trigger](#adding-a-type-of-trigger).
 - **onResult** - the results that play the effect (`["20"]`, `["critical"]`), or `["*"]` for any result.
 - **role** (optional) - only the dice of this [role](/foundryvtt-dice-so-nice/api/roles/) (`"fire"`).
-- **moment** (optional) - when the effect plays: `"result"` when the die lands (the default), `"throw"` when it is thrown, `"collide"` each time it hits something. See [Effects while the dice roll](#effects-while-the-dice-roll).
+- **moment** (optional) - when the effect plays: `"result"` when the die finishes rolling (the default), `"throw"` when it is thrown, `"collide"` each time it hits something. See [Effects while the dice roll](#effects-while-the-dice-roll).
 - **specialEffect** - the effect id, see [`getSFXModes()`](#listing-available-special-effects).
 - **options** (optional) - the effect options, for example `{ path: 'modules/my-module/sounds/crit.ogg' }` for `PlaySoundCustom`.
 
@@ -86,7 +86,7 @@ Default lines only go to players who never saved their special effects.
 
 ## Effects while the dice roll
 
-By default, an effect plays when its die lands. With `moment: 'throw'`, it starts as soon as the die is thrown and can follow it while it rolls, for a trail for example. With `moment: 'collide'`, it plays each time the die hits another die, the table, the edge of the roll area or a [tabletop object](/foundryvtt-dice-so-nice/api/tabletop-objects/) while it rolls.
+By default, an effect plays when its die finishes rolling. With `moment: 'throw'`, it starts as soon as the die is thrown and can follow it while it rolls, for a trail for example. With `moment: 'collide'`, it plays each time the die hits another die, the table, the edge of the roll area or a [tabletop object](/foundryvtt-dice-so-nice/api/tabletop-objects/) while it rolls.
 
 ```javascript
 Hooks.once('diceSoNiceReady', (dice3d) => {
@@ -97,7 +97,7 @@ Hooks.once('diceSoNiceReady', (dice3d) => {
 });
 ```
 
-These effects start right away, without the short delay of the effects played when the dice land, and the chat message doesn't wait for them. A hit between two dice that both have the effect plays it once. The Impact effect is placed at the contact point.
+These effects start right away, without the short delay of the `result` effects, and the chat message doesn't wait for them. A hit between two dice that both have the effect plays it once. The Impact effect is placed at the contact point.
 
 Keep the effects played on hits short: on a big roll, the dice hit things many times.
 

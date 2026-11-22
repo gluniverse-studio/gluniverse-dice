@@ -278,6 +278,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             { id: "r", name: "Rerolled" }
         ];
         this.possibleResultList = { "*": [anyResult, ...modifierTriggers] };
+        this.sfxModifierIds = new Set(modifierTriggers.map(trigger => trigger.id));
         let i = 0;
         const sfxExcludedCompound = new Set(
             Object.entries(COMPOUND_DICE).filter(([k]) => parseInt(k) > 100).map(([, places]) => places[0].type)
@@ -315,8 +316,6 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             }
         });
 
-        let specialEffectsList = [];
-        let specialEffectsPromises = [];
         let specialEffects = this.reset ? DsnSettings.DEFAULT_SFX() : DsnSettings.SFX();
         this.triggerTypeList = [...triggerTypeList, ...DiceSFXManager.EXTRA_TRIGGER_TYPE];
         foundry.utils.mergeObject(this.possibleResultList, DiceSFXManager.EXTRA_TRIGGER_RESULTS, { applyOperators: true });
@@ -329,40 +328,19 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         ];
 
         //Filter out the SFX that are not registered (skip advanced entries, they have no diceType)
+        //filtered before the loop so the ids have no gap: a new line takes the number of lines as its id
+        let specialEffectsList = [];
         if (specialEffects) {
             let registeredTriggerTypes = this.triggerTypeList.map(trigger => trigger.id);
-            specialEffects = specialEffects.filter(sfx => sfx.mode === 'advanced' || registeredTriggerTypes.includes(sfx.diceType));
-        }
-
-        if (specialEffects) {
-            specialEffects.forEach((sfx, index) => {
-                let sfxClass = DiceSFXManager.SFX_MODE_CLASS[sfx.specialEffect];
-                if (!sfxClass) return;
-                let dialogContent = sfxClass.getDialogContent(sfx, index);
+            specialEffects = specialEffects.filter(sfx => (sfx.mode === 'advanced' || registeredTriggerTypes.includes(sfx.diceType)) && DiceSFXManager.SFX_MODE_CLASS[sfx.specialEffect]);
+            specialEffectsList = await Promise.all(specialEffects.map((sfx, index) => {
+                let dialogContent = DiceSFXManager.SFX_MODE_CLASS[sfx.specialEffect].getDialogContent(sfx, index);
                 let hdbsTemplate = Handlebars.compile(dialogContent.content);
-                const isAdvanced = sfx.mode === 'advanced';
-
-                specialEffectsPromises.push(foundry.applications.handlebars.renderTemplate("modules/dice-so-nice/templates/partial-sfx.hbs", {
-                    id: index,
-                    isAdvanced: isAdvanced,
-                    formula: isAdvanced ? (sfx.formula || '') : '',
-                    diceType: sfx.diceType,
-                    onResult: sfx.onResult,
-                    role: sfx.role ?? "",
-                    roleList: this._sfxRoleList(sfx.role),
-                    moment: sfx.moment ?? "result",
-                    momentList: this.sfxMomentList,
-                    specialEffect: sfx.specialEffect,
-                    specialEffectsMode: DiceSFXManager.SFX_MODE_LIST,
-                    triggerTypeList: this.triggerTypeList,
-                    possibleResultList: this._sfxResultList(sfx.diceType, sfx.onResult),
-                    formulaRolesHint: this._sfxFormulaRolesHint(),
+                return foundry.applications.handlebars.renderTemplate("modules/dice-so-nice/templates/partial-sfx.hbs", {
+                    ...this._sfxLineData(sfx, index),
                     options: hdbsTemplate(dialogContent.data)
-                }).then((html) => {
-                    specialEffectsList.push(html);
-                }));
-            });
-            await Promise.all(specialEffectsPromises);
+                });
+            }));
         }
         data.specialEffectsList = specialEffectsList.join("");
 
@@ -829,6 +807,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         this.filterSystems();
 
         this._initSlimSelects();
+        this.element.querySelectorAll(".sfx-line").forEach(line => this._sfxRefreshSummary(line));
 
         if (!this.reset) {
             this.element.addEventListener("change", (ev) => {
@@ -898,6 +877,9 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                     this.element.querySelector("[data-imageQuality]").value = "custom";
                 }
 
+                const sfxLine = target.closest(".sfx-line");
+                if (sfxLine) this._sfxRefreshSummary(sfxLine);
+
                 if (target.matches("input,select") && target.closest('[data-tab="general"]')) {
                     if (target.matches("[data-labelColor],[data-diceColor],[data-outlineColor],[data-edgeColor],[data-colorset],[data-system],[data-libraryDie]"))
                         this._refreshInheritPreviews();
@@ -919,9 +901,19 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                         errorIcon.classList.toggle("warning", !!message && valid);
                         errorIcon.title = message || '';
                     }
+                    this._sfxRefreshSummary(target.closest(".sfx-line"));
                 }
             });
             this.element.querySelectorAll("[data-sfx-formula]").forEach(field => field.dispatchEvent(new Event("input", { bubbles: true })));
+
+            this.element.addEventListener("keydown", (ev) => {
+                if ((ev.key === "Enter" || ev.key === " ") && ev.target.matches("[data-sfx-summary]")) {
+                    ev.preventDefault();
+                    this._sfxOpenLine(ev.target.closest(".sfx-line"));
+                }
+                //foundry handles Tab on the divs of the result list as a keybinding, so the focus gets stuck there
+                if (ev.key === "Tab" && ev.target.closest(".ss-main")) ev.stopPropagation();
+            });
 
             this.element.addEventListener("click", (ev) => {
                 const target = ev.target;
@@ -979,16 +971,14 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                     let dialogContent = sfxClass.getDialogContent({}, ID);
                     let hdbsTemplate = Handlebars.compile(dialogContent.content);
                     foundry.applications.handlebars.renderTemplate("modules/dice-so-nice/templates/partial-sfx.hbs", {
-                        id: ID, diceType: "", onResult: [], specialEffect: "",
-                        role: "", roleList: this._sfxRoleList(), moment: "result", momentList: this.sfxMomentList,
-                        isAdvanced: false,
-                        specialEffectsMode: DiceSFXManager.SFX_MODE_LIST,
-                        triggerTypeList: this.triggerTypeList, possibleResultList: [],
+                        ...this._sfxLineData({ diceType: "", onResult: [], specialEffect: "" }, ID),
                         options: hdbsTemplate(dialogContent.data)
                     }).then((html) => {
                         this.element.querySelector("#sfxs-list").insertAdjacentHTML("beforeend", html);
+                        const sfxLine = this.element.querySelector("#sfxs-list .sfx-line:last-child");
                         this._initSlimSelects();
-                        this.setPosition();
+                        this._sfxRefreshSummary(sfxLine);
+                        this._sfxOpenLine(sfxLine);
                     });
                 } else if (target.closest("[data-sfx-mode-toggle]")) {
                     let sfxLine = target.closest(".sfx-line");
@@ -1005,6 +995,8 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                         this.slimSelectInstances.get(selectEl).destroy();
                         this.slimSelectInstances.delete(selectEl);
                     }
+                    const hadFocus = sfxLine.contains(document.activeElement);
+                    const nextFocus = (sfxLine.nextElementSibling ?? sfxLine.previousElementSibling)?.querySelector("[data-sfx-summary]") ?? this.element.querySelector("[data-sfx-create]");
                     sfxLine.remove();
                     this.element.querySelectorAll(".sfx-line").forEach((line, index) => {
                         line.querySelectorAll("input, select").forEach(input => {
@@ -1013,6 +1005,13 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                         });
                     });
                     this.setPosition();
+                    if (hadFocus) nextFocus.focus();
+                } else if (target.closest("[data-sfx-done]")) {
+                    const sfxLine = target.closest(".sfx-line");
+                    this._sfxCloseLine(sfxLine);
+                    sfxLine.querySelector("[data-sfx-summary]").focus();
+                } else if (target.closest("[data-sfx-summary]")) {
+                    this._sfxOpenLine(target.closest(".sfx-line"));
                 } else if (target.closest("[data-sfx-options]")) {
                     let sfxLine = target.closest(".sfx-line");
                     let sfxLineOptions = sfxLine.querySelector("[data-sfx-hidden-options]");
@@ -1032,6 +1031,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                         close: (event, dialog) => {
                             sfxLine.querySelector(".sfx-hidden").append(sfxLineOptions);
                             this.sfxDialogList = this.sfxDialogList.filter(d => dialog.appId != d.appId);
+                            this._sfxRefreshSummary(sfxLine);
                         }
                     });
                 } else if (target.closest("[data-system-options]")) {
@@ -2259,7 +2259,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         });
     }
 
-    //"Any role" first, and the role of a saved line even when no package registers it anymore
+    //the role of a saved line stays in the list even when no package registers it anymore, so a save keeps it
     _sfxRoleList(savedRole = "") {
         const roles = [{ id: "", name: game.i18n.localize("DICESONICE.sfxAnyRole") }];
         for (const role of this.diceFactory.getRoles())
@@ -2309,7 +2309,6 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
     _sfxToggleToAdvanced(sfxLine) {
         const diceTypeSelect = sfxLine.querySelector("[data-sfx-dicetype]");
         const resultSelect = sfxLine.querySelector("[data-sfx-result]");
-        const ID = sfxLine.querySelector("[data-sfx-mode-input]").name.match(/\[(\d+)\]/)[1];
 
         // auto-convert current selections to formula
         let formula = '';
@@ -2347,44 +2346,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             }
         }
 
-        // destroy SlimSelect on the result dropdown
-        if (resultSelect && this.slimSelectInstances.has(resultSelect)) {
-            this.slimSelectInstances.get(resultSelect).destroy();
-            this.slimSelectInstances.delete(resultSelect);
-        }
-
-        // replace diceType + role + onResult with formula input
-        const diceTypeContainer = sfxLine.querySelector(".sfx-flex-2");
-        const roleContainer = sfxLine.querySelector(".sfx-role");
-        const resultContainer = sfxLine.querySelector(".sfx-flex-5");
-        if (diceTypeContainer) diceTypeContainer.remove();
-        if (roleContainer) roleContainer.remove();
-        if (resultContainer) resultContainer.remove();
-
-        const formulaDiv = document.createElement("div");
-        formulaDiv.className = "sfx-data sfx-flex-7 sfx-formula-container";
-        const formulaInput = document.createElement("input");
-        formulaInput.type = "text";
-        formulaInput.setAttribute("data-sfx-formula", "");
-        formulaInput.name = `sfxLine[${ID}][formula]`;
-        formulaInput.value = formula;
-        formulaInput.placeholder = game.i18n.localize("DICESONICE.sfxFormulaPlaceholder");
-        formulaInput.title = this._sfxFormulaRolesHint();
-        formulaInput.autocomplete = "off";
-        formulaDiv.appendChild(formulaInput);
-        const errorIcon = document.createElement("i");
-        errorIcon.className = "fas fa-circle-exclamation sfx-formula-error-icon";
-        errorIcon.setAttribute("data-sfx-formula-error", "");
-        formulaDiv.appendChild(errorIcon);
-
-        sfxLine.insertBefore(formulaDiv, sfxLine.querySelector(".sfx-moment"));
-
-        // update mode state
-        sfxLine.dataset.sfxMode = "advanced";
-        sfxLine.querySelector("[data-sfx-mode-input]").value = "advanced";
-        sfxLine.querySelector("[data-sfx-mode-toggle] i").className = "fas fa-list";
-
-        this.setPosition();
+        this._sfxRebuildEditor(sfxLine, { mode: "advanced", formula });
     }
 
     async _sfxToggleToBasic(sfxLine) {
@@ -2393,63 +2355,113 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             content: `<p>${game.i18n.localize("DICESONICE.sfxModeConfirmContent")}</p>`
         });
         if (!confirmed) return;
+        this._sfxRebuildEditor(sfxLine, { mode: "basic", diceType: "", onResult: [] });
+    }
 
+    //only the fields are replaced: the line keeps its options, which can be in an open Options dialog
+    async _sfxRebuildEditor(sfxLine, sfx) {
         const ID = sfxLine.querySelector("[data-sfx-mode-input]").name.match(/\[(\d+)\]/)[1];
+        sfx.moment = sfxLine.querySelector("[data-sfx-moment]").value;
+        sfx.specialEffect = sfxLine.querySelector("[data-sfx-specialeffect]").value;
+        const html = await foundry.applications.handlebars.renderTemplate("modules/dice-so-nice/templates/partial-sfx.hbs", this._sfxLineData(sfx, ID));
+        const template = document.createElement("template");
+        template.innerHTML = html;
 
-        // remove formula input
-        const formulaContainer = sfxLine.querySelector(".sfx-formula-container");
-        if (formulaContainer) formulaContainer.remove();
-
-        const momentDiv = sfxLine.querySelector(".sfx-moment");
-
-        // create diceType dropdown
-        const diceTypeDiv = document.createElement("div");
-        diceTypeDiv.className = "sfx-data sfx-flex-2";
-        const diceTypeSelect = document.createElement("select");
-        diceTypeSelect.setAttribute("data-sfx-dicetype", "");
-        diceTypeSelect.name = `sfxLine[${ID}][diceType]`;
-        this.triggerTypeList.forEach(t => {
-            const opt = document.createElement("option");
-            opt.value = t.id;
-            opt.textContent = t.name;
-            diceTypeSelect.appendChild(opt);
-        });
-        diceTypeDiv.appendChild(diceTypeSelect);
-
-        const roleDiv = document.createElement("div");
-        roleDiv.className = "sfx-data sfx-role";
-        const roleSelect = document.createElement("select");
-        roleSelect.setAttribute("data-sfx-role", "");
-        roleSelect.name = `sfxLine[${ID}][role]`;
-        for (const role of this._sfxRoleList()) {
-            const opt = document.createElement("option");
-            opt.value = role.id;
-            opt.textContent = role.name;
-            roleSelect.appendChild(opt);
+        const resultSelect = sfxLine.querySelector("[data-sfx-result]");
+        if (resultSelect && this.slimSelectInstances.has(resultSelect)) {
+            this.slimSelectInstances.get(resultSelect).destroy();
+            this.slimSelectInstances.delete(resultSelect);
         }
-        roleDiv.appendChild(roleSelect);
-
-        // create onResult multi-select
-        const resultDiv = document.createElement("div");
-        resultDiv.className = "sfx-data sfx-flex-5";
-        const resultSelect = document.createElement("select");
-        resultSelect.setAttribute("data-sfx-result", "");
-        resultSelect.setAttribute("data-sfx-result-dicetype", "");
-        resultSelect.name = `sfxLine[${ID}][onResult]`;
-        resultSelect.multiple = true;
-        resultDiv.appendChild(resultSelect);
-
-        sfxLine.insertBefore(resultDiv, momentDiv);
-        sfxLine.insertBefore(roleDiv, resultDiv);
-        sfxLine.insertBefore(diceTypeDiv, roleDiv);
-
-        // update mode state
-        sfxLine.dataset.sfxMode = "basic";
-        sfxLine.querySelector("[data-sfx-mode-input]").value = "basic";
-        sfxLine.querySelector("[data-sfx-mode-toggle] i").className = "fas fa-code";
+        sfxLine.querySelector(".sfx-editor").replaceWith(template.content.querySelector(".sfx-editor"));
+        sfxLine.dataset.sfxMode = sfx.mode;
+        sfxLine.querySelector("[data-sfx-mode-input]").value = sfx.mode;
 
         this._initSlimSelects();
+        sfxLine.querySelector("[data-sfx-formula]")?.dispatchEvent(new Event("input", { bubbles: true }));
+        this._sfxRefreshSummary(sfxLine);
         this.setPosition();
+        sfxLine.querySelector("[data-sfx-mode-toggle]").focus();
+    }
+
+    _sfxLineData(sfx, id) {
+        const isAdvanced = sfx.mode === "advanced";
+        return {
+            id,
+            uid: `dsn-sfx-${foundry.utils.randomID()}`,
+            isAdvanced,
+            formula: isAdvanced ? (sfx.formula || "") : "",
+            diceType: sfx.diceType,
+            onResult: sfx.onResult,
+            role: sfx.role ?? "",
+            roleList: this._sfxRoleList(sfx.role),
+            moment: sfx.moment ?? "result",
+            momentList: this.sfxMomentList,
+            specialEffect: sfx.specialEffect,
+            specialEffectsMode: DiceSFXManager.SFX_MODE_LIST,
+            triggerTypeList: this.triggerTypeList,
+            possibleResultList: this._sfxResultList(sfx.diceType, sfx.onResult) ?? [],
+            formulaRolesHint: this._sfxFormulaRolesHint()
+        };
+    }
+
+    _sfxOpenLine(sfxLine) {
+        for (const line of this.element.querySelectorAll(".sfx-line.open"))
+            if (line !== sfxLine) this._sfxCloseLine(line);
+        sfxLine.classList.add("open");
+        sfxLine.querySelector("[data-sfx-summary]").setAttribute("aria-expanded", "true");
+        this.setPosition();
+        sfxLine.scrollIntoView({ block: "nearest" });
+        sfxLine.querySelector(".sfx-editor").querySelector("select, input:not([type=hidden])")?.focus({ preventScroll: true });
+    }
+
+    _sfxCloseLine(sfxLine) {
+        sfxLine.classList.remove("open");
+        sfxLine.querySelector("[data-sfx-summary]").setAttribute("aria-expanded", "false");
+        this.setPosition();
+    }
+
+    //the words come from the translation so a language can put them in its own order
+    _sfxRefreshSummary(sfxLine) {
+        const field = name => sfxLine.querySelector(`[data-sfx-${name}]`);
+        const text = select => foundry.utils.escapeHTML(select?.selectedOptions[0]?.textContent.trim() ?? "");
+        const summary = sfxLine.querySelector("[data-sfx-summary]");
+        let dice;
+        if (sfxLine.dataset.sfxMode === "advanced") {
+            const formula = field("formula").value.trim();
+            if (!formula) {
+                dice = `<em>${game.i18n.localize("DICESONICE.sfxSummaryNoFormula")}</em>`;
+            } else {
+                const invalid = !SFXFormulaMatcher.validate(formula).valid;
+                dice = game.i18n.format("DICESONICE.sfxSummaryFormula", { formula: `<code${invalid ? ' class="sfx-formula-invalid"' : ""}>${foundry.utils.escapeHTML(formula)}</code>` });
+            }
+        } else if (!field("dicetype").value) {
+            dice = `<em>${game.i18n.localize("DICESONICE.sfxSummaryNoDice")}</em>`;
+        } else {
+            const diceType = field("dicetype").value;
+            const results = [...field("result").selectedOptions].map(option => this._sfxResultLabel(diceType, option.value));
+            const role = field("role").value;
+            dice = game.i18n.format(role ? "DICESONICE.sfxSummaryDiceRole" : "DICESONICE.sfxSummaryDice", {
+                dice: `<strong>${text(field("dicetype"))}</strong>`,
+                role: role ? `<span class="sfx-summary-role">${game.i18n.format("DICESONICE.sfxSummaryRole", { role: text(field("role")) })}</span>` : "",
+                results: results.length
+                    ? `<span class="sfx-summary-value">${foundry.utils.escapeHTML(game.i18n.getListFormatter({ type: "disjunction" }).format(results))}</span>`
+                    : `<em>${game.i18n.localize("DICESONICE.sfxSummaryNoResult")}</em>`
+            });
+        }
+        summary.querySelector("[data-sfx-summary-dice]").innerHTML = dice;
+        const moment = summary.querySelector("[data-sfx-summary-moment]");
+        moment.innerHTML = text(field("moment"));
+        moment.classList.toggle("sfx-summary-default", field("moment").value === "result");
+        summary.querySelector("[data-sfx-summary-effect]").innerHTML = text(field("specialeffect"));
+    }
+
+    //the text of the result list, without the (kh) after a modifier
+    _sfxResultLabel(diceType, id) {
+        if (id === "*") return game.i18n.localize("DICESONICE.sfxSummaryAnyResult");
+        const option = this._sfxResultList(diceType, [id])?.find(opt => opt.id === id);
+        if (!option) return id;
+        if (option.name === option.id || this.sfxModifierIds.has(id) || DiceSFXManager.EXTRA_TRIGGER_RESULTS[diceType]) return option.name;
+        return `${option.name} (${option.id})`;
     }
 
     close(options) {
@@ -2459,7 +2471,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         if (this.diceScene) this.diceScene.clearScene();
         if (!this.noScene) {
             this.diceFactory.disposeCachedMaterials("showcase");
-            //a save does not wait for the rebuild: the board may still run the quality it was built with
+            //a save does not wait for the rebuild: the board may still use the quality it was built with
             this.diceFactory.setQualitySettings({ ...DsnSettings.CONFIG(), ...game.dice3d.getQuality() });
             //a renderer made while this window was open builds the material table with the quality of the preview
             this.diceFactory.initializeMaterials();

@@ -3,7 +3,7 @@ title: Play an effect while a die rolls
 description: Start an effect when a die is thrown or each time it hits something, like a trail or sparks.
 ---
 
-By default, the effect of a line plays when the die lands. Give a line `moment: 'throw'` to start the effect when the die is thrown, or `moment: 'collide'` to play it each time the die hits something while it rolls. Players see these lines in their settings, like any line.
+By default, the effect of a line plays when the die finishes rolling. Give a line `moment: 'throw'` to start the effect when the die is thrown, or `moment: 'collide'` to play it each time the die hits something while it rolls. Players see these lines in their settings, like any line.
 
 ```javascript
 Hooks.once('diceSoNiceReady', (dice3d) => {

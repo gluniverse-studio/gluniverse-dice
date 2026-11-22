@@ -1,45 +1,64 @@
-<li class="sfx flexrow sfx-line" data-sfx-mode="{{#if isAdvanced}}advanced{{else}}basic{{/if}}">
+<li class="sfx sfx-line" data-sfx-mode="{{#if isAdvanced}}advanced{{else}}basic{{/if}}">
     <input type="hidden" name="sfxLine[{{id}}][mode]" data-sfx-mode-input value="{{#if isAdvanced}}advanced{{else}}basic{{/if}}" />
-    {{#if isAdvanced}}
-    <div class="sfx-data sfx-flex-7 sfx-formula-container">
-        <input type="text" data-sfx-formula name="sfxLine[{{id}}][formula]" value="{{formula}}" placeholder="{{localize 'DICESONICE.sfxFormulaPlaceholder'}}" title="{{formulaRolesHint}}" autocomplete="off" />
-        <i class="fas fa-circle-exclamation sfx-formula-error-icon" data-sfx-formula-error></i>
+    <div class="sfx-summary" data-sfx-summary tabindex="0" role="button" aria-expanded="false" data-keyboard-focus>
+        <div class="sfx-col-dice" data-sfx-summary-dice></div>
+        <div class="sfx-col-moment" data-sfx-summary-moment></div>
+        <div class="sfx-col-effect" data-sfx-summary-effect></div>
+        <div class="sfx-controls" aria-hidden="true">
+            <a class="sfx-control" data-sfx-edit title="{{localize 'DICESONICE.Edit'}}"><i class="fas fa-pen"></i></a>
+            <a class="sfx-control" data-sfx-delete title="{{localize 'DICESONICE.Delete'}}"><i class="fas fa-trash"></i></a>
+        </div>
     </div>
-    {{else}}
-    <div class="sfx-data sfx-flex-2">
-        <select data-sfx-dicetype name="sfxLine[{{id}}][diceType]">
-            {{selectOptions triggerTypeList selected=diceType valueAttr="id" labelAttr="name"}}
-        </select>
-    </div>
-    <div class="sfx-data sfx-role">
-        <select data-sfx-role name="sfxLine[{{id}}][role]">
-            {{selectOptions roleList selected=role valueAttr="id" labelAttr="name"}}
-        </select>
-    </div>
-    <div class="sfx-data sfx-flex-5">
-        <select data-sfx-result data-sfx-result-dicetype="{{diceType}}" name="sfxLine[{{id}}][onResult]" multiple>
-            {{selectOptions possibleResultList selected=onResult valueAttr="id" labelAttr="id"}}
-        </select>
-    </div>
-    {{/if}}
-    <div class="sfx-data sfx-moment">
-        <select data-sfx-moment name="sfxLine[{{id}}][moment]">
-            {{selectOptions momentList selected=moment valueAttr="id" labelAttr="name"}}
-        </select>
-    </div>
-    <div class="sfx-data sfx-flex-3">
-        <select data-sfx-specialeffect name="sfxLine[{{id}}][specialEffect]">
-            {{selectOptions specialEffectsMode selected=specialEffect localize=true}}
-        </select>
+    <div class="sfx-editor">
+        {{#if isAdvanced}}
+        <label class="sfx-label" for="{{uid}}-formula">{{localize "DICESONICE.sfxFormula"}}</label>
+        <div class="sfx-data sfx-formula-container">
+            <input type="text" id="{{uid}}-formula" data-sfx-formula name="sfxLine[{{id}}][formula]" value="{{formula}}" placeholder="{{localize 'DICESONICE.sfxFormulaPlaceholder'}}" title="{{formulaRolesHint}}" autocomplete="off" />
+            <i class="fas fa-circle-exclamation sfx-formula-error-icon" data-sfx-formula-error></i>
+        </div>
+        {{else}}
+        <label class="sfx-label" for="{{uid}}-dicetype">{{localize "DICESONICE.diceType"}}</label>
+        <div class="sfx-data sfx-dicetype">
+            <select id="{{uid}}-dicetype" data-sfx-dicetype name="sfxLine[{{id}}][diceType]">
+                {{selectOptions triggerTypeList selected=diceType valueAttr="id" labelAttr="name"}}
+            </select>
+        </div>
+        <label class="sfx-label" for="{{uid}}-role">{{localize "DICESONICE.sfxRole"}}</label>
+        <div class="sfx-data sfx-role">
+            <select id="{{uid}}-role" data-sfx-role name="sfxLine[{{id}}][role]">
+                {{selectOptions roleList selected=role valueAttr="id" labelAttr="name"}}
+            </select>
+        </div>
+        <label class="sfx-label" for="{{uid}}-result">{{localize "DICESONICE.onResult"}}</label>
+        <div class="sfx-data sfx-result">
+            <select id="{{uid}}-result" data-sfx-result data-sfx-result-dicetype="{{diceType}}" name="sfxLine[{{id}}][onResult]" aria-label="{{localize 'DICESONICE.onResult'}}" multiple>
+                {{selectOptions possibleResultList selected=onResult valueAttr="id" labelAttr="id"}}
+            </select>
+        </div>
+        {{/if}}
+        <label class="sfx-label" for="{{uid}}-moment">{{localize "DICESONICE.sfxMoment"}}</label>
+        <div class="sfx-data sfx-moment">
+            <select id="{{uid}}-moment" data-sfx-moment name="sfxLine[{{id}}][moment]">
+                {{selectOptions momentList selected=moment valueAttr="id" labelAttr="name"}}
+            </select>
+        </div>
+        <label class="sfx-label" for="{{uid}}-effect">{{localize "DICESONICE.specialEffect"}}</label>
+        <div class="sfx-data sfx-effect">
+            <select id="{{uid}}-effect" data-sfx-specialeffect name="sfxLine[{{id}}][specialEffect]">
+                {{selectOptions specialEffectsMode selected=specialEffect localize=true}}
+            </select>
+        </div>
+        <div class="sfx-editor-actions">
+            <button type="button" data-sfx-mode-toggle><i class="fas fa-{{#if isAdvanced}}list{{else}}code{{/if}}"></i> {{#if isAdvanced}}{{localize "DICESONICE.sfxUseLists"}}{{else}}{{localize "DICESONICE.sfxUseFormula"}}{{/if}}</button>
+            <button type="button" data-sfx-options><i class="fas fa-cog"></i> {{localize "DICESONICE.Options"}}</button>
+            <span class="sfx-spacer"></span>
+            <button type="button" data-sfx-delete><i class="fas fa-trash"></i> {{localize "DICESONICE.Delete"}}</button>
+            <button type="button" data-sfx-done><i class="fas fa-check"></i> {{localize "DICESONICE.Done"}}</button>
+        </div>
     </div>
     <div class="hidden sfx-hidden">
         <div data-sfx-hidden-options>
             {{{options}}}
         </div>
-    </div>
-    <div class="sfx-controls">
-        <a class="sfx-control" data-sfx-mode-toggle title='{{localize "DICESONICE.sfxModeToggle"}}'><i class="fas fa-{{#if isAdvanced}}list{{else}}code{{/if}}"></i></a>
-        <a class="sfx-control" data-sfx-options title='{{localize "DICESONICE.Options"}}'><i class="fas fa-cog"></i></a>
-        <a class="sfx-control" data-sfx-delete title='{{localize "DICESONICE.Delete"}}'><i class="fas fa-trash"></i></a>
     </div>
 </li>

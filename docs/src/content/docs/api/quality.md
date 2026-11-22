@@ -32,7 +32,7 @@ The settings are:
 - **advancedGlass** is **Advanced Translucent Rendering**, true or false
 - **persistentDiceOutlines** is **Persistent Dice Outlines**, true or false
 
-The promise resolves once the 3D dice use the new quality, after the dice that are rolling have landed.
+The promise resolves once the 3D dice use the new quality. If dice are rolling, it waits for the end of the roll.
 
 To choose the quality at load, call `setQuality` from the [`diceSoNiceInit` hook](/foundryvtt-dice-so-nice/api/hooks/#dicesoniceinit). The 3D dice then start with it.
 
@@ -51,4 +51,4 @@ It returns the settings above, and:
 - **imageQuality** is the **Image Quality** of the player's settings. With a quality set by `setQuality`, it is `"low"`, `"medium"` or `"high"` when the settings are the ones of that preset, `"custom"` otherwise
 - **temporary** is true while a quality set with `setQuality` is used
 
-When `temporary` turns false after your change, the player chose their own quality.
+When `temporary` turns false after your change, the player saved a quality of their own: don't change it again.

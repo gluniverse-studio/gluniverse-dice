@@ -269,7 +269,7 @@ export class SFXFormulaMatcher {
 		return { valid: true, error: null, warning: null };
 	}
 
-	//advanced lines first: the dedupe keeps the first entry, so their options win (see dedupe)
+	//advanced lines first: dedupe keeps the first entry, so their options are used instead of the ones of a basic line
 	static matchLines(lines, dice, rollTotal) {
 		const matched = new Map();
 		const add = (die, entry) => {
@@ -298,7 +298,7 @@ export class SFXFormulaMatcher {
 		return matched;
 	}
 
-	//one entry per effect and moment, the first one wins
+	//one entry per effect and moment, we keep the first one
 	static dedupe(entries) {
 		const key = entry => entry.specialEffect + ":" + (entry.moment ?? "result");
 		return entries.filter((entry, i) => entries.findIndex(other => key(other) === key(entry)) === i);

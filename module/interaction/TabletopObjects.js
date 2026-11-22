@@ -2,7 +2,7 @@ import { AnimationMixer, Group, Vector3 } from 'three';
 import { DiceScene } from '../engine/DiceScene.js';
 import { TabletopObject } from '../TabletopObject.js';
 
-//objects added by packages, kept across box rebuilds. We move the root of each object, the model of the package sits inside it
+//objects added by packages, kept across box rebuilds. We move the root of each object, the model of the package is inside it
 export class TabletopObjects {
 
     constructor({ canvasVisibility }) {
@@ -99,7 +99,7 @@ export class TabletopObjects {
         }
     }
 
-    //the walls or the dice scale changed
+    //called when the walls or the dice scale change
     layout() {
         for (const object of this.objects.values())
             this.moved(object);

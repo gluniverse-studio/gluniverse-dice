@@ -22,7 +22,7 @@ export class PersistentDiceManager {
 		this.throwEngine = null;
 
 		this.persistentDiceList = [];
-		//to put the dice back after a rebuild
+		//to put the dice back after a rebuild, see PersistentDice.takeDice
 		this.spawnInputs = new WeakMap();
 		this.selectedPersistentDiceIds = new Set();
 		this.persistentDiceVisibility = "all";

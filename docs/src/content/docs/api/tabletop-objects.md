@@ -30,7 +30,7 @@ Hooks.once('diceSoNiceReady', (dice3d) => {
 
 The constructor takes an id. Prefix it with your package id to avoid conflicts. If an object with the same id is already on the tabletop, the new one is not added.
 
-`dice3d.addTabletopObject` returns a Promise, resolved when the model is loaded. To take the object away, call `dice3d.removeTabletopObject(id)`.
+`dice3d.addTabletopObject` returns a Promise, resolved when the model is loaded. If you call it in the `diceSoNiceInit` hook, the Promise is resolved at once and the model is loaded later, when the 3D canvas is ready. To remove the object, call `dice3d.removeTabletopObject(id)`.
 
 You can call the setters at any time, before or after the object is added. Once the object is on the tabletop, changes show right away.
 
@@ -52,7 +52,7 @@ With these units, your object keeps its place and its size compared to the dice 
 
 The meshes of a file cast and receive shadows when the player has shadows on. For your own meshes, set `castShadow` and `receiveShadow`.
 
-To build a model with code, import three.js from the `libs` folder of Dice So Nice:
+To build a model with code, import three.js from the `libs` folder of Dice So Nice, the copy Dice So Nice renders with:
 
 ```javascript
 import { Mesh, CylinderGeometry, MeshStandardMaterial } from '../dice-so-nice/libs/three.module.min.js';
@@ -114,7 +114,7 @@ To animate your object, move its model, not the object itself. A new position, r
 
 ## Hits
 
-Listen to the `HIT` event to know when a die hits your object. During a throw, the event comes when the hit is displayed on screen.
+Listen to the `HIT` event to know when a die hits your object. During a throw, the event is triggered when the hit is displayed on screen.
 
 ```javascript
 tower.on(TabletopObject.EVENT_TYPE.HIT, ({ dice, strength, position }) => {
@@ -130,7 +130,7 @@ The event has the following attributes:
 
 The [`diceSoNiceDiceCollide` hook](/foundryvtt-dice-so-nice/api/events/#hits) also gets these hits, with `kind` set to `"object"` and your object in `other`.
 
-By default, a hit makes no sound. With `setImpactSounds(id)`, your object plays the `table` sounds of a [set of impact sounds](/foundryvtt-dice-so-nice/api/sounds-surfaces-environments/#impact-sounds) when it is hit, at the volume of the player. The event comes either way.
+By default, a hit makes no sound. With `setImpactSounds(id)`, your object plays the `table` sounds of a [set of impact sounds](/foundryvtt-dice-so-nice/api/sounds-surfaces-environments/#impact-sounds) when it is hit, at the volume of the player. The event is triggered either way.
 
 You can remove a listener with `.off`.
 

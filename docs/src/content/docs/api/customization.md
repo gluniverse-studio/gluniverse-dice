@@ -450,7 +450,7 @@ You can get a picture of a die in any look, for example to show the themes of yo
 const url = await game.dice3d.renderDieImage('d20', { global: { colorset: 'fire' } }, { size: 128 });
 ```
 
-The `appearance` parameter has the shape of a player appearance: a `global` part and optional parts per die type, with the same fields (`colorset`, `labelColor`, `diceColor`, `outlineColor`, `edgeColor`, `texture`, `material`, `font`, `system`...). Fields you leave out come from the global look of the player.
+The `appearance` parameter has the shape of a player appearance: a `global` part and optional parts per die type, with the same fields (`colorset`, `labelColor`, `diceColor`, `outlineColor`, `edgeColor`, `texture`, `material`, `font`, `system`...). If you omit a field, the one of the global appearance of the player is used.
 
 To show a die of a Dice Library as the Dice Library window does, give its id and its owner (the id of a user, or `"world"` for the world library), with its dice system and the `custom` colorset:
 
@@ -462,6 +462,8 @@ const url = await game.dice3d.renderDieImage(die.dieType, look, { size: 64 });
 The `options` parameter has the following attributes:
 - (Optional) **size** is the width and height of the picture in pixels, 128 by default. For a sharp picture, use the size on screen times `window.devicePixelRatio`
 - (Optional) **face** is the value shown on the top face. By default, the highest value of the die
+
+The pictures are drawn one at a time, and never while dice are rolling: during a roll, the promise waits for the dice to finish rolling.
 
 ## Dice roles
 See [Dice Roles](/foundryvtt-dice-so-nice/api/roles/).

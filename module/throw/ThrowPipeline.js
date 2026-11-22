@@ -332,7 +332,7 @@ export class ThrowPipeline {
         }
     }
 
-    //the launch flag of a message, and a seed that is the same on every client for the fields it leaves out
+    //the launch flag of a message, and a seed that is the same on every client for the fields the flag omits
     _messageLaunch(chatMessage, seedSuffix) {
         return { launch: chatMessage.getFlag("dice-so-nice", "launch") ?? null, launchSeed: `${chatMessage.id}:${seedSuffix}` };
     }

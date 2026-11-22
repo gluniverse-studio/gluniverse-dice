@@ -30,7 +30,6 @@ export class DiceShapeLibrary {
         return [...this.builtins];
     }
 
-    //the outward normal of each face that shows a value, with that value
     static faceNormals(name) {
         const shape = this.shapes.get(name);
         if (!shape) return null;

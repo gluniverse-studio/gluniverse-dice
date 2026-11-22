@@ -5,7 +5,7 @@ description: Lower or raise the display quality of a client for the session, wit
 
 `game.dice3d.setQuality` changes the display quality of this client until the next reload. Nothing is saved: the settings of the player stay as they are. `game.dice3d.getQuality` reads the quality in use.
 
-This example gives the lighter quality to the players who turn on a setting of your module, from the start of the game.
+This example gives the low quality to the players who turn on a setting of your module, from the start of the game.
 
 ```javascript
 Hooks.once('diceSoNiceInit', (dice3d) => {
@@ -16,7 +16,7 @@ Hooks.once('diceSoNiceInit', (dice3d) => {
 ## Next steps
 
 - `setQuality` takes `'low'`, `'medium'` or `'high'`, an object with some settings to change, or `null` to go back to the player's settings.
-- Called later in the game, it waits for the dice that are rolling to land.
+- Called later in the game, it waits for the end of the current roll.
 - If your module changes the quality on its own, for example when the game runs slowly, check `getQuality().temporary`: it turns false when the player saves a quality of their own, and your module should then leave it alone.
 
 ## Full documentation

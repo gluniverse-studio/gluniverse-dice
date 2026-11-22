@@ -186,7 +186,7 @@ game.dice3d.show(data).then((displayed) => {
 
 ## Choosing where the dice come from
 
-By default, the dice of a roll enter from a random edge of the table. Set the `dice-so-nice.launch` flag on the chat message to choose where they come from, which way they head and how hard they are thrown.
+By default, the dice of a roll enter from a random edge of the table. Set the `dice-so-nice.launch` flag on the chat message to choose where they come from, which way they go and how hard they are thrown.
 ```javascript
 let r = await new Roll('3d6').evaluate();
 await r.toMessage({
@@ -206,13 +206,13 @@ Positions are relative to the area where the dice roll on each screen: `x` goes 
 
 Each field is optional:
 * Without `from`, the dice enter from the edge behind them.
-* Without `direction`, they head from `from` towards the center of the table, or in a direction Dice So Nice! picks when there is no `from`.
+* Without `direction`, they go from `from` towards the center of the table, or in a direction Dice So Nice! picks when there is no `from`.
 * Without `strength`, Dice So Nice! picks one. 1 is a usual throw and 0 drops the dice.
 
 Every player sees the dice of a roll leave the same way, and the throwing force each player picked in their settings still applies on their screen. For rolls your code doesn't make, set the flag from a `preCreateChatMessage` hook, as in the [quick guide](/foundryvtt-dice-so-nice/api/quick/rolls/throw-launch/). With `animateRoll`, put it in the message data. `showForRoll` and `show` don't read it.
 
 :::note
-Each screen simulates its own throw: the dice leave from the same place in the same direction, but they don't follow the same path. They always land on the results of the roll.
+Each screen simulates its own throw: the dice leave from the same place in the same direction, but they don't follow the same path. They always finish rolling on the results of the roll.
 :::
 
 ## Disabling/Enabling the 3D animation programmatically

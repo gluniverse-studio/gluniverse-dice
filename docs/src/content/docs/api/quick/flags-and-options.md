@@ -12,7 +12,7 @@ Set them in `flags['dice-so-nice']` when you create the chat message.
 | `skip: true` | No 3D animation for this message. [More](/foundryvtt-dice-so-nice/api/roll/#skip-animation-for-a-specific-message-recommended) |
 | `linkedTo: messageId` | Keeps this message hidden until the dice of that roll message land. [More](/foundryvtt-dice-so-nice/api/companion-messages/) |
 | `interactive: true` or `false` | Asks for an interactive throw, or refuses it. [More](/foundryvtt-dice-so-nice/api/interactive-throws/#request-flags) |
-| `launch: { from, direction, strength }` | Where the dice come from, which way they head and how hard they are thrown. [More](/foundryvtt-dice-so-nice/api/roll/#choosing-where-the-dice-come-from) |
+| `launch: { from, direction, strength }` | Where the dice come from, which way they go and how hard they are thrown. [More](/foundryvtt-dice-so-nice/api/roll/#choosing-where-the-dice-come-from) |
 
 ## Roll and dice options
 

@@ -1,5 +1,5 @@
 ---
-title: React when a die spawns, lands, is clicked or leaves
+title: React when a die spawns, finishes rolling, is clicked or leaves
 description: Listen to dice events on your dice system, or on any die with the hooks.
 ---
 
@@ -30,7 +30,7 @@ Hooks.on('diceSoNiceDiceResult', (event) => {
 
 - The other types are `SPAWN`, `COLLIDE`, `CLICK` and `DESPAWN`, and their hooks `diceSoNiceDiceSpawn`, `diceSoNiceDiceCollide`, `diceSoNiceDiceClick` and `diceSoNiceDiceDespawn`. A click event also has the `position`.
 - Remove a listener with `.off`, or `Hooks.off` for a hook.
-- `DESPAWN` comes once per die: use it to drop what you keep for a die.
+- `DESPAWN` is triggered once per die: use it to forget what you stored for a die.
 - Events are a good place to start the extra animations of a 3D model.
 
 ## Full documentation

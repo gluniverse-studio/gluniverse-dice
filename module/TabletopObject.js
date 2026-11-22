@@ -44,7 +44,7 @@ export class TabletopObject {
     }
 
     /**
-     * The animations of the model file
+     * The animations of the model file. Empty for a three.js object
      * @type {Array<AnimationClip>}
      */
     get animations() {
@@ -81,6 +81,7 @@ export class TabletopObject {
 
     /**
      * Set the model of the object, measured in dice: 1 is the edge of a standard d6.
+     * The origin of the model is put on the table, at the position of the object.
      * @param {string|Object3D} model - the path of a glTF file (.glb or .gltf), or a three.js object
      * @return {TabletopObject} this object, for chaining
      */
@@ -94,7 +95,7 @@ export class TabletopObject {
      * Set the collider of the object: the dice bounce off it. The shapes are measured in dice, placed relative to the object.
      * A shape is `{ type: "box", size: [x, y, z] }`, `{ type: "sphere", radius }` or `{ type: "cylinder", radius, height }`,
      * with an optional `position: [x, y, z]` of its center. Without a position, the shape stands on the table.
-     * @param {Array<Object>|null} shapes
+     * @param {Array<Object>|null} shapes - null to remove the collider
      * @return {TabletopObject} this object, for chaining
      */
     setCollider(shapes) {
@@ -105,6 +106,7 @@ export class TabletopObject {
 
     /**
      * Set the place of the object in the roll area: x from 0 (left wall) to 1 (right wall), y from 0 (top wall) to 1 (bottom wall).
+     * The center, `{ x: 0.5, y: 0.5 }`, by default.
      * @param {{x: number, y: number}} position
      * @return {TabletopObject} this object, for chaining
      */
@@ -161,8 +163,8 @@ export class TabletopObject {
     }
 
     /**
-     * Set the sounds played when a die hits the object. Silent by default.
-     * @param {string} soundsId - a set with table sounds, default ("surface.wood_tray"...) or registered with game.dice3d.addImpactSounds
+     * Set the sounds played when a die hits the object. Silent by default. Only the table sounds of the set are played.
+     * @param {string} soundsId - a default set ("surface.wood_tray"...) or one registered with game.dice3d.addImpactSounds
      * @return {TabletopObject} this object, for chaining
      */
     setImpactSounds(soundsId) {

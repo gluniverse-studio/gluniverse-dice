@@ -147,7 +147,7 @@ export class DiceScene {
 			this.scene = new Scene();
 			const cacheKey = this.config.rendererCacheKey;
 
-			//antialias, tone mapping and pixel ratio are set when a renderer is made
+			//antialias, tone mapping and pixel ratio are only set when a renderer is created, so a cached renderer of another quality is replaced (if it is not in the page)
 			const cached = game.dice3d.dice3dRenderers[cacheKey];
 			if (cached && !cached.domElement.isConnected && cached.scopedTextureCache?.quality !== DiceScene._rendererQuality(this.dicefactory)) {
 				cached.forceContextLoss();
@@ -645,7 +645,7 @@ export class DiceScene {
 		};
 	}
 
-	//same formulas as PhysicsWorker.addBarriers, which pairs the top wall (-Z) with margin.bottom
+	//same formulas as PhysicsWorker.addBarriers, which pairs the top wall (-Z) with margin.bottom. Keep them in sync
 	_areaWalls() {
 		const width = this.display.containerWidth;
 		const height = this.display.containerHeight;

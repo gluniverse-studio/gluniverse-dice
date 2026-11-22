@@ -6,7 +6,7 @@ export class ThrowLaunch {
 
     static FORCES = { weak: 0.5, medium: 0.8, strong: 1.8 };
 
-    //a drawn throw goes (random + 3) times the throwing force, 3.5 on average
+    //a throw with a random strength gets (random + 3) times the throwing force, 3.5 on average
     static SPEED = 3.5;
 
     static force(name) {

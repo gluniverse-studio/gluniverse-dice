@@ -1,14 +1,14 @@
 ---
 title: Events API
-description: API for reacting when a die spawns, hits something, lands, is clicked or leaves the board in Dice So Nice.
+description: API for reacting when a die spawns, hits something, finishes rolling, is clicked or leaves the board in Dice So Nice.
 ---
 
 Dice So Nice will trigger 5 types of events.
 - When a dice spawn
-- When a dice hits another die, the table, the edge of the roll area or a tabletop object
+- When a die hits another die, the table, the edge of the roll area or a tabletop object
 - When a dice finishes rolling
 - When a dice is clicked
-- When a dice leaves the board
+- When a die leaves the board
 
 They are triggered for the dice thrown for a roll and for persistent dice.
 
@@ -101,7 +101,7 @@ Each player's computer simulates its own throw, so the hits are different on eac
 
 ## Cleaning up when a die leaves
 
-The `DESPAWN` event is triggered once per die: when the dice are cleared, at the end of their fade out, when a persistent die is removed, and when the board is rebuilt (a window resize, a change of display quality). After a rebuild, persistent dice come back as new dice, with a `SPAWN` event. Use it to drop what you keep for a die.
+The `DESPAWN` event is triggered once per die: when the dice are cleared, at the end of their fade out, when a persistent die is removed, and when the board is rebuilt (a window resize, a change of display quality). After a rebuild, persistent dice come back as new dice, with a `SPAWN` event. Use `DESPAWN` to forget what you stored for a die:
 
 ```js
 const hits = new Map();

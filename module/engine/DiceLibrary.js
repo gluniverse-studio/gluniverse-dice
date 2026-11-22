@@ -217,7 +217,6 @@ export class DiceLibrary {
         return library.find(d => d.name.toLowerCase() === needle && d.dieType === dieType) || null;
     }
 
-    //the label images and the custom textures of a library die, with their composite
     static collectDieAssets(die, urls, customTextures) {
         if (die.baseAppearance?.texture?.startsWith("custom:")) {
             const path = die.baseAppearance.texture.slice(7);

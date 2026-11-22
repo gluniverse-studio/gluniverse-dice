@@ -50,7 +50,7 @@ export class PlayAnimationImpact extends DiceSFX {
             src: PlayAnimationImpact.sound,
             volume: this.volume
         }, false);
-        //the die sinks into the table at the landing, not on each hit
+        //the die sinks into the table when it finishes rolling, not on each hit
         if (!this.hit)
             this.dicemesh.position.y -= LEGACY_TO_METERS;
         //on a hit the crack only stays a moment, there can be many

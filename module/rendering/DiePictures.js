@@ -48,7 +48,7 @@ export class DiePictures {
 		if (!box.ready) return null;
 		await box.ready;
 		const factory = box.dicefactory;
-		//"picture" is no registered role: the look is resolved like a role slot over the global look of the player
+		//"picture" is not a registered role: the look is resolved like a role slot, over the global appearance of the player
 		const roleContext = { picture: { player: look, customizable: true, userId: game.user.id } };
 		const appearance = factory.getAppearanceForDice(DsnSettings.APPEARANCE(game.user), dieType, DsnSettings._roleNotation("picture"), roleContext);
 		const diceobj = factory.resolvePreset(dieType, appearance);
@@ -149,7 +149,7 @@ export class DiePictures {
 				gpu.scene.remove(holder);
 			}
 		} finally {
-			//a material of a look can hold tens of MB of textures, a grid of pictures must not keep them
+			//a material can use tens of MB of textures, a grid of pictures must not keep them
 			factory.disposeCachedMaterials("picture");
 		}
 		const pixels = new Uint8Array(size * size * 4);

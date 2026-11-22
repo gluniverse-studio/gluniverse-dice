@@ -5,18 +5,16 @@
             <input type="checkbox" name="showOthersSFX" data-dtype="Boolean" {{checked showOthersSFX}} />
         </div>
         <ol id="sfxs-list" class="sfxs-list">
-            <li class="sfx flexrow sfx-header">
-                <div class="sfx-name sfx-flex-2">{{localize "DICESONICE.diceType"}}</div>
-                <div class="sfx-name sfx-role">{{localize "DICESONICE.sfxRole"}}</div>
-                <div class="sfx-name sfx-flex-5">{{localize "DICESONICE.onResult"}}</div>
-                <div class="sfx-name sfx-moment">{{localize "DICESONICE.sfxMoment"}}</div>
-                <div class="sfx-name sfx-flex-3">{{localize "DICESONICE.specialEffect"}}</div>
+            <li class="sfx sfx-header">
+                <div class="sfx-name sfx-col-dice">{{localize "DICESONICE.sfxDice"}}</div>
+                <div class="sfx-name sfx-col-moment">{{localize "DICESONICE.sfxMoment"}}</div>
+                <div class="sfx-name sfx-col-effect">{{localize "DICESONICE.specialEffect"}}</div>
                 <div class="sfx-controls">
-                    <a class="sfx-control" data-sfx-create title='{{localize "DICESONICE.Add"}}'><i class="fas fa-plus"></i></a>
+                    <button type="button" class="inline-control icon fa-solid fa-plus" data-sfx-create data-tooltip="{{localize 'DICESONICE.Add'}}" aria-label="{{localize 'DICESONICE.Add'}}"></button>
                 </div>
             </li>
             {{{specialEffectsList}}}
         </ol>
-        <p class="sfx-help-link notes">{{localize "DICESONICE.sfxHelpText"}} <a href="https://riccisi.gitlab.io/foundryvtt-dice-so-nice/guide/special-effects/#advanced-triggers-formulas" target="_blank">{{localize "DICESONICE.sfxHelpLink"}}</a></p>
+        <p class="sfx-help-link notes">{{localize "DICESONICE.sfxHelpText"}} <a href="https://riccisi.gitlab.io/foundryvtt-dice-so-nice/guide/special-effects/#advanced-triggers-formulas" target="_blank">{{localize "DICESONICE.sfxHelpTextLink"}}</a></p>
     </div>
 </div>

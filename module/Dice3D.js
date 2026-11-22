@@ -248,7 +248,7 @@ export class Dice3D {
     /**
      * Add an object to the tabletop. If an object with the same id is already on the tabletop, the object is not added.
      * @param {TabletopObject} object
-     * @returns {Promise} resolved when the model of the object is loaded
+     * @returns {Promise} resolved when the model of the object is loaded. /!\ Called in the `diceSoNiceInit` hook, it is resolved at once and the model is loaded later, when the 3D canvas is ready /!\
      */
     addTabletopObject(object) {
         return this.tabletopObjects.add(object);
@@ -256,7 +256,7 @@ export class Dice3D {
 
     /**
      * Remove an object from the tabletop
-     * @param {String} id
+     * @param {String} id - the id of the object, ex: "my-module.tower"
      */
     removeTabletopObject(id) {
         this.tabletopObjects.remove(id);
@@ -289,8 +289,8 @@ export class Dice3D {
      * Lines from several packages add up.
      * @param {Array<Object>} lines - `{ diceType, onResult: [String], role?, specialEffect, moment?, options? }`, or
      *   `{ mode: "advanced", formula, specialEffect, moment?, options? }`. diceType is a die type ("d20"), "*" for any die or a trigger id
-     *   registered with addSFXTrigger, onResult can hold "*" for any result, role limits the line to the dice of a role,
-     *   specialEffect is a mode id from getSFXModes, moment is "result" (when the die lands, the default), "throw" or "collide"
+     *   registered with addSFXTrigger, onResult can contain "*" for any result, role limits the line to the dice of a role,
+     *   specialEffect is a mode id from getSFXModes, moment is "result" (when the die finishes rolling, the default), "throw" or "collide"
      */
     addSFXDefaults(lines) {
         DiceSFXManager.addDefaults(lines);
@@ -566,7 +566,7 @@ export class Dice3D {
         this.tabletopObjects.attach(this.box);
     }
 
-    //the quality of setQuality goes over the saved settings, never into them, so a save can't write it
+    //the quality of setQuality overrides the saved settings but is never written into them, so saving the settings can't save it
     _withQuality(config) {
         return { ...config, ...this._qualityOverride };
     }
@@ -621,7 +621,7 @@ export class Dice3D {
         return this._rebuildBox();
     }
 
-    //needed() is called again once the dice landed, false skips the rebuild
+    //needed() is called again once the dice finished rolling: if it returns false, the rebuild is skipped
     _rebuildBox(needed = null) {
         this._rebuild = this._rebuild.then(() => this._rebuildNow(needed))
             .catch(err => console.error("[Dice So Nice] dice box rebuild failed", err));
@@ -632,7 +632,7 @@ export class Dice3D {
         await this._startup;
         await this.queue.settled();
         if (!this.box.initialized || (needed && !needed())) return;
-        //until the dice are back, the persistent dice changes and the rolls wait
+        //the changes of persistent dice and the rolls wait until the dice are back on the new box
         this.persistent.closeForRebuild();
         let reopen;
         try {
@@ -659,7 +659,7 @@ export class Dice3D {
         //in auto mode the canvas may have been raised over the windows
         const { zIndex, display } = this.canvas.style;
         this.canvas.remove();
-        //the browser caps the number of WebGL contexts: release the old one now, not when it is garbage collected
+        //the browser limits the number of WebGL contexts: release the old one now, not when it is garbage collected
         this.dice3dRenderers.board.forceContextLoss();
         this.dice3dRenderers.board.dispose();
         this.dice3dRenderers.board = null;
@@ -987,9 +987,10 @@ export class Dice3D {
     }
 
     /**
-     * Get a picture of a die, as the dice of this player look on the board
+     * Get a picture of a die, as the dice of this player look on the board.
+     * The pictures are drawn one at a time and never while dice are rolling, so the promise can wait for the end of a roll
      * @param {String} dieType - a die type, ex: "d20"
-     * @param {Object} [appearance] - `{ global?: {...}, d20?: {...} }`, same fields as a player appearance. Fields left out come from the global look of the player
+     * @param {Object} [appearance] - `{ global?: {...}, d20?: {...} }`, same fields as a player appearance. Omitted fields come from the global appearance of the player
      * @param {Object} [options]
      * @param {Number} [options.size] - width and height of the picture in pixels (default: 128)
      * @param {Number} [options.face] - value shown on the top face (default: the highest value of the die)
@@ -1001,9 +1002,9 @@ export class Dice3D {
 
     /**
      * Change the display quality of this client for the session. Nothing is saved: it ends on reload, with setQuality(null),
-     * or when the player saves a quality change in the Display tab. The dice in flight land first
-     * @param {String|Object|null} quality - "low", "medium" or "high", some settings of getQuality to change, or null for the player's settings
-     * @returns {Promise} resolved once the dice box runs with this quality
+     * or when the player saves a quality change in the Display tab. If dice are rolling, the change waits for the end of the roll
+     * @param {String|Object|null} quality - "low", "medium" or "high", an object with some settings of getQuality, ex: { glow: false }, or null for the player's settings
+     * @returns {Promise} resolved once the dice box uses this quality
      */
     async setQuality(quality) {
         if (quality === null || typeof quality === "string") {
@@ -1023,8 +1024,8 @@ export class Dice3D {
     /**
      * Get the display quality of this client
      * @returns {Object} `{ imageQuality, bumpMapping, shadowQuality, glow, antialiasing, useHighDPI, advancedGlass, persistentDiceOutlines, temporary }`.
-     *   imageQuality is the Image Quality of the player's settings. With a quality of setQuality, it is "low", "medium" or "high" when the values are the ones of that preset, "custom" otherwise.
-     *   temporary is true while a quality of setQuality is used
+     *   imageQuality is the Image Quality of the player's settings. With a quality set by setQuality, it is "low", "medium" or "high" when the values are the ones of that preset, "custom" otherwise.
+     *   temporary is true while a quality set by setQuality is used
      */
     getQuality() {
         const config = this.box?.config ?? this._withQuality(DsnSettings.CONFIG());

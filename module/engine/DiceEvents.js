@@ -1,7 +1,7 @@
 import { DiceSystem } from '../DiceSystem.js';
 import { Vector3 } from 'three';
 
-//the dice events of the board: to the dice system of the die, then to the hook of the event for any die
+//the dice events of the board go to the dice system of the die first, then to the hook of the event (called for any die)
 export class DiceEvents {
 
     static HOOKS = {

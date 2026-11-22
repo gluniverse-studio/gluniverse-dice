@@ -359,7 +359,7 @@ export class ThrowEngine {
 		return (dicemesh.specialEffects ?? []).filter(sfx => (sfx.moment ?? "result") === moment).map(sfx => DiceSFXManager.playSFX(sfx, this.sfxContext, dicemesh, hit));
 	}
 
-	//an effect carried by both dice of a hit plays once, on the first one
+	//when both dice of a hit have the same effect, it plays once, on the first die
 	playHit(record) {
 		const event = DiceEvents.hit(record, this.meshById);
 		if (!event) return;

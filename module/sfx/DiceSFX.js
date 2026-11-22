@@ -15,7 +15,7 @@ export class DiceSFX {
 
         this.dicemesh = dicemesh;
         this.box = box;
-        //"result", "throw" or "collide", and the hit for "collide". Set by DiceSFXManager.playSFX before play()
+        //"result", "throw" or "collide", and the hit for "collide". Set by DiceSFXManager.playSFX after the constructor, before play()
         this.moment = "result";
         this.hit = null;
         this.destroyed = false;
@@ -76,7 +76,7 @@ export class DiceSFX {
                                 <div class="form-group">
                                     <label>{{localize "DICESONICE.sfxOptionsMuteSound"}}</label>
                                     <div class="form-fields">
-                                        <input type="checkbox" name="sfxLine[{{id}}][options][muteSound]" data-dtype="Boolean" ${disabled} {{checked muteSound}} />
+                                        <input type="checkbox" name="sfxLine[{{id}}][options][muteSound]" data-dtype="Boolean" {{checked muteSound}} />
                                     </div>
                                 </div>`;
 

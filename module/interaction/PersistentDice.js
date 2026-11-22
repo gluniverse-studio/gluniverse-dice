@@ -18,7 +18,7 @@ export class PersistentDice {
         this._persistentDiceData = new Map();
         this._restoringDice = false;
 
-        //set while the box is rebuilt: what comes for the persistent dice waits for them to be back
+        //set while the box is rebuilt: spawn, remove, clear and the messages of the other players wait for the dice to be back
         this.rebuilding = null;
         this._running = new Set();
     }
@@ -57,7 +57,7 @@ export class PersistentDice {
         this._reopen();
     }
 
-    //nothing running here, and no die in the hand of this player
+    //true while a spawn, remove, clear or message of another player is not done, or while this player has a die in hand
     busy() {
         return this._running.size > 0 || !!this.box.inputHandler?.mouse.constraintDown;
     }
