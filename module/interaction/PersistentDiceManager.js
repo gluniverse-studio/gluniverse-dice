@@ -122,8 +122,6 @@ export class PersistentDiceManager {
 			await this.physicsWorker.exec('addDice', dicemesh.id);
 		} catch (error) {
 			console.error("[Dice So Nice] Failed to create physics body for persistent die", error);
-			dicemesh.geometry?.dispose();
-			dicemesh.material?.dispose();
 			return null;
 		}
 

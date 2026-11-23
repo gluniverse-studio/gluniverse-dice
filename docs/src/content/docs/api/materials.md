@@ -105,8 +105,44 @@ Use a uniform for your settings when you can, like the `glow` above. If you writ
 :::
 
 :::caution
-Dice with the same type and appearance share one three.js material. The process callback is called once for all of them, not once per die, so don't keep per-die data on the material.
+Dice with the same type and appearance share one three.js material. The process callback is called once for all of them, not once per die, so don't keep per-die data on the material. To change one die only, see [Values for each die](#values-for-each-die).
 :::
+
+## Values for each die
+
+All the dice of a look share one three.js material, so what you change on it shows on all of them. To change one die only, like a die that flares on a critical, give it its own material with `dice.die.isolateMaterial()`: a copy of the material of its look, with the same shader and the same textures. You get the same copy if you call it again, and Dice So Nice frees it when the die leaves the board.
+
+To reach your shader, add a uniform with `addUniform(name, value)`. Dice So Nice creates it with the three.js material and puts it in `shader.uniforms` before your callback is called, so you only have to declare it in your GLSL. Each copy gets its own value, in `material.userData.uniforms[name].value`.
+
+```javascript
+import { DiceMaterial } from '../dice-so-nice/api.js';
+
+Hooks.once('diceSoNiceReady', (dice3d) => {
+    const ember = new DiceMaterial('my-module.ember', 'Ember')
+        .setBase('standard', { metalness: 0, roughness: 0.7 })
+        .addUniform('flare', 0);
+    ember.registerBeforeShaderCompileCallback((shader) => {
+        shader.fragmentShader = shader.fragmentShader
+            .replace('#include <common>', '#include <common>\nuniform float flare;')
+            .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.0, 0.4, 0.0) * flare;');
+    });
+    dice3d.addMaterial(ember);
+});
+
+// a die of this material that rolls a 20 flares, the other dice of the roll don't change
+Hooks.on('diceSoNiceDiceResult', ({ dice, result }) => {
+    if (result !== 20 || !dice.material?.userData.uniforms?.flare) return;
+    dice.die.isolateMaterial().userData.uniforms.flare.value = 1;
+});
+```
+
+The value can be a number, a three.js `Color`, `Vector` or `Matrix`, or a texture. `addUniform` is also available on a [dice system](/foundryvtt-dice-so-nice/api/shaders/#uniforms), for its own dice.
+
+Note 1: Change the values of the copy, not its shader. Adding or removing a map, or changing `transparent`, `defines` or the shader source, compiles a new shader program, and the dice freeze for a moment.
+
+Note 2: Set the value of a look in your process callback, not in your shader callback: the shader callback is called again for the copy of a die, and it would overwrite the value of the die.
+
+Note 3: A die with its own material no longer follows what you change later on the material of its look. On a 3D model die, each material of the model gets its own copy, and the one returned is the material of its glow part, or of its first mesh.
 
 ## Impact sounds
 

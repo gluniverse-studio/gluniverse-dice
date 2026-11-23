@@ -50,7 +50,7 @@ The **When** dropdown sets when the effect plays, in Basic and Advanced mode:
 - **On throw**: as soon as the die appears, while it rolls.
 - **On hit**: each time the die hits another die, the table, the edge of the roll area or an object a module put on the tabletop, while it rolls.
 
-Effects that play on throw or on hit don't delay the chat message. On a big roll, the dice hit things many times: pick a short effect for **On hit**.
+Effects that play on throw or on hit don't delay the chat message. On a big roll, the dice hit things many times: pick a short effect for **On hit**. If your computer is too slow to show a hit in time, its **On hit** effect is skipped instead of playing late.
 
 ## Advanced Triggers (Formulas)
 

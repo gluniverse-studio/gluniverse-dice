@@ -7,11 +7,13 @@ export class DiceSystem extends DiceSettings {
         CLICK: 1,
         RESULT: 2,
         COLLIDE: 3,
-        DESPAWN: 4
+        DESPAWN: 4,
+        FRAME: 5
     }
 
-    //counted here so DiceEvents.hitsWanted doesn't loop over the systems on each frame
+    //counted here so DiceEvents.hitsWanted and framesWanted don't loop over the systems on each frame
     static _collideListeners = 0;
+    static _frameListeners = 0;
 
     static generateHash = (str) => {
         let hash = 0,
@@ -52,6 +54,7 @@ export class DiceSystem extends DiceSettings {
         this._listeners = [];
         this._animated = false;
         this._impactSounds = null;
+        this._uniforms = new Map();
 
         this._registeredProcessMaterialCallbacks = [];
         this._registeredBeforeShaderCompileCallbacks = [];
@@ -197,6 +200,7 @@ export class DiceSystem extends DiceSettings {
         }
         this._listeners[eventType].push(listener);
         if (eventType === DiceSystem.DICE_EVENT_TYPE.COLLIDE) DiceSystem._collideListeners++;
+        if (eventType === DiceSystem.DICE_EVENT_TYPE.FRAME) DiceSystem._frameListeners++;
     }
 
     off(eventType, listener) {
@@ -206,6 +210,7 @@ export class DiceSystem extends DiceSettings {
         if (index > -1) {
             this._listeners[eventType].splice(index, 1);
             if (eventType === DiceSystem.DICE_EVENT_TYPE.COLLIDE) DiceSystem._collideListeners--;
+            if (eventType === DiceSystem.DICE_EVENT_TYPE.FRAME) DiceSystem._frameListeners--;
         }
     }
 
@@ -269,6 +274,19 @@ export class DiceSystem extends DiceSettings {
             }
             material.needsUpdate = true;
         }
+    }
+
+    /**
+     * Add a uniform to the three.js materials of the dice of this system, with a value that can be different on each die.
+     * It is already in shader.uniforms when your shader callback is called, declare it in your GLSL.
+     * Its value is in material.userData.uniforms[name].value. Change it for one die on dice.die.isolateMaterial().
+     * @param {string} name - name of the uniform in your shader, ex: "flare"
+     * @param {*} value - its default value: a number, a three.js Color, Vector or Matrix, or a texture
+     * @return {DiceSystem} this system, for chaining
+     */
+    addUniform(name, value) {
+        this._uniforms.set(name, value);
+        return this;
     }
 
     /**

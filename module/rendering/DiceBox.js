@@ -440,16 +440,11 @@ export class DiceBox {
 				const elapsed = now - entry.startTime;
 				const t = Math.min(elapsed / entry.duration, 1);
 
-				for (const { material } of entry.originals) {
-					material.opacity = 1 - t;
+				for (const [look, material] of entry.materials) {
+					material.opacity = look.opacity * (1 - t);
 				}
 
 				if (t >= 1) {
-					// restore material state before removing
-					for (const { material, transparent, opacity } of entry.originals) {
-						material.transparent = transparent;
-						material.opacity = opacity;
-					}
 					DiceEvents.despawn(entry.mesh);
 					const container = entry.mesh.parent?.type === "Scene" ? entry.mesh : entry.mesh.parent;
 					if (container) this.scene.remove(container);
@@ -592,18 +587,15 @@ export class DiceBox {
 		canvas.app.ticker.add(this.animateThrow, this);
 	}
 
-	//start the opacity tween on a die and everything in its container (labels, linked meshes)
 	_startMeshFade(mesh, duration, now) {
-		const materials = mesh.parent?.children
-			? mesh.parent.children.flatMap(c => Array.isArray(c.material) ? c.material : [c.material]).filter(Boolean)
-			: (Array.isArray(mesh.material) ? mesh.material : [mesh.material]);
-		const originals = materials.map(m => ({ material: m, transparent: m.transparent, opacity: m.opacity }));
-
-		for (const { material } of originals) {
-			material.transparent = true;
+		const die = mesh.die;
+		die?.isolateMaterial();
+		const materials = die?._ownMaterials() ?? [];
+		//advanced glass is the only die material that is not transparent, the opaque parts of a 3D model stay as they are
+		for (const [, own] of materials) {
+			if (!own.transparent && own.userData.advancedGlassMask) die._makeTransparent(own);
 		}
-
-		this.fadingDice.push({ mesh, startTime: now, duration, originals });
+		this.fadingDice.push({ mesh, startTime: now, duration, materials: materials.filter(([, own]) => own.transparent) });
 	}
 
 	async fadeOutPersistentDie(persistentId, duration) {
@@ -617,10 +609,6 @@ export class DiceBox {
 
 	cancelFade() {
 		for (const entry of this.fadingDice) {
-			for (const { material, transparent, opacity } of entry.originals) {
-				material.transparent = transparent;
-				material.opacity = opacity;
-			}
 			DiceEvents.despawn(entry.mesh);
 			const container = entry.mesh.parent?.type === "Scene" ? entry.mesh : entry.mesh.parent;
 			if (container) this.scene.remove(container);
@@ -642,7 +630,24 @@ export class DiceBox {
 			this.renderer.info.reset();
 		}
 		if (this.tabletopObjects?.listensFrames) this.tabletopObjects.fireFrame();
+		if (this.throwEngine && DiceEvents.framesWanted()) this._fireDiceFrame();
+		else this._lastDiceFrame = 0;
 		this.diceScene.renderScene();
+	}
+
+	_fireDiceFrame() {
+		const now = performance.now();
+		const delta = this._lastDiceFrame ? (now - this._lastDiceFrame) / 1000 : 0;
+		this._lastDiceFrame = now;
+		const FRAME = DiceSystem.DICE_EVENT_TYPE.FRAME;
+		for (const list of [this.throwEngine.diceList, this.throwEngine.deadDiceList, this.persistentDiceList]) {
+			for (const dicemesh of list) {
+				if (dicemesh.die?.onBoard) DiceEvents.fire(FRAME, dicemesh, { delta });
+			}
+		}
+		for (const { mesh } of this.fadingDice) {
+			if (mesh.die?.onBoard) DiceEvents.fire(FRAME, mesh, { delta });
+		}
 	}
 
 	clearScene() {

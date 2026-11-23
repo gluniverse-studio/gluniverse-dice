@@ -19,6 +19,7 @@ export class PlayAnimationParticleSparkles extends DiceSFX {
             depthWrite:false,
             depthTest:true
         });
+        material.userData.glow = true;
         PlayAnimationParticleSparkles.sprite = new Sprite(material);
         game.audio.pending.push(function(){
             foundry.audio.AudioHelper.preloadSound(PlayAnimationParticleSparkles.sound);

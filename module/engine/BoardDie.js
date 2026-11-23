@@ -1,0 +1,134 @@
+import { ShaderUtils } from './ShaderUtils.js';
+
+//dicemesh.die, one per die on the board. Not in userData: three.js copies userData through JSON when a mesh is cloned
+export class BoardDie {
+
+	//three.js compiles another program for a material made transparent: the first copy of a look made transparent is kept, and that program with it
+	static _transparentCopies = new WeakMap();
+
+	constructor(dicemesh) {
+		this._mesh = dicemesh;
+		this._onBoard = false;
+		this._own = null;
+		this._ended = false;
+	}
+
+	/**
+	 * The die type, ex: "d20". A d100 is two dice: "d100" for the tens, "d10" for the units.
+	 * @type {string}
+	 */
+	get type() {
+		return this._mesh.notation.type;
+	}
+
+	/**
+	 * The role of the die, "basic" for a die without a role.
+	 * @type {string}
+	 */
+	get role() {
+		return this._mesh.notation.role;
+	}
+
+	/**
+	 * The result of the die, ex: 17. null for a ghost die, and for a persistent die outside of its throw.
+	 * @type {number|null}
+	 */
+	get result() {
+		//a persistent die has no result once its throw is over: it can be moved or knocked over on the table
+		const mesh = this._mesh;
+		if (mesh.options?.ghost || (mesh.userData.persistent && !mesh.persistentThrow)) return null;
+		return mesh.forcedResult ?? null;
+	}
+
+	/**
+	 * True from the spawn of the die to its despawn.
+	 * @type {boolean}
+	 */
+	get onBoard() {
+		return this._onBoard;
+	}
+
+	/**
+	 * Give this die its own copy of its material, so a change only shows on this die. Later calls return the same one.
+	 * The copy uses the same shader program and the same textures: change its values, not its shader.
+	 * On a 3D model die, each material of the model gets its copy, and the one of the glow part (or of the first mesh) is returned.
+	 * @return {Material|null} the three.js material of this die, null once the die has left the board
+	 */
+	isolateMaterial() {
+		if (this._ended) return null;
+		if (!this._own) {
+			this._own = new Map();
+			this._mesh.traverse(object => {
+				//only the materials made by Dice So Nice: a package can add its own meshes to the die
+				if (!object.isMesh || object.material?.onBeforeCompile !== ShaderUtils.applyDiceSoNiceShader) return;
+				if (!this._own.has(object.material)) this._own.set(object.material, BoardDie._copyMaterial(object.material));
+				object.material = this._own.get(object.material);
+			});
+		}
+		return this._material();
+	}
+
+	_material() {
+		const mesh = this._mesh;
+		if (mesh.material) return mesh.material;
+		let found = null;
+		if (mesh.userData.glow) mesh.traverse(object => { if (!found && object.userData?.name === mesh.userData.glow) found = object; });
+		if (!found) mesh.traverse(object => { if (!found && object.isMesh) found = object; });
+		return found?.material ?? null;
+	}
+
+	_lookOf(material) {
+		for (const [look, own] of this._own ?? []) {
+			if (own === material) return look;
+		}
+		return material;
+	}
+
+	_ownMaterials() {
+		return [...(this._own ?? [])];
+	}
+
+	_makeTransparent(own) {
+		own.transparent = true;
+		const look = this._lookOf(own);
+		if (BoardDie._transparentCopies.has(look)) return;
+		BoardDie._transparentCopies.set(look, own);
+		look.addEventListener('dispose', () => own.dispose());
+	}
+
+	_end() {
+		this._ended = true;
+		if (!this._own) return;
+		const looks = new Map(this._ownMaterials().map(([look, own]) => [own, look]));
+		this._mesh.traverse(object => {
+			if (looks.has(object.material)) object.material = looks.get(object.material);
+		});
+		for (const [own, look] of looks) {
+			if (BoardDie._transparentCopies.get(look) !== own) own.dispose();
+		}
+		this._own.clear();
+	}
+
+	static _copyMaterial(look) {
+		//clone() copies userData through JSON: textures become plain objects and their canvas gets png encoded
+		const userData = look.userData;
+		look.userData = {};
+		let material;
+		try {
+			material = look.clone();
+		} finally {
+			look.userData = userData;
+		}
+		material.userData = { ...userData };
+		if (userData.uniforms) {
+			material.userData.uniforms = {};
+			for (const [name, uniform] of Object.entries(userData.uniforms))
+				material.userData.uniforms[name] = { value: ShaderUtils.copyUniformValue(uniform.value) };
+		}
+		//clone() resets the defines, the copy would get another program
+		if (look.defines) material.defines = { ...look.defines };
+		material.onBeforeCompile = look.onBeforeCompile;
+		material.customProgramCacheKey = look.customProgramCacheKey;
+		return material;
+	}
+}

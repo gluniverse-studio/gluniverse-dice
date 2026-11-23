@@ -32,6 +32,7 @@ The `HIT` event comes when a die hits your object, at the moment the hit is disp
 - The position goes from 0 to 1 between the walls of the roll area: `{ x: 0, y: 0 }` is the top left corner. The model and the collider are measured in dice: 1 is the edge of a d6.
 - An object only exists on the client that adds it. Add it on every client, from data they all have (a world setting, a user flag).
 - `setPersistent()` keeps your object on screen when no dice are shown.
+- With **Glowing Lights**, the emissive color of your meshes glows like the dice. A sprite, points or a line glows when its material has `userData.glow` set.
 - A collider is made of boxes, spheres and upright cylinders.
 - `setImpactSounds('surface.wood_tray')` makes your object knock when it is hit.
 - The first animation of a model file plays in a loop. For an animation of your own, use the `FRAME` event and `setAnimated()`.

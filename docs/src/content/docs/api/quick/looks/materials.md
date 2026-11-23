@@ -24,6 +24,7 @@ Hooks.once('diceSoNiceReady', (dice3d) => {
 - Prefix the id with your package id to avoid conflicts.
 - Players who disabled **Realistic Lighting** see the fallback instead, `plastic` by default.
 - A material can have its own settings, custom shaders, impact sounds and weight: `setWeight(7)` makes its dice as heavy as metal dice.
+- To change one die only, give it its own material with `dice.die.isolateMaterial()`, and reach your shader with `addUniform`.
 - To use your material in a theme, set the `material` attribute of your colorset to its id.
 
 ## Full documentation

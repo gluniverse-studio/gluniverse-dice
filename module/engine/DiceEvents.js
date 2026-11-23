@@ -8,7 +8,8 @@ export class DiceEvents {
         [DiceSystem.DICE_EVENT_TYPE.CLICK]: "diceSoNiceDiceClick",
         [DiceSystem.DICE_EVENT_TYPE.RESULT]: "diceSoNiceDiceResult",
         [DiceSystem.DICE_EVENT_TYPE.COLLIDE]: "diceSoNiceDiceCollide",
-        [DiceSystem.DICE_EVENT_TYPE.DESPAWN]: "diceSoNiceDiceDespawn"
+        [DiceSystem.DICE_EVENT_TYPE.DESPAWN]: "diceSoNiceDiceDespawn",
+        [DiceSystem.DICE_EVENT_TYPE.FRAME]: "diceSoNiceDiceFrame"
     };
 
     static systemOf(dicemesh) {
@@ -21,28 +22,26 @@ export class DiceEvents {
         Hooks.callAll(DiceEvents.HOOKS[type], event);
     }
 
-    //a persistent die has no result once its throw is over: it can be moved or knocked over on the table
-    static die(dicemesh) {
-        const unknown = dicemesh.options?.ghost || (dicemesh.userData.persistent && !dicemesh.persistentThrow);
-        return {
-            type: dicemesh.notation.type,
-            result: unknown ? null : dicemesh.forcedResult ?? null,
-            role: dicemesh.notation.role
-        };
+    static die({ die }) {
+        return { type: die.type, result: die.result, role: die.role };
     }
 
     //ThrowEngine._spawnDiceIntoScene is called on every frame of iteration 0: the mark keeps one spawn per die
     static spawn(dicemesh) {
-        if (dicemesh.userData.onBoard) return false;
-        dicemesh.userData.onBoard = true;
+        if (dicemesh.die.onBoard) return false;
+        dicemesh.die._onBoard = true;
         DiceEvents.fire(DiceSystem.DICE_EVENT_TYPE.SPAWN, dicemesh);
         return true;
     }
 
     static despawn(dicemesh) {
-        if (!dicemesh.userData.onBoard) return;
-        delete dicemesh.userData.onBoard;
-        DiceEvents.fire(DiceSystem.DICE_EVENT_TYPE.DESPAWN, dicemesh);
+        const die = dicemesh.die;
+        if (!die) return;
+        if (die.onBoard) {
+            die._onBoard = false;
+            DiceEvents.fire(DiceSystem.DICE_EVENT_TYPE.DESPAWN, dicemesh);
+        }
+        die._end();
     }
 
     static hitsWanted() {
@@ -50,15 +49,19 @@ export class DiceEvents {
             || game.dice3d.tabletopObjects.wantsHits;
     }
 
-    static hit(record, meshById) {
+    static framesWanted() {
+        return DiceSystem._frameListeners > 0 || Hooks.events[DiceEvents.HOOKS[DiceSystem.DICE_EVENT_TYPE.FRAME]]?.length > 0;
+    }
+
+    static hit(record, meshById, delay = 0) {
         const dicemesh = meshById.get(record.dice);
-        if (!dicemesh?.userData.onBoard) return null;
+        if (!dicemesh?.die?.onBoard) return null;
         const other = DiceEvents._other(record, meshById);
         if (record.kind === "object") {
             if (!other) return null;
             game.dice3d.tabletopObjects.hit(other, dicemesh, record);
-        } else if (other && !other.userData.onBoard) return null;
-        const event = { dice: dicemesh, ...DiceEvents.die(dicemesh), kind: record.kind, other, position: new Vector3(...record.position), strength: record.strength };
+        } else if (other && !other.die?.onBoard) return null;
+        const event = { dice: dicemesh, ...DiceEvents.die(dicemesh), kind: record.kind, other, position: new Vector3(...record.position), strength: record.strength, delay };
         const COLLIDE = DiceSystem.DICE_EVENT_TYPE.COLLIDE;
         DiceEvents.systemOf(dicemesh)?.fire(COLLIDE, event);
         if (record.kind === "dice" && other)

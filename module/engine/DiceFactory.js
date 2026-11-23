@@ -924,8 +924,9 @@ export class DiceFactory {
 				//chrome/iridescent reuse a height texture for metalnessMap, stored on userData
 				if(mat.userData?.heightMap instanceof CanvasTexture)
 					mat.userData.heightMap.dispose();
-				if(mat.userData?.detailNormalMap instanceof CanvasTexture || mat.userData?.detailNormalMap?.isDataTexture)
-					mat.userData.detailNormalMap.dispose();
+				const detailNormalMap = mat.userData?.uniforms?.detailNormalMap?.value;
+				if(detailNormalMap instanceof CanvasTexture || detailNormalMap?.isDataTexture)
+					detailNormalMap.dispose();
 				mat.dispose();
 				delete this.baseMaterialCache[material];
 			}
@@ -1053,9 +1054,11 @@ export class DiceFactory {
 					material = this.baseMaterialCache[baseMaterialCacheString];
 				} else {
 					material = uniqueMaterial.clone();
+					ShaderUtils.addUniforms(material, this.systems.get(appearance.system));
 					material = this.systems.get(appearance.system).processMaterial(type, material, appearance);
 					material.onBeforeCompile = ShaderUtils.applyDiceSoNiceShader;
-					material.userData.modelScaleUniform = { value: 1 };
+					material.userData.uniforms ??= {};
+					material.userData.uniforms.dsnModelScale = { value: 1 };
 					const systemProgramCacheKey = material.customProgramCacheKey;
 					material.customProgramCacheKey = () => "dsnModelScale" + systemProgramCacheKey.call(material);
 
@@ -1066,7 +1069,7 @@ export class DiceFactory {
 					//finally, we cache the material
 					this.baseMaterialCache[baseMaterialCacheString] = material;
 				}
-				material.userData.modelScaleUniform.value = dicemesh.userData.modelScale;
+				material.userData.uniforms.dsnModelScale.value = dicemesh.userData.modelScale;
 
 				//replace the original material with the processed based on the model material uuid
 				dicemesh.traverse((child) => {
@@ -1087,7 +1090,9 @@ export class DiceFactory {
 			}
 			else {
 				material = this.createMaterial(scopedTextureCache, baseMaterialCacheString, diceobj, materialData, tileSize);
-				DiceMaterial.materials.get(material.userData.registeredMaterial)?._processMaterial(type, material, appearance);
+				const registered = DiceMaterial.materials.get(material.userData.registeredMaterial);
+				ShaderUtils.addUniforms(material, registered, this.systems.get(appearance.system));
+				registered?._processMaterial(type, material, appearance);
 				//send to the system for processing
 				material = this.systems.get(appearance.system).processMaterial(type, material, appearance);
 				material.onBeforeCompile = ShaderUtils.applyDiceSoNiceShader;
@@ -1212,7 +1217,6 @@ export class DiceFactory {
 			if(materialNormalTex) {
 				mat.normalMap = materialNormalTex;
 				mat.userData.hasMaterialNormalMap = true;
-				mat.userData.detailNormalScale = materialSelected.scopedOptions.detailNormalScale ?? 1.0;
 			}
 		}
 		let font = {
@@ -1373,7 +1377,10 @@ export class DiceFactory {
 				const nScale = Math.max(0.2, Math.min(1.0, (mat.roughness ?? 1) / 0.3));
 				if(mat.userData.hasMaterialNormalMap) {
 					mat.normalScale = new Vector2(nScale, nScale);
-					mat.userData.detailNormalMap = sobelNormalMap;
+					mat.userData.uniforms = {
+						detailNormalMap: { value: sobelNormalMap },
+						detailNormalScale: { value: materialSelected.scopedOptions.detailNormalScale ?? 1.0 }
+					};
 					mat.customProgramCacheKey = () => "dsnDetailNormal";
 				} else {
 					mat.normalMap = sobelNormalMap;

@@ -17,6 +17,7 @@ Hooks.on('diceSoNiceDiceCollide', ({ dice, kind, other, position, strength }) =>
 
 - A hit between two dice calls the hook once, with both dice.
 - `strength` goes from 0 to 1. `position` is in the 3D scene, use `game.dice3d.getScreenPosition(dice)` for the position of the die on screen.
+- `delay` is how late the hit is shown, in seconds. If you show something at `position`, skip it when the delay is above 1/30 s, like Dice So Nice does for its own effects.
 - For the dice of your own dice system only, listen to `DiceSystem.DICE_EVENT_TYPE.COLLIDE` on it.
 - Hits are only computed when someone listens to them: remove your listener with `Hooks.off` when you no longer need it.
 - To play an effect on the hits of a throw, an effect line with `moment: 'collide'` is easier.

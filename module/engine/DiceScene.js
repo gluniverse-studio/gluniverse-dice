@@ -550,13 +550,13 @@ export class DiceScene {
 			let black = this._bloomBlackColor;
 			//a mesh drawn black in the bloom pass (see _darkenNonBloomed): its emissive color doesn't count
 			const bloomLayer = this._bloomLayer;
-			this.scene.traverseVisible(function (object) {
-				if (object.material && object.material.emissive != undefined && !object.material.emissive.equals(black) && (bloomLayer.test(object.layers) || ShaderUtils.hasObjectBloom(object.material))) {
+			if (this.dicefactory.glow) this.scene.traverseVisible(function (object) {
+				if (object.material && (object.material.userData?.glow || (object.material.emissive != undefined && !object.material.emissive.equals(black) && (bloomLayer.test(object.layers) || ShaderUtils.hasObjectBloom(object.material))))) {
 					hasEmissive = true;
 					return;
 				}
 			});
-			if (hasEmissive && this.dicefactory.glow) {
+			if (hasEmissive) {
 				this.scene.traverseVisible(this._darkenNonBloomed.bind(this));
 				this.bloomComposer.render();
 				this.scene.traverseVisible(this._restoreMaterial.bind(this));
@@ -576,9 +576,9 @@ export class DiceScene {
 		}
 	}
 
-	//tabletop objects are out of the bloom layer: a material with the glow edit and an emissive color keeps its own shader, the others are a flat black draw
+	//tabletop objects and effects are out of the bloom layer: a material keeps its own shader with userData.glow, or with the glow edit and an emissive color
 	_objectGlows(material) {
-		return ShaderUtils.hasObjectBloom(material) && !material.emissive.equals(this._bloomBlackColor);
+		return material.userData?.glow || (ShaderUtils.hasObjectBloom(material) && !material.emissive.equals(this._bloomBlackColor));
 	}
 
 	_restoreMaterial(obj) {

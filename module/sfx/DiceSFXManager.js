@@ -98,7 +98,7 @@ export const DiceSFXManager = {
         let id = sfx.specialEffect;
         const moment = sfx.moment ?? "result";
         return new Promise(async (resolve)=>{
-            //two instances of an effect on one die share its material, so an effect doesn't start again on a die where it is still running
+            //an effect doesn't start again on a die where it is still running, the hits of a big roll would stack it
             if(moment !== "result" && DiceSFXManager.isRunning(id, dicemesh))
                 return resolve();
             const starting = { id, dicemesh };

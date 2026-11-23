@@ -2,6 +2,7 @@ import { DiceShapeLibrary } from './DiceShapeLibrary.js';
 import { DiceSFXManager } from '../sfx/DiceSFXManager.js';
 import { DiceSystem } from '../DiceSystem.js';
 import { DiceEvents } from './DiceEvents.js';
+import { BoardDie } from './BoardDie.js';
 import { DiceScene } from './DiceScene.js';
 import { SoundManager } from './SoundManager.js';
 import { DiceMaterial } from '../DiceMaterial.js';
@@ -237,6 +238,7 @@ export class ThrowEngine {
 
 		let dicemesh = await this.dicefactory.create(scopedTextureCache || this.diceScene.renderer.scopedTextureCache, diceobj.type, appearance, diceLibrary);
 		if (!dicemesh) return null;
+		dicemesh.die = new BoardDie(dicemesh);
 
 		dicemesh.castShadow = this.dicefactory.shadows;
 		dicemesh.receiveShadow = this.dicefactory.shadows;
@@ -341,9 +343,11 @@ export class ThrowEngine {
 	}
 
 	playHit(record) {
-		const event = DiceEvents.hit(record, this.meshById);
-		if (!event) return;
-		const { dice, type, result, role, ...hit } = event;
+		const late = this.iteration - record.step;
+		const event = DiceEvents.hit(record, this.meshById, late * this.framerate / this.speed);
+		//a slow frame plays many steps at once: the effect of a hit older than 1/30 s would play away from its die, so we skip it
+		if (!event || late > 2 * this.speed) return;
+		const { dice, type, result, role, delay, ...hit } = event;
 		const played = [];
 		if (this.throwDice.has(dice)) {
 			for (const sfx of dice.specialEffects ?? []) {

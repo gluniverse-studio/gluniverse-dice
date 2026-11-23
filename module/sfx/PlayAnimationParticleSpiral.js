@@ -23,6 +23,7 @@ export class PlayAnimationParticleSpiral extends DiceSFX {
             blendEquation: AddEquation,
             fog: true
         });
+        material.userData.glow = true;
         PlayAnimationParticleSpiral.sprite = new Sprite(material);
         game.audio.pending.push(function(){
             foundry.audio.AudioHelper.preloadSound(PlayAnimationParticleSpiral.sound);

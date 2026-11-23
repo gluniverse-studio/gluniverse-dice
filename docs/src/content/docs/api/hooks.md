@@ -103,6 +103,7 @@ Called for every die on the board, whatever its dice system, thrown or persisten
 * `diceSoNiceDiceResult`: a die finishes rolling.
 * `diceSoNiceDiceClick`: a die is clicked.
 * `diceSoNiceDiceDespawn`: a die leaves the board.
+* `diceSoNiceDiceFrame`: before each frame Dice So Nice renders, for each die on the board. See [Every frame](/foundryvtt-dice-so-nice/api/events/#every-frame).
 ```javascript
 Hooks.on('diceSoNiceDiceSpawn', (event) => {
     console.log(event.dice);

@@ -101,6 +101,8 @@ These effects start right away, without the short delay of the effects played at
 
 An effect does not start again on a die where it is still running: if your effect lasts longer than the time between two hits, the hits in between play nothing.
 
+On a slow computer, a hit can be shown late. Its effect is skipped when it would start more than 1/30 s after the hit, because the die has already moved away from where it hit. The next hits of the die still play it.
+
 Keep the effects played on hits short: on a big roll, the dice hit things many times.
 
 ## Triggering a special effect
@@ -157,6 +159,8 @@ Then, you need to override at least the `init` and `play` methods:
 - `this.moment` is when the effect plays: `"result"`, `"throw"` or `"collide"`.
 - `this.hit` is set when the effect plays on a hit: `{ kind, other, position, strength }`, the fields of a [hit](/foundryvtt-dice-so-nice/api/events/#hits).
 - `this.moment` and `this.hit` are set before `play()`, they are not set yet in the constructor.
+- `this.dicemesh.die` has the `type`, the `result` and the `role` of the die, see [The die object](/foundryvtt-dice-so-nice/api/events/#the-die-object).
+- To change how the die looks, change `this.dicemesh.die.isolateMaterial()`, its own copy of its material: the other dice keep their look. Put back what you changed when your effect ends.
 - In `render()`, `this.dicemesh.parent.position` is where the die is. It moves every frame while the die rolls.
 - `this.box.dicefactory.baseScale` is the edge of a standard d6 in the 3D scene. The dice are bigger in a bigger window or with a bigger dice scale in the player's settings, so size what you add from it.
 
@@ -222,6 +226,18 @@ Hooks.once('diceSoNiceReady', (dice3d) => {
     dice3d.addSFXMode(MyEmbers);
     dice3d.addSFXDefaults([{ diceType: '*', role: 'fire', onResult: ['*'], moment: 'throw', specialEffect: 'MyEmbers' }]);
 });
+```
+
+### Making your effect glow
+
+With **Glowing Lights** on, the meshes, sprites, points and lines your effect adds to the scene don't glow. To make them glow with their own colors, like the particles of the Sparkles and Spiral effects, set `userData.glow` on their material. For the embers above:
+
+```javascript
+static async init() {
+    this.geometry = new SphereGeometry(1);
+    this.material = new MeshBasicMaterial({ color: 0xff6600 });
+    this.material.userData.glow = true;
+}
 ```
 
 ### Shaking the dice

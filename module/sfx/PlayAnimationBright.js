@@ -1,6 +1,5 @@
 import { Timer, Color } from 'three';
 import { DiceSFX } from './DiceSFX.js';
-import { ShaderUtils } from '../engine/ShaderUtils';
 
 export class PlayAnimationBright extends DiceSFX {
     static id = "PlayAnimationBright";
@@ -11,7 +10,6 @@ export class PlayAnimationBright extends DiceSFX {
     /**@override init */
     static async init() {
         PlayAnimationBright.brightColor = new Color(0.5,0.5,0.5);
-        this.glowingMesh=null;
         game.audio.pending.push(function(){
             foundry.audio.AudioHelper.preloadSound(PlayAnimationBright.sound);
         }.bind(this));
@@ -19,34 +17,17 @@ export class PlayAnimationBright extends DiceSFX {
 
     /**@override play */
     async play() {
-        if(!this.dicemesh.material && this.dicemesh.userData.glow){
-            //We check if there's a glow target specified
-            this.dicemesh.traverse(object => {
-                if (object.userData && object.userData.name && object.userData.name === this.dicemesh.userData.glow) this.glowingMesh=object;
-            });
-        } else if(this.dicemesh.material){
-            this.glowingMesh=this.dicemesh;
-        } else {
+        const die = this.dicemesh.die;
+        //a 3D model glows through the part named in its glow field
+        if(!die || (!this.dicemesh.material && !this.dicemesh.userData.glow))
             return false;
-        }
-        if(!this.glowingMesh.material.emissiveMap)
+        if(!die._material()?.emissiveMap)
             return false;
+        this.material = die.isolateMaterial();
+        if(!this.material)
+            return false;
+        this.look = die._lookOf(this.material);
         this.timer = new Timer();
-        this.baseColor = this.glowingMesh.material.emissive.clone();
-        this.baseMaterial = this.glowingMesh.material;
-        //clone() copies userData through JSON: textures become plain objects and their canvas gets png encoded
-        const userData = this.baseMaterial.userData;
-        this.baseMaterial.userData = {};
-        this.glowingMesh.material = this.baseMaterial.clone();
-        this.baseMaterial.userData = userData;
-        this.glowingMesh.material.userData = {...userData};
-        //swap to full emissive map so bright SFX lights all labels
-        if (userData.emissiveMapFull) {
-            this.glowingMesh.material.emissiveMap = userData.emissiveMapFull;
-        }
-        this.glowingMesh.material.onBeforeCompile = ShaderUtils.applyDiceSoNiceShader;
-        //prevent a shader recompile
-        this.glowingMesh.material.customProgramCacheKey = this.baseMaterial.customProgramCacheKey;
         foundry.audio.AudioHelper.play({
             src: PlayAnimationBright.sound,
             volume: this.volume
@@ -63,15 +44,16 @@ export class PlayAnimationBright extends DiceSFX {
             this.destroy();
         } else {
             let val = (Math.sin(2 * Math.PI * (x - 1/4)) + 1) / 2;
-            this.glowingMesh.material.emissive.copy(this.baseColor);
-            this.glowingMesh.material.emissive.lerp(PlayAnimationBright.brightColor, val);
+            //full emissive map so bright SFX lights all labels
+            this.material.emissiveMap = this.look.userData.emissiveMapFull ?? this.look.emissiveMap;
+            this.material.emissive.copy(this.look.emissive);
+            this.material.emissive.lerp(PlayAnimationBright.brightColor, val);
         }
     }
 
     destroy(){
-        let sfxMaterial = this.glowingMesh.material;
-        this.glowingMesh.material = this.baseMaterial;
-        sfxMaterial.dispose();
+        this.material.emissive.copy(this.look.emissive);
+        this.material.emissiveMap = this.look.emissiveMap;
         this.destroyed = true;
     }
 }

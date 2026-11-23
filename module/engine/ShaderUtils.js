@@ -7,7 +7,25 @@ export class ShaderUtils {
 	static OBJECT_BLOOM_TYPES = new Set(["MeshStandardMaterial", "MeshPhysicalMaterial", "MeshPhongMaterial", "MeshLambertMaterial", "MeshToonMaterial"]);
 	static _objectBloomMaterials = new WeakSet();
 
+	static copyUniformValue(value) {
+		if (value?.isTexture) return value;
+		return value?.clone?.() ?? value;
+	}
+
+	static addUniforms(material, ...owners) {
+		for (const owner of owners) {
+			for (const [name, value] of owner?._uniforms ?? []) {
+				material.userData.uniforms ??= {};
+				material.userData.uniforms[name] = { value: ShaderUtils.copyUniformValue(value) };
+			}
+		}
+	}
+
 	static applyDiceSoNiceShader(shader) {
+
+		//before the callbacks, so they find them in shader.uniforms
+		for (const [name, uniform] of Object.entries(this.userData.uniforms ?? {}))
+			shader.uniforms[name] = uniform;
 
         if(this.emissive !== undefined && game.dice3d.DiceFactory.realisticLighting) {
             ShaderUtils.selectiveBloomShaderFragment(shader);
@@ -26,14 +44,11 @@ export class ShaderUtils {
             ShaderUtils.glassMaskShaderFragment(shader);
         }
 
-        if (this.userData.modelScaleUniform) {
-            shader.uniforms.dsnModelScale = this.userData.modelScaleUniform;
+        if (this.userData.uniforms?.dsnModelScale) {
             ShaderUtils.modelScaleShaderFragment(shader);
         }
 
-        if (this.userData.detailNormalMap) {
-            shader.uniforms.detailNormalMap = { value: this.userData.detailNormalMap };
-            shader.uniforms.detailNormalScale = { value: this.userData.detailNormalScale ?? 1.0 };
+        if (this.userData.uniforms?.detailNormalMap) {
             shader.uniforms.normalMapUvOffset = { value: this.normalMap?.offset ?? new Vector2(0, 0) };
             shader.uniforms.normalMapUvRepeat = { value: this.normalMap?.repeat ?? new Vector2(1, 1) };
             ShaderUtils.normalBlendingShaderFragment(shader);

@@ -176,4 +176,21 @@ tower.on(TabletopObject.OBJECT_EVENT_TYPE.CLICK, () => {
 
 - With **Glowing Lights** on, the `emissive` color and the `emissiveMap` of a `MeshStandardMaterial`, `MeshPhysicalMaterial`, `MeshPhongMaterial`, `MeshLambertMaterial` or `MeshToonMaterial` glow like the dice. A mesh with another material does not glow, and it hides the glow of the dice behind it.
 - The materials are checked when the model is set: if you give a mesh another material or add a mesh later, call `setModel(object.model)`, which also works for a model file without loading it again. To turn a light on and off, changing its `emissive` color is enough.
+- Sprites, points, lines and meshes with another material have no emissive color. To make one glow with its own colors, set `userData.glow` on its material, like the flame below.
 - The board uses a logarithmic depth buffer. If you write your own `ShaderMaterial`, include the `logdepthbuf` chunks of three.js, or your mesh is drawn at the wrong depth.
+
+A flame that glows, for the candle of the [Model](#model) section:
+
+```javascript
+import { AdditiveBlending, Sprite, SpriteMaterial, TextureLoader } from '../dice-so-nice/libs/three.module.min.js';
+
+const flame = new Sprite(new SpriteMaterial({
+    map: new TextureLoader().load('modules/my-module/textures/flame.webp'),
+    blending: AdditiveBlending,
+    depthWrite: false
+}));
+flame.material.userData.glow = true;
+flame.scale.set(0.5, 0.8, 1);
+flame.position.y = 1.4;
+wax.add(flame);
+```

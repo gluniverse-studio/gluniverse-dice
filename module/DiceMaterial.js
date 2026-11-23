@@ -31,6 +31,7 @@ export class DiceMaterial extends DiceSettings {
         this._animated = false;
         this._impactSounds = null;
         this._weight = 1;
+        this._uniforms = new Map();
 
         this._registeredProcessMaterialCallbacks = [];
         this._registeredBeforeShaderCompileCallbacks = [];
@@ -133,6 +134,19 @@ export class DiceMaterial extends DiceSettings {
      */
     setWeight(weight) {
         this._weight = weight;
+        return this;
+    }
+
+    /**
+     * Add a uniform to the three.js material of the dice using this material, with a value that can be different on each die.
+     * It is already in shader.uniforms when your shader callback is called, declare it in your GLSL.
+     * Its value is in material.userData.uniforms[name].value. Change it for one die on dice.die.isolateMaterial().
+     * @param {string} name - name of the uniform in your shader, ex: "flare"
+     * @param {*} value - its default value: a number, a three.js Color, Vector or Matrix, or a texture
+     * @return {DiceMaterial} this material, for chaining
+     */
+    addUniform(name, value) {
+        this._uniforms.set(name, value);
         return this;
     }
 

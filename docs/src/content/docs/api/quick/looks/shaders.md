@@ -29,6 +29,7 @@ Hooks.once('diceSoNiceReady', (dice3d) => {
 - The `appearance` argument holds the player's settings, including your own system settings.
 - If your shader is animated, call `mySystem.setAnimated()`. Without it, the animation freezes when the dice are at rest.
 - Animation mixers found on a mesh or a material are updated in the render loop.
+- `mySystem.addUniform('flare', 0)` adds a uniform that each die can change on its own material, see [Values for each die](/foundryvtt-dice-so-nice/api/materials/#values-for-each-die).
 - To create a material players can use with any dice, see [Add a dice material](/foundryvtt-dice-so-nice/api/quick/looks/materials/).
 
 ## Full documentation

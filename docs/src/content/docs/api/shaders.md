@@ -66,6 +66,12 @@ If your shader uses a setting, prefer a uniform. Writing the value directly in t
 shader.uniforms.glowStrength = { value: appearance.systemSettings.glowStrength / 100 };
 ```
 
+If the value of a uniform can be different on each die, add it with `addUniform` on your system instead of creating it in your callback. It is already in `shader.uniforms` when your callback is called, and a die can then change it on its own material, see [Values for each die](/foundryvtt-dice-so-nice/api/materials/#values-for-each-die).
+
+```js
+myDSNSystem.addUniform('flare', 0);
+```
+
 ## Materials
 The same two callbacks and `setAnimated()` are also available on a [custom material](/foundryvtt-dice-so-nice/api/materials/#custom-shaders). The callbacks of the material are called before the ones of the dice system.
 
@@ -74,6 +80,6 @@ Should your shader modification in `registerBeforeShaderCompileCallback` need a 
 By default, Dice So Nice will use the uncompiled fragmentShader and vertexShader strings as the key.
 
 ## Animations
-On top of shader animations, Dice So Nice will also call in its render loop the update method of any ThreeJS [AnimationMixer](https://threejs.org/docs/index.html#api/en/animation/AnimationMixer) found on a mesh, a material or the model of a [tabletop object](/foundryvtt-dice-so-nice/api/tabletop-objects/#animation).
+On top of shader animations, Dice So Nice will also call in its render loop the update method of any ThreeJS [AnimationMixer](https://threejs.org/docs/index.html#api/en/animation/AnimationMixer) found on a mesh, a material or the model of a [tabletop object](/foundryvtt-dice-so-nice/api/tabletop-objects/#animation). A mixer on a material doesn't animate a die that has its own material.
 
-Keep in mind that a material can be shared by multiple dice mesh as long as they share the exact same `appearance`, system settings included.
+Keep in mind that a material can be shared by multiple dice mesh as long as they share the exact same `appearance`, system settings included. To change one die only, give it its [own material](/foundryvtt-dice-so-nice/api/materials/#values-for-each-die).

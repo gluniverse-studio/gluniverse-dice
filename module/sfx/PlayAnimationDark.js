@@ -1,6 +1,5 @@
 import { Timer, Color } from 'three';
 import { DiceSFX } from './DiceSFX.js';
-import { ShaderUtils } from '../engine/ShaderUtils';
 
 export class PlayAnimationDark extends DiceSFX {
     static id = "PlayAnimationDark";
@@ -18,28 +17,14 @@ export class PlayAnimationDark extends DiceSFX {
 
     /**@override play */
     async play() {
-        if(!this.dicemesh.material && this.dicemesh.userData.glow){
-            //We check if there's a glow target specified
-            this.dicemesh.traverse(object => {
-                if (object.userData && object.userData.name && object.userData.name === this.dicemesh.userData.glow) this.glowingMesh=object;
-            });
-        } else if(this.dicemesh.material){
-            this.glowingMesh=this.dicemesh;
-        } else {
+        const die = this.dicemesh.die;
+        if(!die || (!this.dicemesh.material && !this.dicemesh.userData.glow))
             return false;
-        }
+        this.material = die.isolateMaterial();
+        if(!this.material)
+            return false;
+        this.look = die._lookOf(this.material);
         this.timer = new Timer();
-        this.baseColor = this.glowingMesh.material.color.clone();
-        this.baseMaterial = this.glowingMesh.material;
-        //clone() copies userData through JSON: textures become plain objects and their canvas gets png encoded
-        const userData = this.baseMaterial.userData;
-        this.baseMaterial.userData = {};
-        this.glowingMesh.material = this.baseMaterial.clone();
-        this.baseMaterial.userData = userData;
-        this.glowingMesh.material.userData = {...userData};
-        this.glowingMesh.material.onBeforeCompile = ShaderUtils.applyDiceSoNiceShader;
-        //prevent a shader recompile
-        this.glowingMesh.material.customProgramCacheKey = this.baseMaterial.customProgramCacheKey;
         foundry.audio.AudioHelper.play({
 			src: PlayAnimationDark.sound,
             volume: this.volume
@@ -57,15 +42,13 @@ export class PlayAnimationDark extends DiceSFX {
         } else {
             let val = 0.05172144 + 9.269017*x - 26.55545*x**2 + 26.19969*x**3 - 8.977907*x**4;
             val = Math.min(Math.max(val, 0), 1);
-            this.glowingMesh.material.color.copy(this.baseColor);
-            this.glowingMesh.material.color.lerp(PlayAnimationDark.darkColor, val);
+            this.material.color.copy(this.look.color);
+            this.material.color.lerp(PlayAnimationDark.darkColor, val);
         }
     }
 
     destroy(){
-        let sfxMaterial = this.glowingMesh.material;
-        this.glowingMesh.material = this.baseMaterial;
-        sfxMaterial.dispose();
+        this.material.color.copy(this.look.color);
         this.destroyed = true;
     }
 }
