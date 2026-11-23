@@ -59,7 +59,7 @@ export class DiceEvents {
         const other = DiceEvents._other(record, meshById);
         if (record.kind === "object") {
             if (!other) return null;
-            game.dice3d.tabletopObjects.hit(other, dicemesh, record);
+            game.dice3d.tabletopObjects.hit(other, dicemesh, record, delay);
         } else if (other && !other.die?.onBoard) return null;
         const event = { dice: dicemesh, ...DiceEvents.die(dicemesh), kind: record.kind, other, position: new Vector3(...record.position), strength: record.strength, delay };
         const COLLIDE = DiceSystem.DICE_EVENT_TYPE.COLLIDE;

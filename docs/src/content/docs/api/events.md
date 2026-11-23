@@ -108,7 +108,7 @@ A `COLLIDE` event is triggered each time a die hits something, while it rolls or
 - **other** is the other die for a hit between two dice, the `TabletopObject` for a hit on a tabletop object, `null` otherwise
 - **position** is the contact point in the 3D scene, a three.js `Vector3`
 - **strength** is how hard the hit was, from 0 to 1. A hit that sounds loud is a strong hit
-- **delay** is how late the hit is shown, in seconds, ex: `0.017`. On a slow computer, one frame can show several hits at once, some of them late. Dice So Nice skips its own effects for a hit with a delay above 1/30 s, because the die has already moved away from where it hit
+- **delay** is how late the hit is shown, in seconds, ex: `0.017`. On a slow computer, one frame can show several hits at once, some of them late. Dice So Nice skips its own effects for a hit with a delay above 1/15 s, because the die has already moved away from where it hit
 
 ```js
 Hooks.on('diceSoNiceDiceCollide', ({ dice, kind, other, position, strength }) => {

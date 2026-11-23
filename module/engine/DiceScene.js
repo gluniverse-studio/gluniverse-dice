@@ -541,17 +541,19 @@ export class DiceScene {
 
 		this.finalComposer.addPass(this.gammaPass);
 
+		//a mesh drawn black in the bloom pass (see _darkenNonBloomed): its emissive color doesn't count
+		const black = this._bloomBlackColor;
+		const bloomLayer = this._bloomLayer;
+		const glows = (material, object) => material.userData?.glow || (material.emissive != undefined && !material.emissive.equals(black) && (bloomLayer.test(object.layers) || ShaderUtils.hasObjectBloom(material)));
+
 		//set the compositor render delegate
 		this.compositorRender = () => {
 			game.dice3d.uniforms.globalBloom.value = 1;
 			if (!this.finalComposer) return;
 
 			let hasEmissive = false;
-			let black = this._bloomBlackColor;
-			//a mesh drawn black in the bloom pass (see _darkenNonBloomed): its emissive color doesn't count
-			const bloomLayer = this._bloomLayer;
 			if (this.dicefactory.glow) this.scene.traverseVisible(function (object) {
-				if (object.material && (object.material.userData?.glow || (object.material.emissive != undefined && !object.material.emissive.equals(black) && (bloomLayer.test(object.layers) || ShaderUtils.hasObjectBloom(object.material))))) {
+				if (object.material && (object.material.isMaterial ? glows(object.material, object) : Array.isArray(object.material) && object.material.some(material => glows(material, object)))) {
 					hasEmissive = true;
 					return;
 				}
@@ -572,7 +574,9 @@ export class DiceScene {
 	_darkenNonBloomed(obj) {
 		if ((obj.isMesh || obj.isLine || obj.isPoints || obj.isSprite) && this._bloomLayer.test(obj.layers) === false && !this._objectGlows(obj.material)) {
 			this._bloomMaterials[obj.uuid] = obj.material;
-			obj.material = obj.isMesh ? this._bloomDarkMaterial : this._bloomHiddenMaterial;
+			if (!obj.isMesh) obj.material = this._bloomHiddenMaterial;
+			else if (obj.material.isMaterial) obj.material = this._bloomDarkMaterial;
+			else obj.material = obj.material.map(material => this._objectGlows(material) ? material : this._bloomDarkMaterial);
 		}
 	}
 

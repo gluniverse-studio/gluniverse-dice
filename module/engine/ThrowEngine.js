@@ -84,6 +84,8 @@ export class ThrowEngine {
 		const dist = Math.hypot(vector.x, vector.y);
 		const boost = launch.strength * ThrowLaunch.force(this.throwingForce) * dist;
 		const walls = launch.from ? { min: this.diceScene.areaToWorld({ x: 0, y: 0 }), max: this.diceScene.areaToWorld({ x: 1, y: 1 }) } : null;
+		//the roll area is not centered on 0 when its margins are not the same, like with the chat column on the right
+		const center = this.diceScene.areaToWorld({ x: 0.5, y: 0.5 });
 
 		for (let i = 0; i < notationVectors.dice.length; i++) {
 
@@ -110,6 +112,8 @@ export class ThrowEngine {
 
 				let projector = Math.abs(vec.x / vec.y);
 				if (projector > 1.0) pos.z /= projector; else pos.x *= projector;
+				pos.x += center.x;
+				pos.z += center.z;
 			}
 
 
@@ -345,8 +349,8 @@ export class ThrowEngine {
 	playHit(record) {
 		const late = this.iteration - record.step;
 		const event = DiceEvents.hit(record, this.meshById, late * this.framerate / this.speed);
-		//a slow frame plays many steps at once: the effect of a hit older than 1/30 s would play away from its die, so we skip it
-		if (!event || late > 2 * this.speed) return;
+		//a slow frame plays many steps at once: the effect of a hit older than 1/15 s would play away from its die, so we skip it
+		if (!event || late > 4 * this.speed) return;
 		const { dice, type, result, role, delay, ...hit } = event;
 		const played = [];
 		if (this.throwDice.has(dice)) {
@@ -756,6 +760,7 @@ export class ThrowEngine {
 
 			delete dicemesh.sim;
 			delete dicemesh.persistentThrow;
+			dicemesh.die._keepsResult = true;
 		}
 		if (landedBinds.length) game.dice3d?.pendingThrows?.noteBindsLanded(landedBinds);
 		return Promise.all(promises);

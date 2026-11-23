@@ -23,7 +23,7 @@ export class PlayAnimationDark extends DiceSFX {
         this.material = die.isolateMaterial();
         if(!this.material)
             return false;
-        this.look = die._lookOf(this.material);
+        this.start = die._holdValues("color", () => this.material.color.clone());
         this.timer = new Timer();
         foundry.audio.AudioHelper.play({
 			src: PlayAnimationDark.sound,
@@ -42,13 +42,14 @@ export class PlayAnimationDark extends DiceSFX {
         } else {
             let val = 0.05172144 + 9.269017*x - 26.55545*x**2 + 26.19969*x**3 - 8.977907*x**4;
             val = Math.min(Math.max(val, 0), 1);
-            this.material.color.copy(this.look.color);
+            this.material.color.copy(this.start);
             this.material.color.lerp(PlayAnimationDark.darkColor, val);
         }
     }
 
     destroy(){
-        this.material.color.copy(this.look.color);
+        if(!this.destroyed && this.dicemesh.die._releaseValues("color"))
+            this.material.color.copy(this.start);
         this.destroyed = true;
     }
 }

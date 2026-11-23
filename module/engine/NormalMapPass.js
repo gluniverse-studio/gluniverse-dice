@@ -13,8 +13,7 @@ import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 
 export class NormalMapPass {
 
-	//the steps of the javascript filter we had before: 3 blurs then a sobel, each one clamped at the edges of the canvas.
-	///!\ Its first two vertical blurs were done in place, each row reading the row above already blurred. The dice look like that since 6.0, so we keep it /!\
+	///!\ The first two vertical blurs are done in place, each row reading the row above already blurred. The dice look like that since 6.0, so we keep it /!\
 	static STEPS = {
 		x: ["blur", "blur", "blur"],
 		y: ["blurInPlace", "blurInPlace", "blur"]
@@ -32,7 +31,8 @@ export class NormalMapPass {
 		slope: a => a.map((c, i) => a[Math.min(i + 1, a.length - 1)] - a[Math.max(i - 1, 0)])
 	};
 
-	static _pass = null;
+	//one pass for each renderer: a renderer that draws a material or a texture adds its dispose listener to it, a pass shared by all of them would keep every replaced renderer
+	static _passes = new WeakMap();
 
 	//the filter is a kernel along x times a kernel along y, with other weights close to the edges because each step clamps there. We find them by filtering a single white pixel
 	static _kernels(steps, size = 64, epsilon = 1e-6) {
@@ -107,7 +107,7 @@ export class NormalMapPass {
 			depthWrite: false,
 			blending: NoBlending
 		});
-		//the height of the pixel is taken off before the sums, so a flat area gets a slope of exactly 0 like with the javascript filter: its normal is at 127.5, the smallest error rounds it the other way
+		//the height of the pixel is taken off before the sums, so a flat area gets a slope of exactly 0: its normal is at 127.5, the smallest error rounds it the other way
 		const alongX = material("DiceSoNiceNormalMapX", /* glsl */`
 			uniform highp sampler2D bump;
 			void main() {
@@ -165,7 +165,8 @@ export class NormalMapPass {
 	}
 
 	static _draw(renderer, bumpTexture, strength, normalMap) {
-		const pass = NormalMapPass._pass ??= NormalMapPass._create();
+		let pass = NormalMapPass._passes.get(renderer);
+		if (!pass) NormalMapPass._passes.set(renderer, pass = NormalMapPass._create());
 		const { width, height, data } = normalMap.image;
 		const lines = new WebGLRenderTarget(width, height, { depthBuffer: false, generateMipmaps: false });
 		const normals = new WebGLRenderTarget(width, height, { depthBuffer: false, generateMipmaps: false });

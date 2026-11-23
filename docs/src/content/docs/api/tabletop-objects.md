@@ -135,6 +135,7 @@ The event has the following attributes:
 - **dice** is the mesh of the die
 - **strength** goes from 0 to 1, like the volume of an impact sound
 - **position** is the point of contact in the 3D scene, a three.js `Vector3`
+- **delay** is how late the hit is shown, in seconds, like in the [COLLIDE event](/foundryvtt-dice-so-nice/api/events/#hits) of the die: above 1/15 s, the die has already moved away from where it hit
 
 The [`diceSoNiceDiceCollide` hook](/foundryvtt-dice-so-nice/api/events/#hits) also gets these hits, with `kind` set to `"object"` and your object in `other`.
 

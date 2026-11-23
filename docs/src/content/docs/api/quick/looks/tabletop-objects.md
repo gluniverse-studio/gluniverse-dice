@@ -25,7 +25,7 @@ Hooks.once('diceSoNiceReady', (dice3d) => {
 
 ## Hits
 
-The `HIT` event comes when a die hits your object, at the moment the hit is displayed on screen. It has the die (`dice`), the `strength` of the hit from 0 to 1, and the point of contact (`position`).
+The `HIT` event comes when a die hits your object, at the moment the hit is displayed on screen. It has the die (`dice`), the `strength` of the hit from 0 to 1, the point of contact (`position`), and how late the hit is shown in seconds (`delay`).
 
 ## Next steps
 

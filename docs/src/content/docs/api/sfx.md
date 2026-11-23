@@ -101,7 +101,7 @@ These effects start right away, without the short delay of the effects played at
 
 An effect does not start again on a die where it is still running: if your effect lasts longer than the time between two hits, the hits in between play nothing.
 
-On a slow computer, a hit can be shown late. Its effect is skipped when it would start more than 1/30 s after the hit, because the die has already moved away from where it hit. The next hits of the die still play it.
+On a slow computer, a hit can be shown late. Its effect is skipped when it would start more than 1/15 s after the hit, because the die has already moved away from where it hit. The next hits of the die still play it.
 
 Keep the effects played on hits short: on a big roll, the dice hit things many times.
 

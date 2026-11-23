@@ -410,7 +410,7 @@ r.dice[0].options.appearance = { colorset: 'fire' };
 r.dice[1].options.appearance = { colorset: 'ice' };
 r.toMessage();
 
-let r = await new Roll('3d8').evaluate();
+r = await new Roll('3d8').evaluate();
 r.options.appearance = { colorset: 'fire' };
 r.toMessage();
 ```

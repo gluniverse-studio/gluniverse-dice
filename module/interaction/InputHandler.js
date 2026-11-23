@@ -115,7 +115,9 @@ export class InputHandler {
 			this.diceScene.raycaster.setFromCamera(this.mouse.pos, this.diceScene.camera);
 			const intersects = this.diceScene.raycaster.intersectObjects([...this.throwEngine.diceList, ...this.throwEngine.deadDiceList, ...persistentDiceList], true);
 			const picked = this.pickObject?.(this.diceScene.raycaster);
-			if (picked && !(intersects[0]?.distance < picked.distance)) {
+			//the raycaster also hits the persistent dice hidden by the persistent dice view
+			const visibleDie = picked && intersects.find(hit => this.findRootObject(hit.object)?.parent?.visible !== false);
+			if (picked && !(visibleDie?.distance < picked.distance)) {
 				this.hoveredObject = picked;
 				this.hoveredDie = null;
 			}
@@ -275,11 +277,14 @@ export class InputHandler {
 	async onMouseDown(event, ndc) {
 		this.mouse.pos.x = ndc.x;
 		this.mouse.pos.y = ndc.y;
+		//the release of a press on an object is lost when a throw starts before it
+		this.mouse.objectDown = false;
 		this.hoveredDie = null;
 		this.hoveredObject = null;
 		this.findHoveredDie();
 
-		if (this.hoveredObject) {
+		//the right and middle buttons go to the game canvas: a right drag that starts over the object pans the scene
+		if (this.hoveredObject && event.button === 0) {
 			event.stopPropagation();
 			event.preventDefault();
 			this.mouse.objectDown = true;

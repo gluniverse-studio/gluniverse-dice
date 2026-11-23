@@ -118,7 +118,7 @@ export class TabletopObjects {
         this._updateListeners();
     }
 
-    hit(object, dice, record) {
+    hit(object, dice, record, delay) {
         const soundManager = this.readyBox?.soundManager;
         if (object.impactSounds && soundManager) {
             const muted = soundManager.muteSoundSecretRolls && dice.options?.secret;
@@ -126,7 +126,7 @@ export class TabletopObjects {
             soundManager.playObjectSound(object.impactSounds, muted ? 0 : Math.max(record.strength, 0.2));
         }
         if (object._hasListeners(TabletopObject.OBJECT_EVENT_TYPE.HIT))
-            object._fire(TabletopObject.OBJECT_EVENT_TYPE.HIT, { object, dice, strength: record.strength, position: new Vector3(...record.position) });
+            object._fire(TabletopObject.OBJECT_EVENT_TYPE.HIT, { object, dice, strength: record.strength, position: new Vector3(...record.position), delay });
     }
 
     pick(raycaster) {
@@ -206,7 +206,8 @@ export class TabletopObjects {
         object._root.clear();
         if (model) {
             model.traverse(node => {
-                if (node.isMesh) ShaderUtils.addObjectBloom(node.material);
+                if (!node.isMesh) return;
+                for (const material of [node.material].flat()) ShaderUtils.addObjectBloom(material);
             });
             object._root.add(model);
         }

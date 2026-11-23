@@ -11,6 +11,7 @@ export class BoardDie {
 		this._onBoard = false;
 		this._own = null;
 		this._ended = false;
+		this._keepsResult = false;
 	}
 
 	/**
@@ -34,9 +35,9 @@ export class BoardDie {
 	 * @type {number|null}
 	 */
 	get result() {
-		//a persistent die has no result once its throw is over: it can be moved or knocked over on the table
+		//a persistent die has no result once its throw is over and its landing effects have started: it can be moved or knocked over on the table
 		const mesh = this._mesh;
-		if (mesh.options?.ghost || (mesh.userData.persistent && !mesh.persistentThrow)) return null;
+		if (mesh.options?.ghost || (mesh.userData.persistent && !mesh.persistentThrow && !this._keepsResult)) return null;
 		return mesh.forcedResult ?? null;
 	}
 
@@ -52,44 +53,70 @@ export class BoardDie {
 	 * Give this die its own copy of its material, so a change only shows on this die. Later calls return the same one.
 	 * The copy uses the same shader program and the same textures: change its values, not its shader.
 	 * On a 3D model die, each material of the model gets its copy, and the one of the glow part (or of the first mesh) is returned.
+	 * That part gets a copy of its own, a change on it doesn't show on the other meshes of the model.
 	 * @return {Material|null} the three.js material of this die, null once the die has left the board
 	 */
 	isolateMaterial() {
 		if (this._ended) return null;
 		if (!this._own) {
 			this._own = new Map();
+			const copies = new Map();
+			const glowPart = this._glowPart();
 			this._mesh.traverse(object => {
 				//only the materials made by Dice So Nice: a package can add its own meshes to the die
 				if (!object.isMesh || object.material?.onBeforeCompile !== ShaderUtils.applyDiceSoNiceShader) return;
-				if (!this._own.has(object.material)) this._own.set(object.material, BoardDie._copyMaterial(object.material));
-				object.material = this._own.get(object.material);
+				const look = object.material;
+				let own = object === glowPart ? null : copies.get(look);
+				if (!own) {
+					own = BoardDie._copyMaterial(look);
+					this._own.set(own, look);
+					if (object !== glowPart) copies.set(look, own);
+				}
+				object.material = own;
 			});
 		}
 		return this._material();
 	}
 
-	_material() {
+	_glowPart() {
 		const mesh = this._mesh;
-		if (mesh.material) return mesh.material;
+		if (mesh.material) return mesh;
 		let found = null;
 		if (mesh.userData.glow) mesh.traverse(object => { if (!found && object.userData?.name === mesh.userData.glow) found = object; });
 		if (!found) mesh.traverse(object => { if (!found && object.isMesh) found = object; });
-		return found?.material ?? null;
+		return found;
+	}
+
+	_material() {
+		return this._glowPart()?.material ?? null;
 	}
 
 	_lookOf(material) {
-		for (const [look, own] of this._own ?? []) {
-			if (own === material) return look;
-		}
-		return material;
+		return this._own?.get(material) ?? material;
 	}
 
 	_ownMaterials() {
-		return [...(this._own ?? [])];
+		return [...(this._own ?? [])].map(([own, look]) => [look, own]);
+	}
+
+	//two effects on one value of a die both start from what it was before the first one, and only the last one to end puts it back
+	_holdValues(name, read) {
+		const held = (this._held ??= {})[name] ??= { values: read(), count: 0 };
+		held.count++;
+		return held.values;
+	}
+
+	_releaseValues(name) {
+		const held = this._held[name];
+		if (--held.count > 0) return false;
+		delete this._held[name];
+		return true;
 	}
 
 	_makeTransparent(own) {
 		own.transparent = true;
+		//three.js only looks for another program when the version of the material changes: a copy already drawn would stay opaque
+		own.needsUpdate = true;
 		const look = this._lookOf(own);
 		if (BoardDie._transparentCopies.has(look)) return;
 		BoardDie._transparentCopies.set(look, own);
@@ -99,11 +126,10 @@ export class BoardDie {
 	_end() {
 		this._ended = true;
 		if (!this._own) return;
-		const looks = new Map(this._ownMaterials().map(([look, own]) => [own, look]));
 		this._mesh.traverse(object => {
-			if (looks.has(object.material)) object.material = looks.get(object.material);
+			if (this._own.has(object.material)) object.material = this._own.get(object.material);
 		});
-		for (const [own, look] of looks) {
+		for (const [own, look] of this._own) {
 			if (BoardDie._transparentCopies.get(look) !== own) own.dispose();
 		}
 		this._own.clear();

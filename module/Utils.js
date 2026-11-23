@@ -13,10 +13,12 @@ export class Utils {
     static removeTicker(fn) {
         let ticker = canvas.app.ticker;
         let listener = ticker._head.next;
+        let removed = false;
 
         while (listener) {
             if (listener.fn === fn) {
                 listener = listener.destroy();
+                removed = true;
             }
             else {
                 listener = listener.next;
@@ -26,7 +28,7 @@ export class Utils {
         if (!ticker._head.next) {
             ticker._cancelIfNeeded();
         }
-        return ticker;
+        return removed;
     }
 
     static DATA_FORMAT_VERSION = "6.4";

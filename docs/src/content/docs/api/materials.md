@@ -142,7 +142,7 @@ Note 1: Change the values of the copy, not its shader. Adding or removing a map,
 
 Note 2: Set the value of a look in your process callback, not in your shader callback: the shader callback is called again for the copy of a die, and it would overwrite the value of the die.
 
-Note 3: A die with its own material no longer follows what you change later on the material of its look. On a 3D model die, each material of the model gets its own copy, and the one returned is the material of its glow part, or of its first mesh.
+Note 3: A die with its own material no longer follows what you change later on the material of its look. What you change on it stays: the Bright and Dark effects start from the values of the die and put them back when they end, and its fade starts from its opacity. On a 3D model die, each material of the model gets its own copy, and the one returned is the material of its glow part, or of its first mesh. That part gets a copy of its own: a change on it doesn't show on the other meshes of the model.
 
 ## Impact sounds
 

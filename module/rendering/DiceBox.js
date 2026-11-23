@@ -317,7 +317,15 @@ export class DiceBox {
 
 	startLoop() {
 		if (this.throwEngine.running) return;
-		Utils.removeTicker(this.animateThrow);
+		this._addLoop();
+	}
+
+	//a loop that was stopped starts its frame events with a delta of 0, not the time the board was idle
+	_addLoop() {
+		if (!Utils.removeTicker(this.animateThrow)) {
+			this._lastDiceFrame = 0;
+			if (this.tabletopObjects) this.tabletopObjects._lastFrame = 0;
+		}
 		canvas.app.ticker.add(this.animateThrow, this);
 	}
 
@@ -440,8 +448,8 @@ export class DiceBox {
 				const elapsed = now - entry.startTime;
 				const t = Math.min(elapsed / entry.duration, 1);
 
-				for (const [look, material] of entry.materials) {
-					material.opacity = look.opacity * (1 - t);
+				for (const [opacity, material] of entry.materials) {
+					material.opacity = opacity * (1 - t);
 				}
 
 				if (t >= 1) {
@@ -489,6 +497,7 @@ export class DiceBox {
 					//clean up sim data so remaining persistent dice return to live physics
 					for (const die of this.persistentDiceList) {
 						delete die.sim;
+						die.die._keepsResult = false;
 					}
 					//restore collision response and sync body positions while still rolling
 					//so playStep doesn't read stale positions from the sim
@@ -530,8 +539,7 @@ export class DiceBox {
 		this._preparingThrow = false;
 		this.isVisible = true;
 		this.last_time = 0;
-		Utils.removeTicker(this.animateThrow);
-		canvas.app.ticker.add(this.animateThrow, this);
+		this._addLoop();
 	}
 
 	async clearAll() {
@@ -543,6 +551,7 @@ export class DiceBox {
 		for (const die of this.persistentDiceList) {
 			delete die.sim;
 			delete die.persistentThrow;
+			die.die._keepsResult = false;
 		}
 		//keep ticker alive if persistent dice or fading dice exist
 		if (this.persistentDiceList.length === 0 && this.fadingDice.length === 0 && !this.tabletopObjects?.keepsFrames()) {
@@ -583,27 +592,26 @@ export class DiceBox {
 		DiceSFXManager.clearQueue();
 
 		// ensure ticker is running
-		Utils.removeTicker(this.animateThrow);
-		canvas.app.ticker.add(this.animateThrow, this);
+		this._addLoop();
 	}
 
 	_startMeshFade(mesh, duration, now) {
 		const die = mesh.die;
 		die?.isolateMaterial();
 		const materials = die?._ownMaterials() ?? [];
-		//advanced glass is the only die material that is not transparent, the opaque parts of a 3D model stay as they are
-		for (const [, own] of materials) {
-			if (!own.transparent && own.userData.advancedGlassMask) die._makeTransparent(own);
+		//the material of the die mesh fades (advanced glass, the root of a 3D model), the other materials of a model stay as they are
+		const faded = mesh.material && die?._lookOf(mesh.material);
+		for (const [look, own] of materials) {
+			if (!own.transparent && look === faded) die._makeTransparent(own);
 		}
-		this.fadingDice.push({ mesh, startTime: now, duration, materials: materials.filter(([, own]) => own.transparent) });
+		this.fadingDice.push({ mesh, startTime: now, duration, materials: materials.filter(([, own]) => own.transparent).map(([, own]) => [own.opacity, own]) });
 	}
 
 	async fadeOutPersistentDie(persistentId, duration) {
 		const mesh = this.persistentDiceList.find(d => d.userData.persistentId === persistentId);
 		if (!mesh) return;
 		this._startMeshFade(mesh, duration, performance.now());
-		Utils.removeTicker(this.animateThrow);
-		canvas.app.ticker.add(this.animateThrow, this);
+		this._addLoop();
 		await this.persistentDiceManager.removePersistentDie(persistentId, { keepMesh: true });
 	}
 
@@ -630,6 +638,7 @@ export class DiceBox {
 			this.renderer.info.reset();
 		}
 		if (this.tabletopObjects?.listensFrames) this.tabletopObjects.fireFrame();
+		else if (this.tabletopObjects) this.tabletopObjects._lastFrame = 0;
 		if (this.throwEngine && DiceEvents.framesWanted()) this._fireDiceFrame();
 		else this._lastDiceFrame = 0;
 		this.diceScene.renderScene();

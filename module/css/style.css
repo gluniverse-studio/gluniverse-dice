@@ -188,7 +188,7 @@
     word-break: normal;
 }
 
-.dice-so-nice .sfx-summary code.sfx-formula-invalid {
+.dice-so-nice .sfx-summary .sfx-col-dice code.sfx-formula-invalid {
     color: #cc3333;
 }
 
@@ -344,6 +344,11 @@
 
 .dice-so-nice .tab.active[data-group="dsn-main"] {
     padding: 0 6px;
+}
+
+/* the height of the sticky header of the special effects list: a line scrolled into view is not put under it */
+.dice-so-nice .tab[data-tab="sfx"] {
+    scroll-padding-top: 32px;
 }
 
 .dice-so-nice .tab .range-value {
