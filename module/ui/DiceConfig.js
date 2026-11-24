@@ -1,17 +1,20 @@
 import { DsnSettings } from '../settings/DsnSettings.js';
 import { DiceScene } from '../engine/DiceScene.js';
+import { DiceFactory } from '../engine/DiceFactory.js';
 import { DiceSFXManager } from '../sfx/DiceSFXManager.js';
 import { SFXFormulaMatcher } from '../sfx/SFXFormulaMatcher.js';
 import { ShowcaseView } from '../rendering/ShowcaseView.js';
+import { DiePictures } from '../rendering/DiePictures.js';
 import { Utils } from '../Utils.js';
 import { DiceNotation, COMPOUND_DICE } from '../DiceNotation.js';
 import { DiceColors, DICE_SCALE } from '../engine/DiceColors.js';
-import { DiceSystem } from '../DiceSystem.js';
 import { DiceLibrary } from '../engine/DiceLibrary.js';
 import { DiceMaterial } from '../DiceMaterial.js';
+import { DiceSystem } from '../DiceSystem.js';
 import { DiceLibraryDialog } from './DiceLibraryDialog.js';
 import { DiceEditor } from './DiceEditor.js';
 import { WorldRoleScopeTarget } from './WorldRoleScopeTarget.js';
+import { PicturePicker } from './PicturePicker.js';
 import SlimSelect from 'slim-select';
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
@@ -33,14 +36,33 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             contentClasses: ["standard-form"]
         },
         id: "dice-config",
+        //foundry caps the height at the screen's
         position: {
-            width: 680,
-            height: "auto"
+            width: 960,
+            height: 820
         },
         actions: {
-            resetActor: DiceConfig._onResetActor
+            resetActor: DiceConfig._onResetActor,
+            undo: DiceConfig._onUndo
         }
     };
+
+    //not foundry.applications.instances: the user, actor and world role windows share one id and it keeps only the last one
+    static _previewWindows = new Set();
+
+    static LOOK_FIELDS = ["colorset", "texture", "material", "font", "system", "libraryDieId", "labelColor", "diceColor", "outlineColor", "edgeColor"];
+    static COLOR_FIELDS = DiceFactory.COLOR_FIELDS;
+    static COLOR_PICKERS = DiceConfig.COLOR_FIELDS.map(field => `[data-${field}Selector]`).join(",");
+    static COLOR_INPUTS = `${DiceConfig.COLOR_FIELDS.map(field => `[data-${field}]`).join(",")},${DiceConfig.COLOR_PICKERS}`;
+    static UNDO_STEPS = 50;
+    static PICTURE_FIELDS = ["system", "colorset", "texture", "material", "font"];
+    static THEME_VALUES = { texture: "none", material: "auto", font: "auto" };
+    static COLOR_SETTLE = 300;
+
+    static PREVIEW_MIN_HEIGHT = 245;
+    static PREVIEW_MAX_PIXEL_RATIO = 1.4;
+    static PREVIEW_MAX_SHADOW_MAP = 1024;
+    static DRAG_START = 4;
 
     constructor(options = {}) {
         super(options);
@@ -50,20 +72,78 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         this.isUser = !this.isWorldRole && this.document instanceof User;
         this.isActor = !this.isWorldRole && this.document instanceof Actor;
         this.currentRole = this.roleId ?? "basic";
-        this._roleBuffers = {};
-        this._roleHiddenSlots = {};
+        this._scopes = new Map();
+        this._scope = this._openerScope = this._addScope(this.document);
+        this._lookSwitching = 0;
+        this._undoSteps = [];
+        this._liftAt = { pointer: null, focus: null };
+        this._hoverShown = false;
+        //no tabs column in the actor and world role windows
+        if (!this.isUser) this.position.width = 760;
+
+        //every settings window shares the showcase renderer: its canvas moves to the window that draws
+        this.canvas = document.createElement("div");
+        this.canvas.id = "dice-configuration-canvas";
+        //the names under the dice are the tabs of the dsn-dice group
+        this.dieNames = document.createElement("div");
+        this.dieNames.className = "dsn-die-names dsn-appearance-tabs tabs";
+        this._listenToPreview();
     }
 
     get isRoleMode() {
         return this.currentRole !== "basic";
     }
 
+    get lookDocument() {
+        return this._scope.document;
+    }
+
+    get lookUser() {
+        return this.lookDocument instanceof User ? this.lookDocument : game.user;
+    }
+
     get targetActor() {
-        return this.isActor ? this.document : null;
+        return this.lookDocument instanceof Actor ? this.lookDocument : null;
+    }
+
+    get _roleBuffers() {
+        return this._scope.roleBuffers;
+    }
+
+    set _roleBuffers(buffers) {
+        this._scope.roleBuffers = buffers;
+    }
+
+    get _roleHiddenSlots() {
+        return this._scope.roleHiddenSlots;
+    }
+
+    set _roleHiddenSlots(slots) {
+        this._scope.roleHiddenSlots = slots;
+    }
+
+    get _openedDice() {
+        return this._scope.openedDice;
+    }
+
+    set _openedDice(dice) {
+        this._scope.openedDice = dice;
+    }
+
+    get _customColors() {
+        return this._scope.customColors;
+    }
+
+    set _customColors(colors) {
+        this._scope.customColors = colors;
     }
 
     get noScene() {
         return DsnSettings.CONFIG().visibility === "none";
+    }
+
+    get hasAppearanceTab() {
+        return !this.isUser || !this.noScene;
     }
 
     get title() {
@@ -94,12 +174,15 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             initial: "general"
         },
         "dsn-dice": {
-            tabs: [{ id: "global", label: "Global" }],
+            tabs: [{ id: "global", label: "DICESONICE.AllDice" }],
             initial: "global"
         }
     };
 
     static PARTS = {
+        lookOf: {
+            template: "modules/dice-so-nice/templates/dice-config-scope.hbs"
+        },
         tabs: {
             template: "templates/generic/tab-navigation.hbs",
         },
@@ -145,8 +228,36 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                     delete parts[key];
                 }
             }
+        } else if (!this.hasAppearanceTab) {
+            delete parts.general;
+            if (this.tabGroups["dsn-main"] === "general") this.tabGroups["dsn-main"] = "preferences";
         }
+        this._looks = this._lookEntries();
+        if (!this._looks.size) delete parts.lookOf;
         return parts;
+    }
+
+    _lookEntries() {
+        if (!this.isUser || !this.hasAppearanceTab) return new Map();
+        const user = game.user;
+        const owner = CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER;
+        const others = user.isGM ? game.users.filter(other => !other.isGM)
+            : game.actors.filter(actor => actor.ownership[user.id] === owner || (actor === user.character && actor.isOwner));
+        if (others.length < (user.isGM ? 1 : 2)) return new Map();
+        others.sort((a, b) => a.name.localeCompare(b.name));
+        return new Map([user, ...others].map(doc => [doc.uuid, doc]));
+    }
+
+    _addScope(document) {
+        const scope = { document, roleBuffers: {}, roleHiddenSlots: {}, openedDice: new Set(), customColors: {}, built: {} };
+        this._scopes.set(document, scope);
+        return scope;
+    }
+
+    _getTabsConfig(group) {
+        const config = super._getTabsConfig(group);
+        if (group !== "dsn-main" || this.hasAppearanceTab) return config;
+        return { ...config, tabs: config.tabs.filter(tab => tab.id !== "general") };
     }
 
     async _prepareContext(options) {
@@ -160,9 +271,9 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                 "2": "DICESONICE.2xSpeed",
                 "3": "DICESONICE.3xSpeed"
             }),
-            textureList: Utils.prepareTextureList(),
-            materialList: Utils.prepareMaterialList(),
-            fontList: Utils.prepareFontList(),
+            textureList: Utils.prepareTextureList("DICESONICE.TextureTheme"),
+            materialList: Utils.prepareMaterialList("DICESONICE.MaterialTheme"),
+            fontList: Utils.prepareFontList("DICESONICE.FontTheme"),
             colorsetList: Utils.prepareColorsetList(),
             imageQualityList: Utils.localize({
                 "low": "DICESONICE.Low",
@@ -218,6 +329,11 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         delete data.sfxLine;
 
         data.isUser = this.isUser;
+        data.lookOf = this._looks?.size ? {
+            id: `${this.id}-look-of`,
+            entries: [...this._looks].map(([key, doc]) => ({ key, name: doc.name, selected: doc === this.lookDocument })),
+            disabled: !!this.reset
+        } : null;
 
         //remove MSAA if not supported
         if (game.canvas.app.renderer.context.webGLVersion < 2) {
@@ -232,36 +348,8 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             }
         }
 
-        this.canvas = document.createElement("div");
-        this.canvas.id = "dice-configuration-canvas";
         this.diceFactory = game.dice3d.box.dicefactory;
-        let config = foundry.utils.mergeObject(
-            this.reset ? DsnSettings.ALL_DEFAULT_OPTIONS() : DsnSettings.ALL_CONFIG(game.user, this.isActor ? this.document : null),
-            { dimensions: { width: 634, height: 245 }, autoscale: false, scale: 60 }
-        );
-
-        if (!this.noScene) {
-            this.diceScene = new DiceScene(this.canvas, this.diceFactory, {
-                rendererCacheKey: "showcase",
-                dimensions: config.dimensions,
-                scale: config.scale,
-                autoscale: config.autoscale
-            });
-            await this.diceScene.initialize();
-            this.diceFactory.setQualitySettings(game.dice3d._withQuality(config));
-            this.diceScene.setupBloomPipeline();
-
-            this.showcaseView = new ShowcaseView(this.diceScene, this.diceFactory);
-            this.showcaseView.showExtraDice = config.showExtraDice;
-
-            config.diceLibrary = DiceLibrary.getLibraryForUser(game.user);
-            if (this.isWorldRole) {
-                config.role = this.roleId;
-                config.dieTypes = this._getRoleDieTypes(this.roleId);
-                config.roleContext = this._buildRoleContext(this.roleId, this._getRoleBuffer(this.roleId));
-            }
-            await this.showcaseView.showcase(config);
-        }
+        const initialAppearance = this.isWorldRole ? this._getRoleBuffer(this.roleId) : data.appearance;
 
         this.navOrder = {};
         let triggerTypeList = [{ id: "", name: "" }, { id: "*", name: game.i18n.localize("DICESONICE.sfxAnyDie") }];
@@ -283,13 +371,19 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             Object.entries(COMPOUND_DICE).filter(([k]) => parseInt(k) > 100).map(([, places]) => places[0].type)
         );
 
-        const hiddenDieTypes = this.diceFactory.getHiddenDieTypes();
-        const diceTypes = this.showcaseView
-            ? this.showcaseView.diceList.map(el => el.userData)
-            : [...this.diceFactory.systems.get("standard").dice.keys()].filter(t => !hiddenDieTypes.has(t));
+        const diceTypes = ShowcaseView.dieTypes(this.diceFactory, {
+            showExtraDice: data.showExtraDice,
+            dieTypes: this._getRoleDieTypes(this.roleId ?? "basic"),
+            ownLook: Object.keys(initialAppearance).filter(type => type !== "global")
+        });
+        let specialEffects = this.reset ? DsnSettings.DEFAULT_SFX() : DsnSettings.SFX();
+        //the dice of the saved effect lines stay in the list, or a save drops these lines
+        const hiddenTypes = this.diceFactory.getHiddenDieTypes();
+        const lineTypes = new Set(specialEffects.map(sfx => sfx.diceType));
+        const sfxTypes = [...this.diceFactory.systems.get("standard").dice.keys()].filter(type => diceTypes.includes(type) || (lineTypes.has(type) && !hiddenTypes.has(type)));
 
-        diceTypes.forEach((diceType) => {
-            this.navOrder[diceType] = i++;
+        diceTypes.forEach(diceType => this.navOrder[diceType] = i++);
+        sfxTypes.forEach((diceType) => {
             if (!sfxExcludedCompound.has(diceType)) {
                 triggerTypeList.push({ id: diceType, name: diceType });
                 this.possibleResultList[diceType] = [anyResult];
@@ -315,7 +409,6 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             }
         });
 
-        let specialEffects = this.reset ? DsnSettings.DEFAULT_SFX() : DsnSettings.SFX();
         this.triggerTypeList = [...triggerTypeList, ...DiceSFXManager.EXTRA_TRIGGER_TYPE];
         foundry.utils.mergeObject(this.possibleResultList, DiceSFXManager.EXTRA_TRIGGER_RESULTS, { applyOperators: true });
         for (const id of Object.keys(DiceSFXManager.EXTRA_TRIGGER_RESULTS))
@@ -347,13 +440,9 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         this.initializationData = data;
         data.roleSwitcher = this.isWorldRole ? null : this._prepareRoleSwitcher();
 
-        const initialAppearance = this.isWorldRole ? this._getRoleBuffer(this.roleId) : data.appearance;
-        const built = await this._buildAppearanceTabs(initialAppearance, this.currentRole);
-        data.navAppearance = built.navAppearance;
-        data.displayHint = built.displayHint;
-        data.tabsAppearance = built.tabsAppearance;
+        if (this.hasAppearanceTab) data.tabsAppearance = await this._buildAppearanceTabs(initialAppearance, this.currentRole);
 
-        this.lastActiveAppearanceTab = "global";
+        this.lastActiveAppearanceTab = this.tabGroups["dsn-dice"] = "global";
 
         this.currentGlobalAppearance = initialAppearance.global ?? {};
         this.sfxDialogList = [];
@@ -362,13 +451,15 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         this.slimSelectInstances = new Map();
 
         data.tabs = this._prepareTabs("dsn-main");
-        data.appearanceTabs = this._prepareTabs("dsn-dice");
+        data.tabClasses = "vertical";
 
         data.buttons = [
             { type: "submit", icon: "fa-solid fa-save", label: "DICESONICE.Save" },
             { type: "button", action: "test", icon: "fa-solid fa-dice", label: "DICESONICE.TestRoll" },
             { type: "button", action: "close", icon: "fa-solid fa-ban", label: "DICESONICE.Cancel" }
         ];
+        if (this.hasAppearanceTab)
+            data.buttons.splice(2, 0, { type: "button", action: "undo", icon: "fa-solid fa-rotate-left", label: "DICESONICE.Undo", disabled: true, hidden: this.tabGroups["dsn-main"] !== "general" });
 
         if (this.isActor) {
             data.buttons.unshift({ type: "button", action: "resetActor", icon: "fa-solid fa-undo", label: "DICESONICE.Reset" });
@@ -434,30 +525,35 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
 
     _basicGlobal() {
         if (this.isWorldRole) return DsnSettings.APPEARANCE(game.user).global;
-        return this._roleBuffers.basic?.global ?? this.currentGlobalAppearance ?? DsnSettings.APPEARANCE(game.user, this.targetActor).global;
+        return this._roleBuffers.basic?.global ?? this.currentGlobalAppearance ?? DsnSettings.APPEARANCE(this.lookUser, this.targetActor).global;
     }
 
     _buildRoleContext(role, buffer) {
-        const context = DsnSettings.ROLE_CONTEXT(game.user, this.targetActor);
+        const context = DsnSettings.ROLE_CONTEXT(this.lookUser, this.targetActor);
         if (role === "basic" || !context[role]) return context;
         const scope = this._prepareRoleScope(buffer, { keepHidden: false });
         if (this.isWorldRole) {
             context[role].world = Utils.sanitizeRoleScopes({ [role]: scope })[role] ?? {};
             context[role].player = {};
         } else {
-            context[role].player = Utils.sanitizeRoleScopes({ [role]: scope }, game.user)[role] ?? {};
+            context[role].player = Utils.sanitizeRoleScopes({ [role]: scope }, this.lookUser)[role] ?? {};
         }
         return context;
     }
 
+    _resolveRoleLook(role, dieType, buffer, context = this._buildRoleContext(role, buffer)) {
+        const slot = this.diceFactory.resolveRoleSlot(context, role, dieType) ?? {};
+        const basicGlobal = this._basicGlobal() ?? {};
+        return Object.fromEntries(DiceConfig.LOOK_FIELDS.map(field => [field, slot[field] || basicGlobal[field] || ""]));
+    }
+
     _resolveInheritColors(role, dieType, buffer) {
         const fallback = { labelColor: "#FFFFFF", diceColor: "#000000", outlineColor: "", edgeColor: "" };
-        const basicGlobal = this._basicGlobal() ?? {};
-        const context = this._buildRoleContext(role, buffer);
-        const slot = this.diceFactory.resolveRoleSlot(context, role, dieType) ?? {};
+        const look = this._resolveRoleLook(role, dieType, buffer);
+        const theme = look.colorset && look.colorset != "custom" ? DiceColors.getCustomCopy(look.colorset) : null;
         const out = {};
         for (const field of Object.keys(fallback)) {
-            out[field] = slot[field] || basicGlobal[field] || fallback[field];
+            out[field] = (theme ? theme[field] : look[field]) || fallback[field];
         }
         return out;
     }
@@ -471,17 +567,23 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             for (const field of ["system", "colorset", "texture", "material", "font", "labelColor", "diceColor", "outlineColor", "edgeColor"])
                 filled[field] = appearance[field] ?? "";
             appearance = { ...appearance, ...filled };
+        } else {
+            //under a theme the pickers open on the theme colors, a save does not keep them
+            const theme = DiceColors.getCustomCopy(appearance.colorset);
+            if (theme) appearance = { ...appearance, ...Object.fromEntries(DiceConfig.COLOR_FIELDS.map(field => [field, theme[field]])) };
         }
         const colors = roleMode ? this._resolveInheritColors(role, diceType, buffer ?? { global: {} }) : appearance;
         const preview = {};
         const inheritCls = {};
-        for (const field of ["labelColor", "diceColor", "outlineColor", "edgeColor"]) {
+        for (const field of DiceConfig.COLOR_FIELDS) {
             preview[field] = appearance[field] || colors[field] || "";
             inheritCls[field] = roleMode && !appearance[field] ? "dsn-inherit" : "";
         }
         const materialSettingsHtml = this._renderMaterialSettings(appearance.material, diceType, appearance.materialSettings);
         let html = await foundry.applications.handlebars.renderTemplate("modules/dice-so-nice/templates/partial-appearance.hbs", {
             dicetype: diceType,
+            isPerDie: isPerDie,
+            dieLabel: diceType.toUpperCase(),
             appearance: appearance,
             roleMode: roleMode,
             inheritLabel: game.i18n.localize("DICESONICE.Inherit"),
@@ -493,7 +595,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             materialList: lists.materialList,
             fontList: lists.fontList,
             showLibrary: isPerDie && DiceLibrary.getFullDieTypes().includes(diceType),
-            libraryDiceGroups: isPerDie ? DiceLibrary.buildLibraryDiceGroups(diceType, appearance, null, { worldOnly: this.isWorldRole }) : [],
+            libraryDiceGroups: isPerDie ? DiceLibrary.buildLibraryDiceGroups(diceType, appearance, null, { worldOnly: this.isWorldRole, user: this.lookUser }) : [],
             systemSettings: systemSettingsHtml ?? '',
             systemSettingsVisible: systemSettingsHtml ? '' : 'dsn-hidden',
             materialSettings: materialSettingsHtml,
@@ -504,11 +606,14 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         return this.addTitleToOptions(html, '[data-colorset] option');
     }
 
-    _renderSystemSettings(system, diceType, role) {
+    _renderSystemSettings(system, diceType, role, values = null) {
         if (!system || !this.diceFactory.systems.has(system)) return '';
         const sys = this.diceFactory.systems.get(system);
         if (!sys.settings.length) return '';
-        const dialogContent = sys.getSettingsDialogContent(diceType, role);
+        //a pack built on an older copy of DiceSystem has no _buildSettingsContent
+        const dialogContent = values && sys._buildSettingsContent
+            ? sys._buildSettingsContent(diceType, { ...sys.getDefaultSettings(), ...values }, "systemSettings", "data-systemSettings")
+            : sys.getSettingsDialogContent(diceType, role);
         if (dialogContent.content == "") return '';
         return Handlebars.compile(dialogContent.content)(dialogContent.data);
     }
@@ -528,7 +633,6 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         const tabsList = Object.keys(appearance).filter(scope => appearance.hasOwnProperty(scope));
         if (!tabsList.includes("global")) tabsList.unshift("global");
         const tabsAppearance = [];
-        const navAppearance = {};
         for (const diceType of tabsList) {
             const slot = appearance[diceType] ?? {};
             //sparse slots (package defaults, custom term sync) must show what they inherit or a save writes the select defaults
@@ -547,14 +651,8 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                 this.diceFactory.systems.get(slot.system).updateSettings(diceType, slot.systemSettings, role);
             const systemSettings = this._renderSystemSettings(slot.system, diceType, role);
             tabsAppearance.push(await this._renderAppearanceTab(diceType, slot, role, systemSettings, appearance));
-            if (diceType != "global")
-                navAppearance[diceType] = diceType.toUpperCase();
         }
-        return {
-            tabsAppearance: tabsAppearance.join(""),
-            navAppearance,
-            displayHint: tabsAppearance.length > 1 ? "style='display:none;'" : ''
-        };
+        return tabsAppearance.join("");
     }
 
     _readFormAppearance() {
@@ -574,25 +672,8 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                 libraryDieId: element.querySelector("[data-libraryDie]")?.value || ""
             };
 
-            const systemSettingsRaw = {};
-            const systemSettingsContainer = element.querySelector("[data-systemsettings]");
-            if (systemSettingsContainer) {
-                systemSettingsContainer.querySelectorAll("input, select").forEach(field => {
-                    let name = field.getAttribute("name");
-                    name = name.substring(name.lastIndexOf("[") + 1, name.lastIndexOf("]"));
-                    if (field.type === "checkbox") {
-                        systemSettingsRaw[name] = field.checked;
-                    } else {
-                        systemSettingsRaw[name] = field.value;
-                    }
-                });
-            }
-
-            const system = this.diceFactory.systems.get(appearance[tab].system);
-            if (system && system.settings.length > 0) {
-                const systemSettingsIDs = system.settings.map(setting => setting.id);
-                appearance[tab].systemSettings = Object.fromEntries(Object.entries(systemSettingsRaw).filter(([key]) => systemSettingsIDs.includes(key)));
-            }
+            const systemSettings = this._readSystemSettings(element, appearance[tab].system);
+            if (systemSettings) appearance[tab].systemSettings = systemSettings;
 
             const materialSettings = this._readMaterialSettings(element);
             if (materialSettings) appearance[tab].materialSettings = materialSettings;
@@ -600,8 +681,29 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         return appearance;
     }
 
-    _readMaterialSettings(element) {
-        const material = DiceMaterial.materials.get(element.querySelector("[data-material]")?.value);
+    _readSystemSettings(element, systemId) {
+        const systemSettingsRaw = {};
+        const systemSettingsContainer = element.querySelector("[data-systemsettings]");
+        if (systemSettingsContainer) {
+            systemSettingsContainer.querySelectorAll("input, select").forEach(field => {
+                let name = field.getAttribute("name");
+                name = name.substring(name.lastIndexOf("[") + 1, name.lastIndexOf("]"));
+                if (field.type === "checkbox") {
+                    systemSettingsRaw[name] = field.checked;
+                } else {
+                    systemSettingsRaw[name] = field.value;
+                }
+            });
+        }
+
+        const system = this.diceFactory.systems.get(systemId);
+        if (!(system && system.settings.length > 0)) return null;
+        const systemSettingsIDs = system.settings.map(setting => setting.id);
+        return Object.fromEntries(Object.entries(systemSettingsRaw).filter(([key]) => systemSettingsIDs.includes(key)));
+    }
+
+    _readMaterialSettings(element, materialId = element.querySelector("[data-material]")?.value) {
+        const material = DiceMaterial.materials.get(materialId);
         const container = element.querySelector("[data-materialsettings]");
         if (!material?.settings.length || !container) return null;
         const ids = material.settings.map(setting => setting.id);
@@ -621,11 +723,17 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         if (this._roleBuffers[role]) return this._roleBuffers[role];
         let buffer;
         if (role === "basic") {
-            buffer = DsnSettings.APPEARANCE(game.user, this.targetActor);
+            buffer = DsnSettings.APPEARANCE(this.lookUser, this.targetActor);
+            //a die of another owner as the library list writes it, so a save keeps its owner
+            for (const slot of Object.values(buffer)) {
+                if (!slot.libraryDieId || !slot.libraryDieOwner) continue;
+                if (slot.libraryDieOwner !== this.lookUser.id) slot.libraryDieId = `${slot.libraryDieOwner}:${slot.libraryDieId}`;
+                delete slot.libraryDieOwner;
+            }
         } else {
             const stored = this.isWorldRole
                 ? (Utils.sanitizeRoleScopes(this.document.getFlag("dice-so-nice", "roleAppearance") ?? {})[role] ?? {})
-                : (DsnSettings.ROLE_APPEARANCE(game.user, this.targetActor)[role] ?? {});
+                : (DsnSettings.ROLE_APPEARANCE(this.lookUser, this.targetActor)[role] ?? {});
             const dieTypes = this._getRoleDieTypes(role);
             buffer = { global: stored.global ?? {} };
             const hidden = {};
@@ -641,15 +749,20 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     async _switchRole(role) {
+        await Promise.allSettled([this._saving]);
         if (role === this.currentRole) return;
         if (!this.element.querySelector(".tabAppearance")) return;
         await Promise.all(this.systemSettingsDialogList.map((dialog) => dialog.close()));
-        this._roleBuffers[this.currentRole] = this._readFormAppearance();
+        const buffer = this._readFormAppearance();
+        //switching role leaves the open die: drop it when it has the same look as All dice
+        for (const type of this._sameLookDice(buffer, [this.lastActiveAppearanceTab])) delete buffer[type];
+        this._roleBuffers[this.currentRole] = buffer;
         this.currentRole = role;
         const resetButton = this.element.querySelector("[data-role-reset]");
         if (resetButton) resetButton.hidden = role === "basic";
         await this._rebuildAppearanceTabs(this._getRoleBuffer(role));
         this.onApply();
+        this._undoBase = this._undoState();
     }
 
     async _rebuildAppearanceTabs(appearance) {
@@ -657,27 +770,68 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         this.lastActiveAppearanceTab = "global";
         this.currentGlobalAppearance = appearance.global ?? {};
 
-        const content = this.element.querySelector("#dsn-appearance-content");
-        content.innerHTML = built.tabsAppearance;
-
-        const nav = this.element.querySelector(".dsn-appearance-tabs");
-        nav.querySelectorAll('.item:not([data-tab="global"])').forEach(el => el.remove());
-        for (const [diceType, name] of Object.entries(built.navAppearance)) {
-            const navSpan = document.createElement("span");
-            navSpan.className = "item";
-            navSpan.dataset.action = "tab";
-            navSpan.dataset.group = "dsn-dice";
-            navSpan.dataset.tab = diceType;
-            navSpan.innerHTML = `${name} <i class="fa-solid fa-times" data-close-tab></i>`;
-            nav.append(navSpan);
-        }
-        const hint = nav.querySelector(".dsn-appearance-hint");
-        if (hint) hint.style.display = Object.keys(built.navAppearance).length ? "none" : "";
+        this._closePickers();
+        this.element.querySelector("#dsn-appearance-content").innerHTML = built;
 
         this.changeTab("global", "dsn-dice", { force: true });
         this.toggleCustomization();
         this.filterSystems();
+        this._attachPickers();
         this.setPosition();
+        this._renderDieNames();
+        this._scope.built[this.currentRole] ??= this._savedForm(this.currentRole, this._readFormAppearance());
+    }
+
+    async _showLook(key) {
+        //read now: a save started after this switch waits for it
+        await Promise.allSettled([this._lookChange, this._saving]);
+        const document = this._looks.get(key);
+        if (!document || document === this.lookDocument || !this.element.querySelector(".tabAppearance")) return this._refreshLookOf();
+        await Promise.all(this.systemSettingsDialogList.map((dialog) => dialog.close()));
+        this._leaveLook(this._scopes.get(document) ?? this._addScope(document));
+        if (this.tabGroups["dsn-main"] !== "general") this.changeTab("general", "dsn-main");
+        //the inherited colours of a role come from the basic look of the document
+        if (this.isRoleMode) this._getRoleBuffer("basic");
+        await this._rebuildAppearanceTabs(this._getRoleBuffer(this.currentRole));
+        this.onApply();
+        this._undoBase = this._undoState();
+    }
+
+    //the opener's other tabs keep their fields in the form while another document is shown, so a save still writes them
+    _leaveLook(scope) {
+        const buffer = this._readFormAppearance();
+        for (const type of this._sameLookDice(buffer, [this.lastActiveAppearanceTab])) delete buffer[type];
+        this._roleBuffers[this.currentRole] = buffer;
+        this._setScope(scope);
+        for (const el of this.element.querySelectorAll('nav.tabs [data-group="dsn-main"], .tab[data-group="dsn-main"]')) {
+            if (el.dataset.tab != "general") el.hidden = scope !== this._openerScope;
+        }
+        this._refreshLookOf();
+    }
+
+    _refreshLookOf() {
+        const select = this.element.querySelector("[data-look-of]");
+        if (select) select.value = this.lookDocument.uuid;
+    }
+
+    _loadSystemSettings() {
+        for (const system of this.diceFactory.systems.values()) system.loadSettings(this.lookUser);
+    }
+
+    _setScope(scope) {
+        this._scope = scope;
+        this._loadSystemSettings();
+    }
+
+    _savedForm(role, buffer) {
+        if (role != "basic") return JSON.stringify(this._prepareRoleScope(buffer, { role }));
+        const appearance = foundry.utils.deepClone(buffer);
+        for (const type of this._sameLookDice(appearance, Object.keys(appearance), "basic")) delete appearance[type];
+        return JSON.stringify(Object.keys(appearance).sort().map(type => [type, this._prepareAppearanceScope(appearance[type], { sparse: false })]));
+    }
+
+    _changedRoles() {
+        return Object.keys(this._scope.built).filter(role => this._savedForm(role, this._roleBuffers[role] ?? {}) !== this._scope.built[role]);
     }
 
     _refreshInheritPreviews() {
@@ -686,7 +840,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         this.element.querySelectorAll(".tabAppearance").forEach(element => {
             const dieType = element.dataset.tab;
             const colors = this._resolveInheritColors(this.currentRole, dieType, buffer);
-            for (const field of ["labelColor", "diceColor", "outlineColor", "edgeColor"]) {
+            for (const field of DiceConfig.COLOR_FIELDS) {
                 const text = element.querySelector(`[data-${field}]`);
                 const picker = element.querySelector(`[data-${field}Selector]`);
                 if (!text || !picker) continue;
@@ -752,7 +906,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
     _prepareRoleScope(buffer, { keepHidden = true, role = this.currentRole } = {}) {
         const scope = {};
         for (const [dieType, slot] of Object.entries(buffer ?? {})) {
-            const prepared = this._prepareAppearanceScope(slot, { sparse: true, actorOwner: this.isActor, worldOwner: this.isWorldRole });
+            const prepared = this._prepareAppearanceScope(slot, { sparse: true, actorOwner: !!this.targetActor, worldOwner: this.isWorldRole });
             if (!foundry.utils.isEmpty(prepared)) scope[dieType] = prepared;
         }
         if (keepHidden) {
@@ -767,36 +921,108 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
     async _writeRoleAppearance() {
         const visited = Object.keys(this._roleBuffers).filter(role => role !== "basic");
         if (!visited.length) return new Set();
-        const stored = foundry.utils.deepClone(this.document.getFlag("dice-so-nice", "roleAppearance") ?? {});
+        const stored = foundry.utils.deepClone(this.lookDocument.getFlag("dice-so-nice", "roleAppearance") ?? {});
         const systemsInUse = new Set();
         for (const role of visited) {
             const scope = this._prepareRoleScope(this._roleBuffers[role], { role });
+            this._keepPackSettings(scope, stored[role]);
             if (foundry.utils.isEmpty(scope)) delete stored[role];
             else stored[role] = scope;
             for (const slot of Object.values(scope)) {
                 if (slot.system && this.diceFactory.systems.has(slot.system)) systemsInUse.add(slot.system);
             }
         }
-        await this.document.unsetFlag("dice-so-nice", "roleAppearance");
-        if (!foundry.utils.isEmpty(stored)) await this.document.setFlag("dice-so-nice", "roleAppearance", stored);
+        await this.lookDocument.unsetFlag("dice-so-nice", "roleAppearance");
+        if (!foundry.utils.isEmpty(stored)) await this.lookDocument.setFlag("dice-so-nice", "roleAppearance", stored);
         return systemsInUse;
     }
 
     async _resetCurrentRole() {
+        await Promise.all(this.systemSettingsDialogList.map((dialog) => dialog.close()));
+        const before = this._undoState();
         const role = this.currentRole;
         this._roleBuffers[role] = { global: {} };
         this._roleHiddenSlots[role] = {};
-        await Promise.all(this.systemSettingsDialogList.map((dialog) => dialog.close()));
         await this._rebuildAppearanceTabs(this._roleBuffers[role]);
         this.onApply();
+        this._recordUndo(before);
     }
 
-    _onRender(context, options) {
-        this.changeTab(this.tabGroups["dsn-dice"], "dsn-dice", { force: true });
+    _undoState() {
+        if (!this.element?.querySelector(".tabAppearance")) return null;
+        return {
+            document: this.lookDocument,
+            role: this.currentRole,
+            die: this.lastActiveAppearanceTab,
+            appearance: this._readFormAppearance(),
+            buffers: foundry.utils.deepClone(this._roleBuffers),
+            hidden: foundry.utils.deepClone(this._roleHiddenSlots)
+        };
+    }
 
-        if (!this.noScene) {
-            this.element.querySelector("#dice-configuration-canvas-container").append(this.canvas);
+    _recordUndo(before = this._undoBase) {
+        const now = this._undoState();
+        if (before && now && JSON.stringify([before.appearance, before.hidden]) != JSON.stringify([now.appearance, now.hidden])) {
+            this._undoSteps.push(before);
+            if (this._undoSteps.length > DiceConfig.UNDO_STEPS) this._undoSteps.shift();
         }
+        this._undoBase = now;
+        this._colorDrag = null;
+        this._refreshUndoButton();
+    }
+
+    _resetUndo() {
+        this._undoSteps = [];
+        this._undoBase = this._undoState();
+        this._colorDrag = null;
+        this._refreshUndoButton();
+    }
+
+    _refreshUndoButton() {
+        const button = this.element?.querySelector('.form-footer [data-action="undo"]');
+        if (!button) return;
+        button.disabled = !this._undoSteps.length || !!this._undoing;
+        button.hidden = this.tabGroups["dsn-main"] !== "general";
+    }
+
+    static async _onUndo() {
+        await this._undo();
+    }
+
+    async _undo() {
+        if (this._undoing) return;
+        this._undoing = true;
+        this._refreshUndoButton();
+        try {
+            await this._lookChange;
+            await Promise.allSettled([this._saving]);
+            await Promise.all(this.systemSettingsDialogList.map((dialog) => dialog.close()));
+            const step = this._undoSteps.pop();
+            if (!step || !this.rendered) return;
+            if (step.document !== this.lookDocument) this._leaveLook(this._scopes.get(step.document));
+            this._roleBuffers = foundry.utils.deepClone(step.buffers);
+            this._roleHiddenSlots = foundry.utils.deepClone(step.hidden);
+            this.currentRole = step.role;
+            const switcher = this.element.querySelector("[data-role-switcher]");
+            if (switcher) switcher.value = step.role;
+            const resetButton = this.element.querySelector("[data-role-reset]");
+            if (resetButton) resetButton.hidden = step.role === "basic";
+            await this._rebuildAppearanceTabs(foundry.utils.deepClone(step.appearance));
+            if (this.element.querySelector(`.tabAppearance[data-tab="${step.die}"]`)) this.changeTab(step.die, "dsn-dice");
+            //drop the other dice with the same look as All dice, as when a die is left. as at Save, a saved die never opened stays
+            const saved = this.lookDocument.getFlag("dice-so-nice", "appearance") ?? {};
+            this._dropSameLooks([...this.element.querySelectorAll(".tabAppearance")].map(block => block.dataset.tab).filter(type => type != step.die && (this.isRoleMode || this._openedDice.has(type) || !(type in saved))));
+            this._refreshInheritPreviews();
+            this.onApply();
+        } finally {
+            this._undoing = false;
+            this._undoBase = this._undoState();
+            this._refreshUndoButton();
+        }
+    }
+
+    async _onRender(context, options) {
+        if (this.hasAppearanceTab) this.changeTab(this.tabGroups["dsn-dice"], "dsn-dice", { force: true });
 
         if (this.isUser) {
             this.toggleHideAfterRoll();
@@ -804,8 +1030,10 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         }
         this.toggleCustomization();
         this.filterSystems();
+        this._attachPickers();
 
         this._initSlimSelects();
+        this._attachEffectPickers();
         this.element.querySelectorAll(".sfx-line").forEach(line => this._sfxRefreshSummary(line));
 
         if (!this.reset) {
@@ -814,8 +1042,10 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                 if (target.matches("[data-role-switcher]")) {
                     this._switchRole(target.value);
                     return;
-                } else if (target.matches("[data-showExtraDice]")) {
-                    this.onApply(ev);
+                } else if (target.matches("[data-look-of]")) {
+                    this._lookSwitching++;
+                    this._lookChange = this._showLook(target.value).finally(() => this._lookSwitching--);
+                    return;
                 } else if (target.matches("[data-hideAfterRoll]")) {
                     this.toggleHideAfterRoll(ev);
                 } else if (target.matches("[data-sounds]")) {
@@ -824,13 +1054,20 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                     this.toggleAutoScale(ev);
                 } else if (target.matches("[data-colorset]")) {
                     this.toggleCustomColors(target.dataset.dicetype);
+                    if (!this.isRoleMode) this._onThemeChange(target.closest(".tabAppearance"));
+                } else if (target.matches(DiceConfig.COLOR_INPUTS) && target.closest(".tabAppearance")) {
+                    this._colorEditAt = performance.now();
+                    this._onColorChange(target);
+                    PicturePicker.of(target.closest(".tabAppearance").querySelector("[data-colorset]"))?.refresh();
                 } else if (target.matches("[data-libraryDie]")) {
                     this.toggleCustomization(target.dataset.dicetype);
                 } else if (target.matches("[data-system]")) {
-                    this.toggleCustomization(target.dataset.dicetype);
+                    this.diceFactory.systems.get(target.value)?.dice.forEach(preset => preset.forgetFailure());
+                    //in role mode the dice on Inherit take the pack of All dice
+                    this.toggleCustomization(target.dataset.dicetype == "global" ? null : target.dataset.dicetype);
                     const systemSettingsContainer = target.closest(".tabAppearance").querySelector("[data-systemsettings-hidden]");
                     systemSettingsContainer.innerHTML = "";
-                    const optionsBtn = target.nextElementSibling;
+                    const optionsBtn = target.closest(".form-group").querySelector("[data-system-options]");
                     const html = this._renderSystemSettings(target.value, target.dataset.dicetype, this.currentRole);
                     if (html) {
                         if (optionsBtn) optionsBtn.classList.remove("dsn-hidden");
@@ -839,10 +1076,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                         if (optionsBtn) optionsBtn.classList.add("dsn-hidden");
                     }
                 } else if (target.matches("[data-material]")) {
-                    const tabAppearance = target.closest(".tabAppearance");
-                    const html = this._renderMaterialSettings(target.value, target.dataset.dicetype);
-                    tabAppearance.querySelector("[data-materialsettings-hidden]").innerHTML = html;
-                    tabAppearance.querySelector("[data-material-options]")?.classList.toggle("dsn-hidden", !html);
+                    this._refreshMaterialSettings(target.closest(".tabAppearance"));
                 } else if (target.matches("[data-sfx-dicetype]")) {
                     let dicetype = target.value;
                     let selectEl = target.closest(".sfx-line").querySelector("[data-sfx-result]");
@@ -874,6 +1108,8 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                 } else if (target.matches("[data-bumpMapping],[data-shadowQuality],[data-glow],[data-antialiasing],[data-useHighDPI],[data-persistentDiceOutlines],[data-advancedGlass]")) {
                     this.element.querySelector("[data-imageQuality]").value = "custom";
                 }
+                if (target.matches("[data-imageQuality],[data-bumpMapping],[data-shadowQuality],[data-glow],[data-antialiasing],[data-useHighDPI],[data-advancedGlass]"))
+                    this._previewStale = true;
 
                 const sfxLine = target.closest(".sfx-line");
                 if (sfxLine) this._sfxRefreshSummary(sfxLine);
@@ -882,12 +1118,23 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                     if (target.matches("[data-labelColor],[data-diceColor],[data-outlineColor],[data-edgeColor],[data-colorset],[data-system],[data-libraryDie]"))
                         this._refreshInheritPreviews();
                     this.onApply(ev);
+                    //a change made while a settings dialog is open goes in the undo step of the dialog
+                    if (target.closest(".tabAppearance") && !this.systemSettingsDialogList.length) {
+                        if (this._colorDrag !== target) this._recordUndo();
+                        else {
+                            this._colorDrag = null;
+                            this._undoBase = this._undoState();
+                        }
+                    }
                 }
             });
 
             this.element.addEventListener("input", (ev) => {
                 const target = ev.target;
-                if (target.matches("[data-sfx-formula]")) {
+                if (target.matches(DiceConfig.COLOR_PICKERS) && target.closest(".tabAppearance")) {
+                    this._colorEditAt = performance.now();
+                    this._onColorDrag(target);
+                } else if (target.matches("[data-sfx-formula]")) {
                     const { valid, error, warning } = SFXFormulaMatcher.validate(target.value);
                     const errorIcon = target.parentElement.querySelector("[data-sfx-formula-error]");
                     const hasText = !!target.value.trim();
@@ -903,6 +1150,17 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                 }
             });
             this.element.querySelectorAll("[data-sfx-formula]").forEach(field => field.dispatchEvent(new Event("input", { bubbles: true })));
+
+            const lookField = target => {
+                const group = target?.closest?.('.tabAppearance[data-tab="global"] .dsn-appearance-grid > .form-group');
+                return group ? DiceFactory.REACH_FIELDS.find(field => group.querySelector(`[data-${field}]`)) : null;
+            };
+            this.element.addEventListener("pointerover", ev => this._liftOn("pointer", lookField(ev.target)));
+            this.element.addEventListener("pointerleave", () => this._liftOn("pointer", null));
+            this.element.addEventListener("focusin", ev => this._liftOn("focus", lookField(ev.target)));
+            this.element.addEventListener("focusout", ev => {
+                if (!this.element.contains(ev.relatedTarget)) this._liftOn("focus", null);
+            });
 
             this.element.addEventListener("keydown", (ev) => {
                 if ((ev.key === "Enter" || ev.key === " ") && ev.target.matches("[data-sfx-summary]")) {
@@ -924,8 +1182,9 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                 } else if (target.closest("[data-cancel]")) {
                     this.close();
                 } else if (target.closest("[data-close-tab]")) {
-                    let tabEl = target.closest("[data-close-tab]").parentElement;
-                    this.closeAppearanceTab(tabEl.dataset.tab);
+                    this.closeAppearanceTab(target.closest(".tabAppearance").dataset.tab);
+                } else if (target.closest("[data-readable]")) {
+                    this._pickReadable(target.closest(".tabAppearance"));
                 } else if ((actionTarget = target.closest("[data-library-manage]"))) {
                     ev.preventDefault();
                     const libraryOptions = { diceType: actionTarget.dataset.dicetype, diceConfig: this };
@@ -937,7 +1196,8 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                     if (this.noScene) return;
                     let config = this.getShowcaseAppearance();
                     let denominationList = [];
-                    const showcaseTypes = new Set(this.showcaseView.diceList.map(el => el.userData));
+                    const shownTypes = ShowcaseView.dieTypes(this.diceFactory, config);
+                    const showcaseTypes = new Set(shownTypes);
                     const compoundSubTypes = new Set();
                     for (const [, places] of Object.entries(COMPOUND_DICE)) {
                         if (showcaseTypes.has(places[0].type)) {
@@ -947,21 +1207,13 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                             }
                         }
                     }
-                    this.showcaseView.diceList.forEach((el) => {
-                        if (!compoundSubTypes.has(el.userData))
-                            denominationList.push(el.userData);
+                    shownTypes.forEach((type) => {
+                        if (!compoundSubTypes.has(type))
+                            denominationList.push(type);
                     });
-                    new Roll(denominationList.join("+")).evaluate().then((roll) => {
-                        if (this.isRoleMode) {
-                            for (const term of roll.dice) term.options.dsnRole = this.currentRole;
-                        }
-                        let data = new DiceNotation(roll);
-                        let specialEffects = this.getShowcaseSFX();
-                        let customization = foundry.utils.mergeObject({ appearance: config.appearance }, { specialEffects: specialEffects }, { applyOperators: true });
-                        customization.diceLibrary = config.diceLibrary;
-                        customization.roleContext = config.roleContext;
-                        game.dice3d.queue.enqueue(data, customization);
-                    });
+                    new Roll(denominationList.join("+")).evaluate().then(roll => this._throwTest(roll, config, this.getShowcaseSFX()));
+                } else if (target.closest("[data-sfx-try]")) {
+                    this._sfxTry(target.closest(".sfx-line"));
                 } else if (target.closest("[data-sfx-create]")) {
                     let ID = this.element.querySelectorAll(".sfx-line").length;
                     let firstSFX = Object.keys(DiceSFXManager.SFX_MODE_LIST)[0];
@@ -975,6 +1227,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                         this.element.querySelector("#sfxs-list").insertAdjacentHTML("beforeend", html);
                         const sfxLine = this.element.querySelector("#sfxs-list .sfx-line:last-child");
                         this._initSlimSelects();
+                        this._attachEffectPickers(sfxLine);
                         this._sfxRefreshSummary(sfxLine);
                         this._sfxOpenLine(sfxLine);
                     });
@@ -995,6 +1248,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                     }
                     const hadFocus = sfxLine.contains(document.activeElement);
                     const nextFocus = (sfxLine.nextElementSibling ?? sfxLine.previousElementSibling)?.querySelector("[data-sfx-summary]") ?? this.element.querySelector("[data-sfx-create]");
+                    PicturePicker.of(sfxLine.querySelector("[data-sfx-specialeffect]"))?.close();
                     sfxLine.remove();
                     this.element.querySelectorAll(".sfx-line").forEach((line, index) => {
                         line.querySelectorAll("input, select").forEach(input => {
@@ -1063,20 +1317,215 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                     foundry.utils.saveDataToFile(json, "text/json", filename);
                 } else if (target.closest("[data-gm-push]")) {
                     this._onGMPush();
-                } else if (target.closest("#dice-configuration-canvas") && !this.noScene) {
-                    this._onCanvasClick(ev);
                 }
             });
         }
 
         this.activateDialogListeners(this.element);
+        this._resetUndo();
+
+        const container = this.element.querySelector("#dice-configuration-canvas-container");
+        if (!container) return;
+        //foundry needs a tab element for every die it opens, preview or not
+        container.append(this.dieNames);
+        this._renderDieNames();
+        if (!this.noScene) {
+            container.prepend(this.canvas);
+            await this._buildPreview();
+        }
+    }
+
+    //sized once per render from the room the fields leave: there is no live resize
+    async _buildPreview() {
+        this._disposePreview();
+        if (!this._previewShown()) {
+            this._previewStale = true;
+            return;
+        }
+        this._previewStale = false;
+        //foundry applies the window size and the die tab change only after the render events, and both decide the room left
+        this.setPosition();
+        this.element.querySelector(`.tabAppearance[data-tab="${this.tabGroups["dsn-dice"]}"]`)?.classList.add("active");
+        //measured with the hidden appearance fields shown, so they still fit when a pack shows them again
+        const hidden = [...this.element.querySelectorAll(".dsn-appearance-grid[hidden]")];
+        hidden.forEach(grid => grid.hidden = false);
+        const container = this.element.querySelector("#dice-configuration-canvas-container");
+        const width = container.clientWidth;
+        const height = Math.max(DiceConfig.PREVIEW_MIN_HEIGHT, container.clientHeight);
+        container.style.flex = `0 0 ${height}px`;
+        hidden.forEach(grid => grid.hidden = true);
+        Object.assign(this.canvas.style, { width: `${width}px`, height: `${height}px` });
+
+        const config = {
+            ...(this.reset ? DsnSettings.ALL_DEFAULT_OPTIONS() : DsnSettings.ALL_CONFIG(game.user, this.isActor ? this.document : null)),
+            ...this.getShowcaseAppearance(),
+            dimensions: { width, height }
+        };
+        const materialQuality = `${this.diceFactory.realisticLighting}|${this.diceFactory.advancedGlass}`;
+        this.diceFactory.setQualitySettings(game.dice3d._withQuality(config));
+        if (`${this.diceFactory.realisticLighting}|${this.diceFactory.advancedGlass}` !== materialQuality) {
+            //the materials are cached without their quality in the key
+            this.diceFactory.initializeMaterials();
+            this.diceFactory.disposeCachedMaterials("showcase");
+        }
+        const diceScene = new DiceScene(this.canvas, this.diceFactory, {
+            rendererCacheKey: "showcase",
+            dimensions: config.dimensions,
+            scale: config.scale,
+            autoscale: config.autoscale,
+            maxPixelRatio: DiceConfig.PREVIEW_MAX_PIXEL_RATIO,
+            maxShadowMapSize: DiceConfig.PREVIEW_MAX_SHADOW_MAP
+        });
+        const build = this._previewBuild = {};
+        await diceScene.initialize();
+        if (build !== this._previewBuild) return diceScene.clearScene();
+        this.diceScene = diceScene;
+        //a window opened with the same element id replaced the older one in the page
+        for (const app of DiceConfig._previewWindows) {
+            if (app.element.isConnected) continue;
+            app._disposePreview();
+            DiceConfig._previewWindows.delete(app);
+        }
+        DiceConfig._previewWindows.add(this);
+        diceScene.setupBloomPipeline();
+
+        const showcaseView = this.showcaseView = new ShowcaseView(diceScene, this.diceFactory);
+        showcaseView.canDraw = () => this._previewShown() && this._ownsRenderer();
+        showcaseView.freeMaterials = () => DiceConfig._freePreviewMaterials(this.diceFactory);
+        showcaseView.onDiceChanged = () => {
+            this._renderDieNames();
+            //a pack tile can show its die once the preview has loaded the 3D model
+            for (const select of this.element.querySelectorAll(".tabAppearance [data-system]")) PicturePicker.of(select)?.refresh();
+        };
+        //the look as it is now: it may have changed while the scene was made
+        const look = this.getShowcaseAppearance();
+        this._setPreviewDice(look);
+        await showcaseView.showcase(look);
+        this._refreshLift();
+    }
+
+    _setPreviewDice(config) {
+        this.showcaseView.showExtraDice = config.showExtraDice;
+        this.showcaseView.openType = this.lastActiveAppearanceTab === "global" ? null : this.lastActiveAppearanceTab;
+    }
+
+    //a window still building its dice frees the materials when it is done
+    static _freePreviewMaterials(diceFactory) {
+        const views = [...DiceConfig._previewWindows].map(app => app.showcaseView).filter(Boolean);
+        if (views.some(view => view.building)) return;
+        const used = new Set();
+        for (const view of views) view.collectMaterials(used);
+        diceFactory.disposeCachedMaterials("showcase", used);
+    }
+
+    _disposePreview() {
+        this._previewBuild = null;
+        this.showcaseView?.stop();
+        this.diceScene?.clearScene();
+        this.diceScene = null;
+        this.showcaseView = null;
+    }
+
+    _previewShown() {
+        return this.rendered && this.element.isConnected && !this.minimized && this.tabGroups["dsn-main"] === "general";
+    }
+
+    _ownsRenderer() {
+        return !!this.diceScene && this.diceScene.renderer.domElement.parentElement === this.canvas;
+    }
+
+    _onPreviewShown() {
+        if (!this._previewShown()) return;
+        if (this._previewStale) this._buildPreview();
+        else this.showcaseView?.requestDraw();
+    }
+
+    _takeRenderer() {
+        if (!this.diceScene) return;
+        this.diceScene.attach();
+        this.diceScene.updateRenderSettings();
+        this.showcaseView.requestDraw();
+    }
+
+    //the buttons are kept from one layout to the next, so the focus stays on them
+    _renderDieNames() {
+        const view = this.showcaseView;
+        const anchors = new Map((view?.nameAnchors() ?? []).map(anchor => [anchor.type, anchor]));
+        const back = view?.backAnchor();
+        if (back) anchors.set("global", back);
+        //a die with a block and no place in the preview keeps a hidden name, so foundry can open it
+        const types = [...new Set(["global", ...(view?.types.length ? view.types : Object.keys(this.navOrder ?? {})), ...[...this.element.querySelectorAll(".tabAppearance")].map(block => block.dataset.tab)])];
+        const buttons = new Map([...this.dieNames.children].map(button => [button.dataset.tab, button]));
+        for (const [type, button] of buttons) {
+            if (!types.includes(type)) button.remove();
+        }
+        types.forEach((type, index) => {
+            let button = buttons.get(type);
+            if (!button) {
+                button = document.createElement("button");
+                button.type = "button";
+                Object.assign(button.dataset, { action: "tab", group: "dsn-dice", tab: type });
+                button.textContent = type === "global" ? game.i18n.localize("DICESONICE.AllDice") : type.toUpperCase();
+            }
+            if (this.dieNames.children[index] !== button) this.dieNames.insertBefore(button, this.dieNames.children[index] ?? null);
+            const anchor = anchors.get(type);
+            button.hidden = !anchor;
+            if (anchor) {
+                button.style.left = `${anchor.x}px`;
+                button.style.top = `${anchor.y}px`;
+            }
+            const active = type === this.lastActiveAppearanceTab;
+            button.classList.toggle("active", active);
+            button.ariaPressed = `${active}`;
+        });
+        this._refreshOwnLook();
+    }
+
+    _listenToPreview() {
+        let press = null;
+        const pointer = event => {
+            const rect = this.canvas.getBoundingClientRect();
+            return { x: (event.clientX - rect.left) / rect.width * 2 - 1, y: -(event.clientY - rect.top) / rect.height * 2 + 1 };
+        };
+        const drawing = () => !!this.showcaseView?.canDraw();
+        this.canvas.addEventListener("pointerdown", event => {
+            if (event.button !== 0 || !drawing()) return;
+            press = { id: event.pointerId, x: event.clientX, y: event.clientY, lastX: event.clientX, drag: false };
+            this.canvas.setPointerCapture(event.pointerId);
+        });
+        this.canvas.addEventListener("pointermove", event => {
+            if (!drawing()) return;
+            if (press?.id !== event.pointerId) return this.showcaseView.pointAt(pointer(event));
+            if (!press.drag) {
+                if (Math.hypot(event.clientX - press.x, event.clientY - press.y) < DiceConfig.DRAG_START) return;
+                press.drag = true;
+                this.canvas.classList.add("dsn-dragging");
+                this.showcaseView.pointAt(null);
+            }
+            this.showcaseView.turn(event.clientX - press.lastX);
+            press.lastX = event.clientX;
+        });
+        const release = event => {
+            if (press?.id !== event.pointerId) return;
+            const click = !press.drag && event.type === "pointerup";
+            press = null;
+            this.canvas.classList.remove("dsn-dragging");
+            if (click && drawing()) this._onCanvasClick(event);
+        };
+        this.canvas.addEventListener("pointerup", release);
+        this.canvas.addEventListener("pointercancel", release);
+        this.canvas.addEventListener("pointerleave", () => {
+            if (!press && drawing()) this.showcaseView.pointAt(null);
+        });
     }
 
     _openSettingsDialog(titleKey, name, container) {
+        const before = this._undoState();
         const settingsElement = container.firstElementChild;
         const tab = this.lastActiveAppearanceTab;
+        const die = tab === "global" ? game.i18n.localize("DICESONICE.AllDice") : tab.toUpperCase();
         foundry.applications.api.DialogV2.wait({
-            window: { title: `${game.i18n.localize(titleKey)} - ${tab.charAt(0).toUpperCase()}${tab.slice(1)} - ${name}` },
+            window: { title: `${game.i18n.localize(titleKey)} - ${die} - ${name}` },
             position: { width: 550 },
             content: `<form autocomplete="off" onsubmit="event.preventDefault();"></form>`,
             buttons: [{ action: 'ok', icon: 'fa-solid fa-check', label: 'OK', default: true }],
@@ -1089,6 +1538,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                 container.append(settingsElement);
                 this.systemSettingsDialogList = this.systemSettingsDialogList.filter(d => dialog.appId != d.appId);
                 this.onApply();
+                this._recordUndo(before);
             }
         });
     }
@@ -1120,10 +1570,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     async actionSaveAs(name) {
-        await this.submit({
-            preventClose: true,
-            preventRender: true
-        });
+        await this.submit({ ownOnly: true });
 
         Utils.actionSaveAs(name);
     }
@@ -1169,10 +1616,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
     async actionExportToJSON() {
 
         //save current settings first
-        await this.submit({
-            preventClose: true,
-            preventRender: true
-        });
+        await this.submit({ ownOnly: true });
 
         //strip cross-user library die refs (not portable)
         const appearance = DiceConfig._stripForeignLibraryRefs(foundry.utils.deepClone(game.user.getFlag("dice-so-nice", "appearance") || {}));
@@ -1200,10 +1644,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
     async actionExportSFXToJSON() {
 
         //save current settings first
-        await this.submit({
-            preventClose: true,
-            preventRender: true
-        });
+        await this.submit({ ownOnly: true });
         let data = {
             sfxList: game.user.getFlag("dice-so-nice", "sfxList")
         };
@@ -1309,78 +1750,113 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
     closeAppearanceTab(diceType) {
         if (diceType == "global")
             return;
-
-        if (this.tabGroups["dsn-dice"] == diceType)
-            this.changeTab("global", "dsn-dice");
-
-        this.element.querySelector(`.tabAppearance[data-tab="${diceType}"]`)?.remove();
-        this.element.querySelector(`.dsn-appearance-tabs [data-tab="${diceType}"]`)?.remove();
-
-        this.onApply();
+        if (this.systemSettingsDialogList.length)
+            return Promise.all(this.systemSettingsDialogList.map((dialog) => dialog.close())).then(() => this.closeAppearanceTab(diceType));
+        const before = this._undoState();
+        const block = this.element.querySelector(`.tabAppearance[data-tab="${diceType}"]`);
+        const focused = !!block?.contains(document.activeElement);
+        block?.remove();
+        if (this.lastActiveAppearanceTab == diceType) this.changeTab("global", "dsn-dice");
+        else this.onApply();
+        this._recordUndo(before);
+        if (focused) this.dieNames.querySelector(`button[data-tab="${diceType}"]`)?.focus();
     }
 
     changeTab(tab, group, options = {}) {
+        //a die opens once its block is there and the settings dialogs are closed
+        if (group == "dsn-dice" && this.rendered && tab != this.lastActiveAppearanceTab
+            && (this.systemSettingsDialogList.length || !this.element.querySelector(`.tabAppearance[data-tab="${tab}"]`)))
+            return this._openDie(tab);
         const wasDeferred = options._deferred;
         super.changeTab(tab, group, options);
         //since 14.370, foundry queues the change while a render is running and calls back again once done
         if (options._deferred && !wasDeferred) return;
-        if (group == "dsn-dice") {
-            if (this.lastActiveAppearanceTab != "global") {
-                let appearanceArray = [];
-                let systemSettingsElement = null;
-                const tabs = this.element.querySelectorAll(`.tabAppearance[data-tab="global"],.tabAppearance[data-tab="${this.lastActiveAppearanceTab}"]`);
-                tabs.forEach((element, index) => {
-                    let obj = {
-                        labelColor: element.querySelector("[data-labelColor]")?.value,
-                        diceColor: element.querySelector("[data-diceColor]")?.value,
-                        outlineColor: element.querySelector("[data-outlineColor]")?.value,
-                        edgeColor: element.querySelector("[data-edgeColor]")?.value,
-                        colorset: element.querySelector("[data-colorset]")?.value,
-                        texture: element.querySelector("[data-texture]")?.value,
-                        material: element.querySelector("[data-material]")?.value,
-                        font: element.querySelector("[data-font]")?.value,
-                        system: element.querySelector("[data-system]")?.value,
-                        libraryDie: element.querySelector("[data-libraryDie]")?.value || ""
-                    };
-                    const materialSettings = this._readMaterialSettings(element);
-                    if (materialSettings) obj.materialSettings = materialSettings;
-                    if (index == 1)
-                        systemSettingsElement = element.querySelector("[data-systemSettings]");
-                    if (obj.system == null) {
-                        obj.system = this.currentGlobalAppearance.system;
-                    }
-                    appearanceArray.push(obj);
-                });
-                if (appearanceArray.length > 1) {
-                    let hasDiff = false;
-                    if (this.isRoleMode)
-                        hasDiff = Object.values(appearanceArray[1]).some(value => value);
-                    else
-                        hasDiff = !foundry.utils.isEmpty(foundry.utils.diffObject(appearanceArray[0], appearanceArray[1]));
-
-                    if (!hasDiff && systemSettingsElement && this.diceFactory.systems.has(appearanceArray[1].system)) {
-                        for (let setting of this.diceFactory.systems.get(appearanceArray[1].system).settings) {
-                            let settingEl = systemSettingsElement.querySelector(`[name="systemSettings[${appearanceArray[1].system}][${setting.id}]"]`);
-                            let value;
-                            if (setting.type == DiceSystem.SETTING_TYPE.BOOLEAN) {
-                                value = settingEl?.checked;
-                            } else {
-                                value = settingEl?.value;
-                            }
-                            if (value != setting.defaultValue) {
-                                hasDiff = true;
-                                break;
-                            }
-                        }
-                    }
-
-                    if (!hasDiff) {
-                        this.closeAppearanceTab(this.lastActiveAppearanceTab)
-                    }
-                }
-            }
-            this.lastActiveAppearanceTab = tab;
+        if (group == "dsn-main") {
+            this._onPreviewShown();
+            this._refreshUndoButton();
         }
+        if (group == "dsn-dice") {
+            const left = this.lastActiveAppearanceTab;
+            this.lastActiveAppearanceTab = tab;
+            if (tab != "global" && !this.isRoleMode) this._openedDice.add(tab);
+            if (left == tab) return;
+            const focused = this.dieNames.contains(document.activeElement);
+            if (left && left != "global") this._dropSameLooks([left]);
+            this.onApply();
+            //opening or leaving a die is not an undo step
+            this._undoBase = this._undoState();
+            if (focused) {
+                const name = this.dieNames.querySelector(`button[data-tab="${tab == "global" ? left : tab}"]:not([hidden])`);
+                (name ?? this.dieNames.querySelector("button:not([hidden])"))?.focus();
+            }
+        }
+    }
+
+    async _openDie(diceType) {
+        if (diceType == this.lastActiveAppearanceTab) return;
+        await Promise.all(this.systemSettingsDialogList.map((dialog) => dialog.close()));
+        if (diceType != "global" && !this.element.querySelector(`.tabAppearance[data-tab="${diceType}"]`)) await this._addDieBlock(diceType);
+        if (this.rendered) this.changeTab(diceType, "dsn-dice");
+    }
+
+    async _addDieBlock(diceType) {
+        const formAppearance = this._readFormAppearance();
+        const global = formAppearance.global;
+        const seed = this.isRoleMode ? {} : { ...global, libraryDieId: "" };
+        const systemSettings = this.isRoleMode ? '' : this._renderSystemSettings(global.system, diceType, this.currentRole, global.systemSettings ?? {});
+        const html = await this._renderAppearanceTab(diceType, seed, this.currentRole, systemSettings, this.isRoleMode ? formAppearance : null);
+        if (!this.rendered || this.element.querySelector(`.tabAppearance[data-tab="${diceType}"]`)) return;
+        const template = document.createElement("template");
+        template.innerHTML = html;
+        const next = [...this.element.querySelectorAll(".tabAppearance")].find(block => this.navOrder[block.dataset.tab] >= this.navOrder[diceType]);
+        const block = template.content.firstElementChild;
+        this.element.querySelector("#dsn-appearance-content").insertBefore(block, next ?? null);
+        this.toggleCustomization(diceType);
+        this.filterSystems(diceType);
+        this._attachPickers(block);
+        this._renderDieNames();
+    }
+
+    static _ownLook(slot, global, roleMode) {
+        if (roleMode) return DiceConfig.LOOK_FIELDS.some(field => slot[field]);
+        const custom = slot.colorset == "custom";
+        return DiceConfig.LOOK_FIELDS.some(field => {
+            //the colour fields of a theme are not saved
+            if (DiceConfig.COLOR_FIELDS.includes(field)) return custom && (slot[field] ?? "").toLowerCase() != (global[field] ?? "").toLowerCase();
+            return (slot[field] ?? "") != (global[field] ?? "");
+        }) || !foundry.utils.objectsEqual(slot.systemSettings ?? {}, global.systemSettings ?? {})
+            || !foundry.utils.objectsEqual(slot.materialSettings ?? {}, global.materialSettings ?? {});
+    }
+
+    //a custom die term with a default die of the gamemaster keeps its entry, or the next load writes that die back
+    _sameLookDice(appearance, dieTypes, role = this.currentRole) {
+        const terms = game.settings.get("dice-so-nice", "customDiceTerms") ?? {};
+        return dieTypes.filter(type => type != "global" && appearance[type]
+            && !(role == "basic" && terms[type.slice(1)]?.defaultDieId && terms[type.slice(1)]?.defaultDieOwner)
+            && !DiceConfig._ownLook(appearance[type], appearance.global ?? {}, role != "basic"));
+    }
+
+    _dropSameLooks(dieTypes) {
+        const dropped = this._sameLookDice(this._readFormAppearance(), dieTypes);
+        for (const type of dropped) this.element.querySelector(`.tabAppearance[data-tab="${type}"]`)?.remove();
+        if (dropped.includes(this.lastActiveAppearanceTab)) this.changeTab("global", "dsn-dice");
+        return dropped;
+    }
+
+    //a saved die that was not opened in this session is saved as it was
+    _sameLooksAtSave(appearance) {
+        const saved = this.lookDocument.getFlag("dice-so-nice", "appearance") ?? {};
+        return this._sameLookDice(appearance, Object.keys(appearance).filter(type => this._openedDice.has(type) || !(type in saved)), "basic");
+    }
+
+    _refreshOwnLook() {
+        const appearance = this._readFormAppearance();
+        const own = new Set(Object.keys(appearance).filter(type => type != "global" && DiceConfig._ownLook(appearance[type], appearance.global, this.isRoleMode)));
+        for (const block of this.element.querySelectorAll('.tabAppearance:not([data-tab="global"])')) {
+            block.querySelector("[data-own-look]").hidden = !own.has(block.dataset.tab);
+            block.querySelector("[data-same-look]").hidden = own.has(block.dataset.tab);
+        }
+        for (const name of this.dieNames.children) name.classList.toggle("dsn-own-look", own.has(name.dataset.tab));
     }
 
     toggleHideAfterRoll() {
@@ -1407,74 +1883,353 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             const libraryDieVal = element.querySelector("[data-libraryDie]")?.value;
             if (libraryDieVal) return;
 
-            let colorsetEl = element.querySelector("[data-colorset]");
-            let disabled = colorsetEl.value !== "custom" || colorsetEl.disabled;
-            for (const attr of ["data-labelColor", "data-diceColor", "data-outlineColor", "data-edgeColor",
-                "data-labelColorSelector", "data-diceColorSelector", "data-outlineColorSelector", "data-edgeColorSelector"]) {
-                const el = element.querySelector(`[${attr}]`);
-                if (el) el.disabled = disabled;
-            }
+            const colorset = this._shownLook(element).colorset || "custom";
+            const disabled = element.querySelector("[data-colorset]").disabled || (colorset !== "custom" && !DiceColors.getCustomCopy(colorset));
+            element.querySelectorAll(`${DiceConfig.COLOR_INPUTS},[data-readable]`).forEach(el => el.disabled = disabled);
         });
     }
 
+    _shownLook(block) {
+        if (this.isRoleMode) return this._resolveRoleLook(this.currentRole, block.dataset.tab, this._readFormAppearance());
+        return Object.fromEntries(["colorset", "texture", "material", "font"].map(field => [field, block.querySelector(`[data-${field}]`).value]));
+    }
+
+    _onThemeChange(block) {
+        const tab = block.dataset.tab;
+        const select = block.querySelector("[data-colorset]");
+        if ((select.dataset.previous ?? [...select.options].find(option => option.defaultSelected)?.value) == "custom")
+            this._customColors[tab] = Object.fromEntries(DiceConfig.COLOR_FIELDS.map(field => [field, block.querySelector(`[data-${field}]`).value]));
+        const colorset = select.dataset.previous = select.value;
+        const colors = colorset == "custom" ? this._customColors[tab] : DiceColors.getCustomCopy(colorset);
+        if (colors) for (const field of DiceConfig.COLOR_FIELDS) this._writeColor(block, field, colors[field]);
+        if (colorset == "custom") PicturePicker.of(block.querySelector("[data-colorset]"))?.refresh();
+    }
+
+    _writeColor(block, field, value) {
+        block.querySelector(`[data-${field}]`).value = value;
+        block.querySelector(`[data-${field}Selector]`).value = DiceColors.toHex(value) ?? "#000000";
+    }
+
+    //a color edit under a theme switches to custom with a copy of the theme, so only that color changes
+    _copyTheme(block, edited) {
+        const look = this._shownLook(block);
+        const theme = look.colorset && look.colorset != "custom" ? DiceColors.getCustomCopy(look.colorset) : null;
+        if (!theme) return false;
+        const written = ["colorset"];
+        const select = block.querySelector("[data-colorset]");
+        select.value = select.dataset.previous = "custom";
+        for (const field of DiceConfig.COLOR_FIELDS) {
+            if (field == edited) continue;
+            //in role mode an empty field inherits: a theme without an edge colour has the edges of its dice colour
+            const empty = this.isRoleMode && field == "edgeColor" ? block.querySelector("[data-diceColor]").value : "";
+            this._writeColor(block, field, theme[field] || empty);
+        }
+        for (const [field, own] of Object.entries(DiceConfig.THEME_VALUES)) {
+            if (!theme[field] || (look[field] || own) != own) continue;
+            block.querySelector(`[data-${field}]`).value = theme[field];
+            written.push(field);
+        }
+        if (written.includes("material")) this._refreshMaterialSettings(block);
+        this.toggleCustomColors(block.dataset.tab);
+        for (const field of written) {
+            const el = block.querySelector(`[data-${field}]`);
+            PicturePicker.of(el)?.refresh();
+            el.classList.remove("dsn-flash");
+            //read the layout so the animation starts again
+            void el.offsetWidth;
+            el.classList.add("dsn-flash");
+            el.addEventListener("animationend", () => el.classList.remove("dsn-flash"), { once: true });
+        }
+        return true;
+    }
+
+    _onColorChange(input) {
+        const block = input.closest(".tabAppearance");
+        const field = DiceConfig.COLOR_FIELDS.find(name => input.matches(`[data-${name}],[data-${name}Selector]`));
+        if (input.type == "color") {
+            block.querySelector(`[data-${field}]`).value = input.value;
+            input.classList.remove("dsn-inherit");
+        } else {
+            const hex = DiceColors.toHex(input.value);
+            if (hex) block.querySelector(`[data-${field}Selector]`).value = hex;
+        }
+        if (this._colorDrag !== input) this._copyTheme(block, field);
+    }
+
+    //under a theme the first value of a drag switches to custom. the whole drag is one undo step
+    _onColorDrag(picker) {
+        const block = picker.closest(".tabAppearance");
+        const field = DiceConfig.COLOR_FIELDS.find(name => picker.matches(`[data-${name}Selector]`));
+        block.querySelector(`[data-${field}]`).value = picker.value;
+        if (this._colorDrag === picker || this.systemSettingsDialogList.length) return;
+        const before = this._undoBase;
+        if (!this._copyTheme(block, field)) return;
+        this._refreshInheritPreviews();
+        this.onApply();
+        this._recordUndo(before);
+        this._colorDrag = picker;
+    }
+
+    _pickReadable(block) {
+        const text = block.querySelector("[data-labelColor]");
+        const dice = DiceColors.toHex(block.querySelector("[data-diceColor]").value) ?? block.querySelector("[data-diceColorSelector]").value;
+        text.value = DiceColors.wcagContrastRatio(dice, "#000000") >= DiceColors.wcagContrastRatio(dice, "#ffffff") ? "#000000" : "#ffffff";
+        text.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+
+    _refreshMaterialSettings(block) {
+        const select = block.querySelector("[data-material]");
+        const html = this._renderMaterialSettings(select.value, select.dataset.dicetype);
+        block.querySelector("[data-materialsettings-hidden]").innerHTML = html;
+        block.querySelector("[data-material-options]")?.classList.toggle("dsn-hidden", !html);
+    }
+
+    _attachPickers(root = this.element) {
+        const pictures = game.dice3d.pictures;
+        for (const field of DiceConfig.PICTURE_FIELDS) {
+            for (const select of root.querySelectorAll(`.tabAppearance [data-${field}]`)) {
+                if (PicturePicker.of(select)) continue;
+                const block = select.closest(".tabAppearance");
+                const pack = field == "system";
+                new PicturePicker(select, {
+                    picture: entry => this._tilePicture(field, entry.value, block),
+                    entries: pack ? () => this._packEntries(select) : null,
+                    tooltip: field == "colorset" ? entry => entry.value : null,
+                    extra: pack ? entry => entry.disabled ? null : this._loadPreview(entry.value) : null,
+                    hover: value => this._hover(select, value),
+                    area: () => this._pickerArea(block),
+                    onOpen: () => {
+                        pictures.openList();
+                        this.showcaseView?.pin();
+                    },
+                    onClose: () => {
+                        pictures.closeList();
+                        this._hoverShown = false;
+                        this.showcaseView?.unpin();
+                    }
+                });
+            }
+        }
+    }
+
+    _hover(select, value) {
+        const view = this.showcaseView;
+        if (!view) return;
+        const form = this._readFormAppearance();
+        const config = value === null || value === select.value ? null : this.getShowcaseAppearance(this._hoverLook(select, value, foundry.utils.deepClone(form)));
+        //a hover never loads a 3D model: nothing is shown when it needs a model the form's look does not wait for already
+        const waiting = config && view.unloadedModels(this.getShowcaseAppearance(form));
+        if (config && [...view.unloadedModels(config)].every(preset => waiting.has(preset))) {
+            this._hoverShown = true;
+            view.refresh(config, { temporary: true });
+        } else if (this._hoverShown) {
+            this._hoverShown = false;
+            view.refresh(this.getShowcaseAppearance());
+        }
+    }
+
+    //the same appearance a pick of this value would give, so the pick then builds nothing new
+    _hoverLook(select, value, appearance) {
+        const tab = select.dataset.dicetype;
+        const field = DiceConfig.PICTURE_FIELDS.find(name => select.matches(`[data-${name}]`));
+        const slot = appearance[tab];
+        slot[field] = value;
+        const holder = document.createElement("div");
+        if (field == "colorset" && !this.isRoleMode) {
+            const colors = value == "custom" ? this._customColors[tab] : DiceColors.getCustomCopy(value);
+            if (colors) for (const name of DiceConfig.COLOR_FIELDS) slot[name] = colors[name];
+        } else if (field == "material") {
+            holder.innerHTML = this._renderMaterialSettings(value, tab);
+            slot.materialSettings = this._readMaterialSettings(holder, value);
+        } else if (field == "system") {
+            holder.innerHTML = this._renderSystemSettings(value, tab, this.currentRole);
+            slot.systemSettings = this._readSystemSettings(holder, value);
+        }
+        return appearance;
+    }
+
+    _closePickers() {
+        for (const select of this.element?.querySelectorAll(".dsn-picker-select") ?? []) PicturePicker.of(select)?.destroy();
+    }
+
+    _pickerArea(block) {
+        const fields = block.getBoundingClientRect();
+        const preview = this.element.querySelector("#dice-configuration-canvas-container")?.getBoundingClientRect();
+        const footer = this.element.querySelector(".form-footer").getBoundingClientRect();
+        const top = Math.max(fields.top, preview?.bottom ?? fields.top);
+        const left = Math.min(fields.left, footer.left);
+        return new DOMRect(left, top, Math.max(fields.right, footer.right) - left, footer.bottom - top);
+    }
+
+    _tilePicture(field, value, block) {
+        if (value === "") return null;
+        if (field == "system") return this._packPicture(value);
+        if (DiceConfig.THEME_VALUES[field] === value) return { sign: "fa-solid fa-palette" };
+        if (field == "colorset" && value == "custom") return this._customPicture(block);
+        const look = field == "colorset" ? { system: "standard", colorset: value, ...DiceConfig.THEME_VALUES }
+            : { ...DiePictures.NEUTRAL_LOOK, material: field == "texture" ? "auto" : "plastic", [field]: value };
+        return game.dice3d.pictures.tilePicture({ kind: field, id: value, look });
+    }
+
+    _packPicture(id) {
+        const system = this.diceFactory.systems.get(id);
+        if (!system) return null;
+        const picture = DiceConfig._shippedPicture(system);
+        if (picture) return { url: picture };
+        if (this._unloadedModel(id)) return { sign: "fa-solid fa-dice-d20" };
+        return game.dice3d.pictures.tilePicture({ kind: "system", id, look: { ...DiePictures.NEUTRAL_LOOK, system: id } });
+    }
+
+    //a pack built on an older copy of DiceSystem has no picture
+    static _shippedPicture(system) {
+        return typeof system?.picture == "string" && system.picture ? system.picture : null;
+    }
+
+    _unloadedModel(id) {
+        const preset = this.diceFactory.packDie(this.diceFactory.packPictureDie(id), id)?.preset;
+        return preset?.modelFile && !preset.modelLoaded ? preset : null;
+    }
+
+    _loadPreview(id) {
+        const preset = this._unloadedModel(id);
+        if (!preset || DiceConfig._shippedPicture(this.diceFactory.systems.get(id))) return null;
+        return {
+            icon: "fa-solid fa-eye",
+            label: game.i18n.localize("DICESONICE.LoadPreview"),
+            tile: game.i18n.localize("DICESONICE.LoadPreviewKeys"),
+            run: () => {
+                preset.forgetFailure();
+                //the preview may show the standard die in place of this model: refresh it once the model loads
+                this.showcaseView?.watchModel(preset);
+                return preset.loadModel(this.diceFactory.loaderGLTF);
+            }
+        };
+    }
+
+    _packEntries(select) {
+        const parts = [game.i18n.localize("DICESONICE.CustomizableDice"), game.i18n.localize("DICESONICE.DesignerDice")];
+        const entries = PicturePicker.selectEntries(select);
+        for (const entry of entries) {
+            if (this.diceFactory.systems.has(entry.value)) entry.part = parts[Number(this.diceFactory.designerPack(entry.value))];
+        }
+        return [...entries.filter(entry => !entry.part), ...parts.flatMap(part => entries.filter(entry => entry.part === part))];
+    }
+
+    _customPicture(block) {
+        const colors = this._blockColors(block);
+        return game.dice3d.pictures.tilePicture({
+            kind: "colorset",
+            id: `custom:${DiceConfig.COLOR_FIELDS.map(field => colors[field]).join(",")}`,
+            look: { ...DiePictures.NEUTRAL_LOOK, ...colors },
+            wait: signal => this._colorsSettled(signal)
+        });
+    }
+
+    _blockColors(block) {
+        const inherited = this.isRoleMode ? this._resolveInheritColors(this.currentRole, block.dataset.tab, this._readFormAppearance()) : {};
+        return Object.fromEntries(DiceConfig.COLOR_FIELDS.map(field => [field, block.querySelector(`[data-${field}]`).value || inherited[field] || ""]));
+    }
+
+    async _colorsSettled(signal) {
+        while (!signal.aborted) {
+            const wait = DiceConfig.COLOR_SETTLE - (performance.now() - (this._colorEditAt ?? -Infinity));
+            if (wait <= 0 && !this._colorDrag) return;
+            await new Promise(resolve => setTimeout(resolve, Math.max(wait, 50)));
+        }
+    }
+
+    //on a die, the fields its pack or library die ignores are disabled. never on All dice: a save does not read a disabled field
     toggleCustomization(diceType = null) {
         let selector = ".tabAppearance";
         if (diceType) selector += `[data-tab="${diceType}"]`;
-
-        this.element.querySelectorAll(selector).forEach(element => {
-            let dt = element.dataset.tab;
-            if (dt != "global") {
-                const libraryDieVal = element.querySelector("[data-libraryDie]")?.value;
-                const allAppearanceControls = element.querySelectorAll("[data-colorset],[data-texture],[data-material],[data-font],[data-labelColor],[data-diceColor],[data-outlineColor],[data-edgeColor],[data-labelColorSelector],[data-diceColorSelector],[data-outlineColorSelector],[data-edgeColorSelector]");
-                if (libraryDieVal) {
-                    allAppearanceControls.forEach(el => el.disabled = true);
-                    return;
-                }
-
-                let system = element.querySelector("[data-system]")?.value;
-                let customizationElements = element.querySelectorAll("[data-colorset],[data-texture],[data-material],[data-font]");
-                if (system && system != "standard" && this.diceFactory.systems.has(system)) {
-                    let diceobj = this.diceFactory.systems.get(system).dice.get(dt);
-                    if (diceobj) {
-                        let colorsetData = {};
-                        if (diceobj.colorset) {
-                            colorsetData = DiceColors.getColorSet(diceobj.colorset);
-                        }
-                        customizationElements.forEach(el => {
-                            let colorsetForce = false;
-                            if (el.matches("[data-colorset]") && !foundry.utils.isEmpty(colorsetData))
-                                colorsetForce = true;
-                            else if (el.matches("[data-texture]") && !foundry.utils.isEmpty(colorsetData) && colorsetData.texture != "custom")
-                                colorsetForce = true;
-                            else if (el.matches("[data-material]") && !foundry.utils.isEmpty(colorsetData) && colorsetData.material != "custom")
-                                colorsetForce = true;
-                            else if (el.matches("[data-font]") && ((!foundry.utils.isEmpty(colorsetData) && colorsetData.font != "custom") || diceobj.font))
-                                colorsetForce = true;
-                            el.disabled = diceobj.modelFile || colorsetForce;
-                        });
-                    }
-                } else {
-                    customizationElements.forEach(el => el.disabled = false);
-                }
+        const reached = new Map();
+        const appearance = this._readFormAppearance();
+        for (const block of this.element.querySelectorAll(selector)) {
+            const reach = this._reach(block.dataset.tab, appearance);
+            const fields = new Set([...reach.dice.values()].flatMap(set => [...set]));
+            reached.set(block, fields);
+            if (block.dataset.tab == "global") continue;
+            for (const field of DiceFactory.REACH_FIELDS) {
+                const off = reach.disable && !fields.has(field);
+                const controls = DiceConfig.COLOR_FIELDS.includes(field) ? `[data-${field}],[data-${field}Selector]${field == "labelColor" ? ",[data-readable]" : ""}` : `[data-${field}]`;
+                for (const el of block.querySelectorAll(controls)) if (el.disabled !== off) el.disabled = off;
             }
-        });
+        }
         this.toggleCustomColors(diceType);
+        for (const [block, fields] of reached) {
+            block.querySelector(".dsn-appearance-grid").hidden = !fields.size;
+            for (const field of DiceFactory.REACH_FIELDS) {
+                const control = block.querySelector(`[data-${field}]`);
+                DiceConfig._greyField(control.closest(".form-group"), !fields.has(field) && !control.disabled);
+            }
+        }
+    }
+
+    //greyed, not disabled, so a save still reads it. its list does not open
+    static _greyField(group, greyed) {
+        if (group.classList.contains("dsn-unreached") === greyed) return;
+        group.classList.toggle("dsn-unreached", greyed);
+        for (const el of group.querySelectorAll(".form-fields > :is(select, input, button):not(.dsn-picker-button)")) {
+            if (greyed) el.setAttribute("aria-disabled", "true");
+            else el.removeAttribute("aria-disabled");
+            if (el.type == "text") el.readOnly = greyed;
+            else if (!el.matches("select")) el.tabIndex = greyed ? -1 : 0;
+        }
     }
 
     filterSystems(diceType = null) {
         let selector = ".tabAppearance";
         if (diceType) selector += `[data-tab="${diceType}"]`;
         this.element.querySelectorAll(`${selector} [data-system]`).forEach(element => {
-            let dt = element.dataset.dicetype;
-            if (dt != "global") {
-                element.querySelectorAll("option").forEach(opt => {
-                    if (!opt.value || !this.diceFactory.systems.has(opt.value)) return;
-                    let model = this.diceFactory.systems.get("standard").dice.get(dt);
-                    if (!this.diceFactory.systems.get(opt.value).dice.has(dt) || !this.diceFactory.systems.get(opt.value).getDiceByShapeAndValues(model.shape, model.values))
-                        opt.disabled = true;
-                });
+            const type = element.dataset.dicetype;
+            if (type == "global") return;
+            for (const option of element.options) {
+                if (option.value && option.value != "standard" && this.diceFactory.systems.has(option.value) && !this.diceFactory.packDie(type, option.value)?.makes)
+                    option.disabled = true;
             }
         });
+    }
+
+    _reach(tab = this.lastActiveAppearanceTab, appearance = this._readFormAppearance()) {
+        const context = this.isRoleMode ? this._buildRoleContext(this.currentRole, appearance) : null;
+        const look = type => {
+            const slot = this.isRoleMode ? this._resolveRoleLook(this.currentRole, type, appearance, context)
+                : { system: appearance[type]?.system || appearance.global?.system, libraryDieId: appearance[type]?.libraryDieId };
+            return { system: slot.system || "standard", libraryDieId: slot.libraryDieId || "" };
+        };
+        const types = tab == "global" ? this._shownDice(appearance) : [tab];
+        const dice = new Map(types.map(type => [type, this.diceFactory.lookFields(type, { ...look(type), own: tab == "global" ? appearance[type] : null })]));
+        const scope = look(tab);
+        return { system: scope.system, dice, disable: tab != "global" && (!!scope.libraryDieId || !!this.diceFactory.packDie(tab, scope.system)?.makes) };
+    }
+
+    _shownDice(appearance) {
+        const extra = this.element.querySelector("[data-showExtraDice]");
+        return ShowcaseView.dieTypes(this.diceFactory, {
+            showExtraDice: extra ? extra.checked : DsnSettings.CONFIG().showExtraDice,
+            dieTypes: this._getRoleDieTypes(this.currentRole),
+            ownLook: Object.keys(appearance).filter(type => type !== "global")
+        });
+    }
+
+    _liftOn(kind, field) {
+        if (this._liftAt[kind] === field) return;
+        this._liftAt[kind] = field;
+        this._refreshLift();
+    }
+
+    //lift the dice a field of All dice still changes, only when a pack fixes the look of some of the dice shown
+    _refreshLift() {
+        const view = this.showcaseView;
+        if (!view) return;
+        const field = this._liftAt.pointer ?? this._liftAt.focus;
+        let lifted = [];
+        if (field && this.lastActiveAppearanceTab == "global") {
+            const { system, dice } = this._reach("global");
+            if ([...dice.keys()].some(type => this.diceFactory.packDie(type, system)?.fixed))
+                lifted = [...dice].filter(([, fields]) => fields.has(field)).map(([type]) => type);
+        }
+        view.raise(lifted);
     }
 
     //"userId:dieId" => {libraryDieId, libraryDieOwner}
@@ -1487,7 +2242,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         return { libraryDieId: val };
     }
 
-    getShowcaseAppearance() {
+    getShowcaseAppearance(look = null) {
         let config;
         if (this.isActor || this.isWorldRole) {
             let userConfig = DsnSettings.ALL_CONFIG();
@@ -1510,7 +2265,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                 throwingForce: q("[data-throwingForce]").value,
                 useHighDPI: q("[data-useHighDPI]").checked,
                 advancedGlass: q("[data-advancedGlass]").checked,
-                showExtraDice: q("[data-showExtraDice]").checked,
+                showExtraDice: q("[data-showExtraDice]")?.checked ?? DsnSettings.CONFIG().showExtraDice,
                 muteSoundSecretRolls: q("[data-muteSoundSecretRolls]").checked,
                 enableFlavorColorset: q("[data-enableFlavorColorset]").checked,
                 immersiveDarkness: q("[data-immersiveDarkness]").checked,
@@ -1518,7 +2273,9 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             };
         }
 
-        const formAppearance = this._readFormAppearance();
+        let formAppearance = look ?? this._readFormAppearance();
+        //no appearance fields with 3d dice hidden: use the saved look
+        if (!formAppearance.global) formAppearance = DsnSettings.APPEARANCE(game.user, this.targetActor);
         const parseLibrary = (scope) => {
             const out = {};
             for (const [tab, slot] of Object.entries(scope)) {
@@ -1529,17 +2286,18 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         };
         config.role = this.currentRole;
         config.dieTypes = this._getRoleDieTypes(this.currentRole);
+        config.ownLook = Object.keys(formAppearance).filter(type => type !== "global");
         if (this.isRoleMode) {
             config.appearance = parseLibrary(this._getRoleBuffer("basic"));
             config.roleAppearance = formAppearance;
             config.roleContext = this._buildRoleContext(this.currentRole, formAppearance);
         } else {
             config.appearance = parseLibrary(formAppearance);
-            config.roleContext = DsnSettings.ROLE_CONTEXT(game.user, this.targetActor);
+            config.roleContext = DsnSettings.ROLE_CONTEXT(this.lookUser, this.targetActor);
         }
 
-        config.diceLibrary = DiceLibrary.getLibraryForUser(game.user);
-        this.currentGlobalAppearance = formAppearance.global;
+        config.diceLibrary = DiceLibrary.getLibraryForUser(this.lookUser);
+        if (!look) this.currentGlobalAppearance = formAppearance.global;
         return config;
     }
 
@@ -1553,13 +2311,14 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             const select = element.querySelector("[data-libraryDie]");
             if (!select) return;
             const currentVal = select.value || "";
-            const groups = DiceLibrary.buildLibraryDiceGroups(tab, null, currentVal, { worldOnly: this.isWorldRole });
+            const groups = DiceLibrary.buildLibraryDiceGroups(tab, null, currentVal, { worldOnly: this.isWorldRole, user: this.lookUser });
+            const text = foundry.utils.escapeHTML;
             let html = `<option value="">${game.i18n.localize("DICESONICE.None")}</option>`;
             for (const group of groups) {
-                html += `<optgroup label="${group.label}">`;
+                html += `<optgroup label="${text(group.label)}">`;
                 for (const d of group.dice) {
                     const sel = d.value === currentVal ? " selected" : "";
-                    html += `<option value="${d.value}"${sel}>${d.name}</option>`;
+                    html += `<option value="${text(d.value)}"${sel}>${text(d.name)}</option>`;
                 }
                 html += `</optgroup>`;
             }
@@ -1573,15 +2332,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     static _sfxListFromForm(sfxLine) {
-        sfxLine = Object.values(sfxLine);
-        //Remove empty lines
-        for (let i = sfxLine.length - 1; i >= 0; i--) {
-            if (sfxLine[i].mode === 'advanced') {
-                if (!sfxLine[i].formula || !sfxLine[i].specialEffect || !SFXFormulaMatcher.validate(sfxLine[i].formula).valid)
-                    sfxLine.splice(i, 1);
-            } else if (sfxLine[i].diceType == undefined || sfxLine[i].diceType == "" || sfxLine[i].onResult == "" || Array.isArray(sfxLine[i].diceType) || Array.isArray(sfxLine[i].specialEffect))
-                sfxLine.splice(i, 1);
-        }
+        sfxLine = Object.values(sfxLine).filter(line => DiceConfig._sfxLineComplete(line));
         for (const line of sfxLine) {
             if (!line.role) delete line.role;
             if (!line.moment || line.moment === "result") delete line.moment;
@@ -1595,32 +2346,22 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         return [...mapArr.values()];
     }
 
+    static _sfxLineComplete(line) {
+        if (line.mode === 'advanced')
+            return !!line.formula && !!line.specialEffect && SFXFormulaMatcher.validate(line.formula).valid;
+        return line.diceType != undefined && line.diceType != "" && line.onResult != "" && !Array.isArray(line.diceType) && !Array.isArray(line.specialEffect);
+    }
+
     onApply(event = null) {
         if (event)
             event.preventDefault();
-        if (this.noScene) return;
-
-        const container = this.element.querySelector("#dice-configuration-canvas-container");
-        container?.classList.add("loading");
-
-        setTimeout(async () => {
-            if (!this.rendered) return;
-            let config = this.getShowcaseAppearance();
-            this.diceFactory.disposeCachedMaterials("showcase");
-
-            if (this.isUser) {
-                this.diceFactory.setQualitySettings(game.dice3d._withQuality(config));
-                this.diceScene.updateRenderSettings();
-            }
-            await this.diceFactory.preloadPresets(true, null, config.appearance);
-            if (config.roleAppearance)
-                await this.diceFactory.preloadPresets(true, null, this._prepareRoleScope(config.roleAppearance, { keepHidden: false }));
-            if (!this.rendered) return;
-
-            this.showcaseView.showExtraDice = config.showExtraDice;
-            await this.showcaseView.showcase(config);
-            container?.classList.remove("loading");
-        }, 100);
+        this._refreshOwnLook();
+        this.toggleCustomization("global");
+        if (this.noScene || !this.showcaseView) return;
+        const config = this.getShowcaseAppearance();
+        this._setPreviewDice(config);
+        this._refreshLift();
+        return this.showcaseView.refresh(config);
     }
 
     async _onSaveAs() {
@@ -1828,6 +2569,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         await Promise.all(this.systemSettingsDialogList.map((dialog) => dialog.close()));
         await this._rebuildAppearanceTabs(buffer);
         this.onApply();
+        this._resetUndo();
     }
 
     async _onImport() {
@@ -1873,7 +2615,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                         ui.notifications.warn(game.i18n.localize("DICESONICE.GMPushNone"));
                         return;
                     }
-                    await this.submit({ preventClose: true, preventRender: true });
+                    await this.submit({ ownOnly: true });
                     await this.actionGMPushConfig(parts);
                 }
             }, {
@@ -1883,66 +2625,23 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     _onCanvasClick(event) {
-        let rect = event.target.getBoundingClientRect();
+        let rect = this.canvas.getBoundingClientRect();
         let x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
         if (x > 1) x = 1;
         let y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
         let pos = { x: x, y: y };
         let dice = this.showcaseView.findShowcaseDie(pos);
-        if (dice) {
-            let diceType = this.showcaseView.findRootObject(dice.object).userData;
-            if (this.element.querySelector(`.dsn-appearance-tabs [data-tab="${diceType}"]`)) {
-                this.activateAppearanceTab(diceType);
-            } else {
-                const hint = this.element.querySelector(".dsn-appearance-hint");
-                if (hint) hint.style.display = "none";
-                const seed = this.isRoleMode ? {} : this.currentGlobalAppearance;
-                const newSystemSettings = this.isRoleMode ? '' : this._renderSystemSettings(this.currentGlobalAppearance.system, diceType, this.currentRole);
-                const buffer = this.isRoleMode ? this._readFormAppearance() : null;
-                this._renderAppearanceTab(diceType, seed, this.currentRole, newSystemSettings, buffer).then((htmlString) => {
-                    let tabName = diceType.toUpperCase();
-                    let insertBefore = null;
-                    this.element.querySelectorAll(".dsn-appearance-tabs .item").forEach(el => {
-                        if (insertBefore) return;
-                        if (this.navOrder[el.dataset.tab] >= this.navOrder[diceType]) {
-                            insertBefore = el.dataset.tab;
-                        }
-                    });
-
-                    const template = document.createElement("template");
-                    template.innerHTML = htmlString;
-                    const newTabContent = template.content.firstElementChild;
-
-                    const navSpan = document.createElement("span");
-                    navSpan.className = "item";
-                    navSpan.dataset.action = "tab";
-                    navSpan.dataset.group = "dsn-dice";
-                    navSpan.dataset.tab = diceType;
-                    navSpan.innerHTML = `${tabName} <i class="fa-solid fa-times" data-close-tab></i>`;
-
-                    if (insertBefore) {
-                        const beforeContent = this.element.querySelector(`.tabAppearance[data-tab="${insertBefore}"]`);
-                        const beforeNav = this.element.querySelector(`.dsn-appearance-tabs .item[data-tab="${insertBefore}"]`);
-                        if (beforeContent) beforeContent.before(newTabContent);
-                        if (beforeNav) beforeNav.before(navSpan);
-                    } else {
-                        this.element.querySelector("#dsn-appearance-content").append(newTabContent);
-                        this.element.querySelector(".dsn-appearance-tabs").append(navSpan);
-                    }
-                    this.activateAppearanceTab(diceType);
-                    this.toggleCustomization(diceType);
-                    this.filterSystems(diceType);
-                });
-            }
-        }
+        if (dice) this._openDie(this.showcaseView.findRootObject(dice.object).userData);
     }
 
+    //the opener's data only: another document shown keeps its edits until Save or Cancel
     onReset() {
+        if (this._scope !== this._openerScope) this._leaveLook(this._openerScope);
         this.reset = true;
         this._roleBuffers = {};
         this._roleHiddenSlots = {};
         this.render();
-        this.changeTab("general", "dsn-main", { force: true });
+        this.changeTab(this.hasAppearanceTab ? "general" : "preferences", "dsn-main", { force: true });
     }
 
     parseInputs(data) {
@@ -1972,36 +2671,54 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         return ret;
     }
 
-    async _updateObject(event, formData) {
-        formData = this.parseInputs(formData.object);
-
-        if (this.isRoleMode) {
-            await Promise.all(this.systemSettingsDialogList.map((dialog) => dialog.close()));
-            this._roleBuffers[this.currentRole] = this._readFormAppearance();
-        } else {
-            this._roleBuffers[this.currentRole] = formData.appearance;
+    async _writeOtherLooks() {
+        for (const scope of this._scopes.values()) {
+            if (scope === this._openerScope || !scope.document.collection?.has(scope.document.id)) continue;
+            this._setScope(scope);
+            const changed = this._changedRoles();
+            if (!changed.length) continue;
+            let appearance = null;
+            if (changed.includes("basic")) {
+                appearance = foundry.utils.deepClone(this._getRoleBuffer("basic"));
+                for (const type of this._sameLooksAtSave(appearance)) delete appearance[type];
+            }
+            if (this.targetActor) await this._updateActorAppearance({ appearance }, { notify: false });
+            else await this._writeUserLook({ appearance });
         }
-        if (this.isWorldRole) {
-            return this._updateWorldRoleScope();
-        }
-        formData.appearance = foundry.utils.deepClone(this._getRoleBuffer("basic"));
+    }
 
-        if (this.isActor) {
-            return this._updateActorAppearance(formData);
+    async _writeUserLook(formData) {
+        const user = this.lookUser;
+        if (!game.user.isGM || user === game.user) return;
+        await this._writeRoleAppearance();
+        if (formData.appearance) {
+            const { appearance } = this._appearanceFlag(formData, user);
+            this._keepPackSettings(appearance, user.getFlag("dice-so-nice", "appearance"));
+            await user.unsetFlag("dice-so-nice", "appearance");
+            await user.setFlag("dice-so-nice", "appearance", appearance);
+            await DsnSettings.markSaved(user, { appearance: true });
         }
+        game.socket.emit("module.dice-so-nice", { type: "gmPush", user: game.user.id, targets: [user.id] });
+        game.socket.emit("module.dice-so-nice", { type: "update", user: user.id });
+        //a socket message does not come back to its sender
+        DiceLibrary.preloadAssets(user.id);
+        this.diceFactory.preloadPresets(false, user.id);
+    }
 
-        if (this.reset) {
-            return this._clearUserRecord();
+    //a pack made with an older copy of DiceSystem loads the settings of the one who opened the window: another user keeps their own
+    _keepPackSettings(scope, saved) {
+        if (this.lookUser === game.user) return;
+        for (const [type, slot] of Object.entries(scope)) {
+            const system = this.diceFactory.systems.get(slot?.system);
+            if (!system || system instanceof DiceSystem) continue;
+            if (saved?.[type]?.systemSettings) slot.systemSettings = foundry.utils.deepClone(saved[type].systemSettings);
+            else delete slot.systemSettings;
         }
+    }
 
-        //Remove custom settings if custom isn't selected to prevent losing them in the user save
-        let sfxLine = formData.sfxLine;
-        if (sfxLine) {
-            sfxLine = DiceConfig._sfxListFromForm(sfxLine);
-            delete formData.sfxLine;
-        }
-
-        let scopedAppearance = Object.keys(formData.appearance);
+    //merged on the defaults of that user: under a theme the color fields keep their color, not the color of the one who saves
+    _appearanceFlag(formData, user) {
+        let scopedAppearance = Object.keys(formData.appearance ?? {});
         let systemsInUse = new Set();
         for (let scope of scopedAppearance) {
             if (formData.appearance[scope].libraryDieId) {
@@ -2032,23 +2749,14 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                 const systemSettingsIDs = systemSettingsList.map(setting => setting.id);
 
                 //Only keep settings form entries that are in the system settings id list. systemSettings is an object with the ids as keys
-                formData.appearance[scope].systemSettings = Object.fromEntries(Object.entries(formData.appearance[scope].systemSettings).filter(([key]) => systemSettingsIDs.includes(key)));
+                formData.appearance[scope].systemSettings = Object.fromEntries(Object.entries(formData.appearance[scope].systemSettings ?? {}).filter(([key]) => systemSettingsIDs.includes(key)));
             }
             DiceConfig._filterMaterialSettings(formData.appearance[scope]);
         }
-        let currentSettings = DsnSettings.CONFIG();
-
-        const roleSystemsInUse = await this._writeRoleAppearance();
-        for (const system of roleSystemsInUse) systemsInUse.add(system);
-
-        //required
-        await game.user.unsetFlag("dice-so-nice", "sfxList");
-        await game.user.unsetFlag("dice-so-nice", "appearance");
-        await game.user.unsetFlag("dice-so-nice", "settings");
 
         //system settings won't be merged here because insertValues is false
         //merge on the plain defaults: a die type tab from a package default that the player removed must not come back
-        let appearance = foundry.utils.mergeObject(DsnSettings.DEFAULT_APPEARANCE(), formData.appearance, { insertKeys: true, insertValues: false, applyOperators: true });
+        let appearance = foundry.utils.mergeObject(DsnSettings.DEFAULT_APPEARANCE(user), formData.appearance, { insertKeys: true, insertValues: false, applyOperators: true });
 
         //add back system and material settings and library die refs (mergeObject drops them)
         for (let scope of scopedAppearance) {
@@ -2069,6 +2777,58 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             }
         }
 
+        return { appearance, systemsInUse };
+    }
+
+    async _updateObject(event, formData, { ownOnly = false } = {}) {
+        formData = this.parseInputs(formData.object);
+        const withAppearance = !!formData.appearance;
+
+        await Promise.all(this.systemSettingsDialogList.map((dialog) => dialog.close()));
+        const formOfOpener = this._scope === this._openerScope;
+        if (this.isRoleMode || !formOfOpener) {
+            this._roleBuffers[this.currentRole] = this._readFormAppearance();
+        } else {
+            this._roleBuffers[this.currentRole] = formData.appearance;
+        }
+        if (this.isWorldRole) {
+            return this._updateWorldRoleScope();
+        }
+        //the other documents first: a reload asked by the opener's settings cannot land between two writes of one of them
+        if (!ownOnly) await this._writeOtherLooks();
+        if (this._scope !== this._openerScope) this._setScope(this._openerScope);
+        if (withAppearance) {
+            formData.appearance = foundry.utils.deepClone(this._getRoleBuffer("basic"));
+            const basic = this.isRoleMode || !formOfOpener ? this._getRoleBuffer("basic") : this._readFormAppearance();
+            for (const type of this._sameLooksAtSave(basic)) delete formData.appearance[type];
+        }
+
+        if (this.isActor) {
+            return this._updateActorAppearance(formData);
+        }
+
+        if (this.reset) {
+            return this._clearUserRecord();
+        }
+
+        //Remove custom settings if custom isn't selected to prevent losing them in the user save
+        let sfxLine = formData.sfxLine;
+        if (sfxLine) {
+            sfxLine = DiceConfig._sfxListFromForm(sfxLine);
+            delete formData.sfxLine;
+        }
+
+        const { appearance, systemsInUse } = this._appearanceFlag(formData, game.user);
+        let currentSettings = DsnSettings.CONFIG();
+
+        const roleSystemsInUse = await this._writeRoleAppearance();
+        for (const system of roleSystemsInUse) systemsInUse.add(system);
+
+        //required
+        await game.user.unsetFlag("dice-so-nice", "sfxList");
+        if (withAppearance) await game.user.unsetFlag("dice-so-nice", "appearance");
+        await game.user.unsetFlag("dice-so-nice", "settings");
+
         delete formData.appearance;
         let settings = foundry.utils.mergeObject(DsnSettings.CONFIG(), formData, { insertKeys: false, insertValues: false, applyOperators: true });
 
@@ -2077,9 +2837,10 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             if (!(key in formData)) settings[key] = currentSettings[key];
 
         await game.user.setFlag('dice-so-nice', 'settings', settings);
-        await game.user.setFlag("dice-so-nice", "appearance", appearance);
+        if (withAppearance) await game.user.setFlag("dice-so-nice", "appearance", appearance);
         await game.user.setFlag("dice-so-nice", "sfxList", sfxLine ?? []);
-        await game.user.setFlag("dice-so-nice", "saved", { appearance: true, sfx: true });
+        //an object flag is merged: without the appearance part, saved.appearance stays as it is
+        await game.user.setFlag("dice-so-nice", "saved", withAppearance ? { appearance: true, sfx: true } : { sfx: true });
 
         game.socket.emit("module.dice-so-nice", { type: "update", user: game.user.id });
         DiceSFXManager.init();
@@ -2127,8 +2888,8 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         }
     }
 
-    async _updateActorAppearance(formData) {
-        let scopedAppearance = Object.keys(formData.appearance);
+    async _updateActorAppearance(formData, { notify = true } = {}) {
+        let scopedAppearance = Object.keys(formData.appearance ?? {});
         for (let scope of scopedAppearance) {
             if (formData.appearance[scope].libraryDieId) {
                 const parsed = DiceConfig._parseLibraryDieValue(formData.appearance[scope].libraryDieId);
@@ -2158,10 +2919,12 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
 
         await this._writeRoleAppearance();
 
-        await this.document.unsetFlag("dice-so-nice", "appearance");
-        await this.document.setFlag("dice-so-nice", "appearance", formData.appearance);
+        if (formData.appearance) {
+            await this.lookDocument.unsetFlag("dice-so-nice", "appearance");
+            await this.lookDocument.setFlag("dice-so-nice", "appearance", formData.appearance);
+        }
 
-        const uuid = this.document.uuid;
+        const uuid = this.lookDocument.uuid;
         if (game.user.isGM) {
             let preloadList = game.settings.get("dice-so-nice", "documentsForPreload");
             if (!preloadList.includes(uuid)) {
@@ -2171,7 +2934,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         }
 
         game.socket.emit("module.dice-so-nice", { type: "update", user: game.user.id, document: uuid });
-        ui.notifications.info(game.i18n.localize("DICESONICE.saveMessage"));
+        if (notify) ui.notifications.info(game.i18n.localize("DICESONICE.saveMessage"));
     }
 
     async _updateWorldRoleScope() {
@@ -2347,11 +3110,13 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             this.slimSelectInstances.get(resultSelect).destroy();
             this.slimSelectInstances.delete(resultSelect);
         }
+        PicturePicker.of(sfxLine.querySelector("[data-sfx-specialeffect]"))?.close();
         sfxLine.querySelector(".sfx-editor").replaceWith(template.content.querySelector(".sfx-editor"));
         sfxLine.dataset.sfxMode = sfx.mode;
         sfxLine.querySelector("[data-sfx-mode-input]").value = sfx.mode;
 
         this._initSlimSelects();
+        this._attachEffectPickers(sfxLine);
         sfxLine.querySelector("[data-sfx-formula]")?.dispatchEvent(new Event("input", { bubbles: true }));
         this._sfxRefreshSummary(sfxLine);
         this.setPosition();
@@ -2428,6 +3193,58 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         moment.innerHTML = text(field("moment"));
         moment.classList.toggle("sfx-summary-default", field("moment").value === "result");
         summary.querySelector("[data-sfx-summary-effect]").innerHTML = text(field("specialeffect"));
+        sfxLine.querySelector("[data-sfx-try]").classList.toggle("dsn-hidden", !DiceConfig._sfxLineComplete({
+            mode: sfxLine.dataset.sfxMode,
+            formula: field("formula")?.value,
+            diceType: field("dicetype")?.value,
+            onResult: [...field("result")?.selectedOptions ?? []].map(option => option.value),
+            specialEffect: field("specialeffect").value
+        }));
+    }
+
+    _attachEffectPickers(root = this.element) {
+        for (const select of root.querySelectorAll("[data-sfx-specialeffect]")) {
+            if (PicturePicker.of(select)) continue;
+            const picker = new PicturePicker(select, { picture: entry => DiceConfig._effectPicture(entry.value) });
+            //the fields of a line are not in a form group, where the picker finds its label
+            const label = select.closest(".sfx-editor").querySelector(`label[for="${select.id}"]`);
+            label.htmlFor = picker.button.id;
+            picker.label = label.textContent.trim();
+        }
+    }
+
+    static _effectPicture(id) {
+        const picture = DiceSFXManager.SFX_MODE_CLASS[id]?.picture;
+        return picture ? { url: picture } : { sign: "fa-solid fa-wand-magic-sparkles" };
+    }
+
+    //the test die carries the effect itself, so no role or condition has to match
+    async _sfxTry(sfxLine) {
+        if (this.noScene) return;
+        //close the dialogs first: their options are read from the form
+        await Promise.all(this.sfxDialogList.map(dialog => dialog.close()));
+        const id = sfxLine.querySelector("[data-sfx-mode-input]").name.match(/\[(\d+)\]/)[1];
+        const line = this.parseInputs(new foundry.applications.ux.FormDataExtended(this.element).object).sfxLine[id];
+        const diceType = line.mode !== "advanced" && this.diceFactory.systems.get("standard").dice.has(line.diceType) ? line.diceType : "d20";
+        const result = [line.onResult ?? []].flat().find(value => value !== "*" && !this.sfxModifierIds.has(value) && this.possibleResultList[diceType]?.some(option => option.id === value));
+        const roll = await new Roll(diceType).evaluate();
+        const term = roll.dice[0];
+        if (result !== undefined) term.results[0].result = Number(result);
+        term.options.sfx = { specialEffect: line.specialEffect, moment: line.moment, options: line.options ?? {} };
+        const once = DiceSFXManager.SFX_MODE_CLASS[line.specialEffect]?.PLAY_ONLY_ONCE_PER_MESH;
+        this._throwTest(roll, this.getShowcaseAppearance(), [], notation => {
+            //as for a line, such an effect plays on the first die of a d100 only
+            if (once) for (const die of notation.throws.flatMap(item => item.dice)) if (die.compositeType && die.type !== die.compositeType) delete die.options.sfx;
+        });
+    }
+
+    _throwTest(roll, config, specialEffects, edit = null) {
+        if (this.isRoleMode) {
+            for (const term of roll.dice) term.options.dsnRole = this.currentRole;
+        }
+        const notation = new DiceNotation(roll);
+        edit?.(notation);
+        game.dice3d.queue.enqueue(notation, { appearance: config.appearance, specialEffects, diceLibrary: config.diceLibrary, roleContext: config.roleContext });
     }
 
     //the text of the result list, without the (kh) after a modifier
@@ -2439,23 +3256,42 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         return `${option.name} (${option.id})`;
     }
 
+    async maximize() {
+        await super.maximize();
+        this._onPreviewShown();
+    }
+
     close(options) {
+        this._closePickers();
         this._destroySlimSelects();
+        this._undoSteps = [];
+        this._undoBase = null;
+        if (this._scopes.size > 1) this._setScope(this._openerScope);
         const closing = super.close(options);
-        if (this.showcaseView) this.showcaseView.stopAnimation();
-        if (this.diceScene) this.diceScene.clearScene();
+        const heldRenderer = this._ownsRenderer();
+        this._disposePreview();
+        DiceConfig._previewWindows.delete(this);
         if (!this.noScene) {
-            this.diceFactory.disposeCachedMaterials("showcase");
+            DiceConfig._freePreviewMaterials(this.diceFactory);
             //a save does not wait for the rebuild: the board may still use the quality it was built with
             this.diceFactory.setQualitySettings({ ...DsnSettings.CONFIG(), ...game.dice3d.getQuality() });
             //a renderer made while this window was open builds the material table with the quality of the preview
             this.diceFactory.initializeMaterials();
         }
+        if (heldRenderer) {
+            const next = [...DiceConfig._previewWindows].filter(app => app.diceScene);
+            (next.find(app => app._previewShown()) ?? next[0])?._takeRenderer();
+        }
         if (this.isWorldRole) this.options.onScopeSaved?.(this.roleId);
         return closing;
     }
 
-    static async _onSubmit(event, form, formData) {
+    static _onSubmit(event, form, formData, options) {
+        this._saving ??= this._save(event, formData, options).finally(() => this._saving = null);
+        return this._saving;
+    }
+
+    async _save(event, formData, { ownOnly = false } = {}) {
         this.sfxDialogList.forEach((dialog) => {
             dialog.close();
         });
@@ -2464,6 +3300,17 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             dialog.close();
         });
 
-        await this._updateObject(event, formData);
+        //made while Dice of was switching: it may hold the fields of the document left
+        if (this._lookSwitching) {
+            await this._lookChange;
+            formData = new foundry.applications.ux.FormDataExtended(this.form);
+        }
+        const shown = this._scope;
+        try {
+            await this._updateObject(event, formData, { ownOnly });
+        } finally {
+            if (this._scope !== shown) this._setScope(shown);
+        }
+        this._resetUndo();
     }
 }

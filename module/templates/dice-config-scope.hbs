@@ -1,0 +1,8 @@
+<div class="form-group stacked dsn-look-of">
+    <label for="{{lookOf.id}}">{{localize "DICESONICE.DiceOf"}}</label>
+    <select id="{{lookOf.id}}" data-look-of {{#if lookOf.disabled}}disabled{{/if}}>
+        {{#each lookOf.entries}}
+        <option value="{{this.key}}" {{#if this.selected}}selected{{/if}}>{{this.name}}</option>
+        {{/each}}
+    </select>
+</div>

@@ -1,4 +1,5 @@
 import { DiceTour } from "./DiceTour.js";
+import { DsnSettings } from "../settings/DsnSettings.js";
 
 export class DiceTourMain extends DiceTour {
     constructor() {
@@ -11,7 +12,11 @@ export class DiceTourMain extends DiceTour {
             steps = DiceTourMain._settingsSteps();
         }
 
-        steps.push(...DiceTourMain._configSteps());
+        let configSteps = DiceTourMain._configSteps();
+        //with 3d dice hidden the settings window has no preview and no appearance tab
+        if (DsnSettings.CONFIG().visibility === "none")
+            configSteps = configSteps.filter(step => !["show-3d-dice", "show-appearance"].includes(step.id));
+        steps.push(...configSteps);
 
         for(let step of steps) {
             step.selector = DiceTourMain.getSelectorForStep(step);

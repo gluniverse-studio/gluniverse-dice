@@ -3,6 +3,7 @@ import { DiceSFX } from './DiceSFX.js';
 export class PlaySoundEpicFail extends DiceSFX {
     static id = "PlaySoundEpicFail";
     static specialEffectName = "DICESONICE.PlaySoundEpicFail";
+    static picture = "modules/dice-so-nice/images/sfx/PlaySoundEpicFail.webp";
     static path = 'modules/dice-so-nice/sfx/sounds/epic_fail.mp3';
     static PLAY_ONLY_ONCE_PER_MESH = true;
     /**@override init */

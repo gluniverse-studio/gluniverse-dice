@@ -25,6 +25,8 @@ These options are only available to the Game Master:
 
 - **Push my config to players** - Push your current dice configuration to every other player, including disconnected ones. You can choose which parts to push: basic dice appearance, special effects, and/or preferences & display settings. Role appearances are not pushed: set them world-wide from the [Dice Roles table](/foundryvtt-dice-so-nice/guide/preferences/#dice-roles-table-gm-only) instead.
 
+To set the dice of one player, pick that player in **Dice of**, at the top of the left column of the settings window. Only the Appearance tab stays: you set the appearance of their dice and of their roles, not their special effects or preferences. **Save** makes it that player's own appearance. Their screen updates and shows *The GM has updated your Dice So Nice configuration.* If you and the player both save their appearance, the last **Save** wins.
+
 ## Reset
 
 - **Reset to Default** - Reset all settings to their default values, including the defaults of your game system and dice modules. This cannot be undone.

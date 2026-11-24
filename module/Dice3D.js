@@ -377,7 +377,7 @@ export class Dice3D {
         this.tabletopObjects = new TabletopObjects({ canvasVisibility });
         this.pendingThrows.pipeline = this.pipeline;
         this.pendingThrows.persistent = this.persistent;
-        this.pictures = new DiePictures({ queue: this.queue, startup: this._startup });
+        this.pictures = new DiePictures({ startup: this._startup, quality: { get: () => this.getQuality(), set: quality => this.setQuality(quality) } });
 
         /**
          * The element of the 3D layer, #dice-box-canvas. It is the same element when the dice box is rebuilt
@@ -1023,6 +1023,16 @@ export class Dice3D {
      */
     renderDieImage(dieType, appearance = {}, options = {}) {
         return this.pictures.render(dieType, appearance, options);
+    }
+
+    /**
+     * Render the pictures of a dice pack and download them in a zip named after its id: picture.webp, the picture of its tile in the Dice Pack list (see DiceSystem.setPicture),
+     * and one picture per die the pack makes. They are 128 px with a transparent background, drawn at the High quality. Meant to be typed in the console
+     * @param {String} systemId - id of the dice system
+     * @returns {Promise} resolved once the zip is downloaded. Nothing is downloaded when the 3D dice are hidden on this client
+     */
+    downloadPackPictures(systemId) {
+        return this.pictures.downloadPack(systemId);
     }
 
     /**

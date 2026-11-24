@@ -274,9 +274,9 @@ The `colorset` parameter has the following attributes:
 - **background** Colors of the dice
 - **outline** Colors of the label outline. Can be 'none'.
 - **edge** Colors of the edges. Can be 'none'.
-- **texture** An array of ID, or a single ID of the texture to use if "None / Auto (Theme)" is selected in the settings.
+- **texture** An array of ID, or a single ID of the texture to use if "Theme's texture" is selected in the settings.
 If it is a custom texture, make sure to call this function after the Promise from "addTexture" is resolved.
-- **material** ID of the material to use if "Auto (Theme/Texture)" is selected in the settings.
+- **material** ID of the material to use if "Theme's material" is selected in the settings.
 Supported values are **plastic**, **metal**, **glass**, **wood**, **chrome**, **stone**, **velvet**, **resin**, **frosted**, **pristine** and **iridescent**, or the id of a [custom material](/foundryvtt-dice-so-nice/api/materials/)
 - **font** is the name of the font family. This can be a Webfont too. (ex: Arial, monospace, etc)
 - **fontScale** is an object with per-die-type font scale values. Default scales when omitted:
@@ -472,7 +472,7 @@ See [Dice Roles](/foundryvtt-dice-so-nice/api/roles/).
 See [Dice Systems](/foundryvtt-dice-so-nice/api/dice-systems/#preloading-presets).
 
 ## Show all extra dice by default for new users
-If your system make use of the extra dice type (D3, D5, D7, D14, D16, D24, and D30), you can make them visible by default in the dice settings.
+If your system makes use of the extra dice types (D3, D5, D7, D14, D16, D24, and D30), you can turn on "Show more dice types" by default, so new players see these dice in their dice settings.
 As for other Customization API calls, make this one during the diceSoNiceReady hook.
 
 ```javascript

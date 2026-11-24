@@ -169,7 +169,9 @@ export class DiceSettings {
     }
 
     _buildSettingsLine(setting, diceType, value, inputGroup) {
-        const inputName = `appearance[${diceType}][${inputGroup}][${setting.id}]`;
+        //the die type can come from saved data: it is template data, never template source
+        const name = `appearance[${diceType}][${inputGroup}][${setting.id}]`;
+        const inputName = `{{${setting.id}.name}}`;
         let line = {
             content: "",
             data: {}
@@ -186,7 +188,8 @@ export class DiceSettings {
                 `;
 
                 line.data = {
-                    value
+                    value,
+                    name
                 };
                 break;
             case DiceSettings.SETTING_TYPE.STRING:
@@ -200,7 +203,8 @@ export class DiceSettings {
                 `;
 
                 line.data = {
-                    value
+                    value,
+                    name
                 };
                 break;
             case DiceSettings.SETTING_TYPE.COLOR:
@@ -209,14 +213,16 @@ export class DiceSettings {
                         <label>${setting.name}</label>
                         <div class="form-fields">
                             <input type="text" data-colorpicker name="${inputName}" value="{{${setting.id}.value}}" data-dtype="String" />
-                            <input type="color" name="appearance[${diceType}][${inputGroup}][${setting.id}Selector]" value="{{${setting.id}.value}}"
+                            <input type="color" name="{{${setting.id}.selectorName}}" value="{{${setting.id}.value}}"
                                 data-edit="${inputName}" data-${setting.id}Selector />
                         </div>
                     </div>
                 `;
 
                 line.data = {
-                    value
+                    value,
+                    name,
+                    selectorName: `appearance[${diceType}][${inputGroup}][${setting.id}Selector]`
                 };
                 break;
             case DiceSettings.SETTING_TYPE.RANGE:
@@ -232,6 +238,7 @@ export class DiceSettings {
 
                 line.data = {
                     value,
+                    name,
                     min: setting.min,
                     max: setting.max,
                     step: setting.step
@@ -249,7 +256,8 @@ export class DiceSettings {
                 `;
 
                 line.data = {
-                    value
+                    value,
+                    name
                 };
                 break;
             case DiceSettings.SETTING_TYPE.SELECT:
@@ -266,6 +274,7 @@ export class DiceSettings {
 
                 line.data = {
                     value,
+                    name,
                     options: setting.options
                 };
                 break;

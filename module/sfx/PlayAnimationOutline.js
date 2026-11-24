@@ -3,6 +3,7 @@ import { DiceSFX } from './DiceSFX.js';
 export class PlayAnimationOutline extends DiceSFX {
     static id = "PlayAnimationOutline";
     static specialEffectName = "DICESONICE.PlayAnimationOutline";
+    static picture = "modules/dice-so-nice/images/sfx/PlayAnimationOutline.webp";
 
     /**@override play */
     async play() {

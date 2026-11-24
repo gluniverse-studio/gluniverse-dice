@@ -23,6 +23,13 @@ import { DsnSettings } from '../settings/DsnSettings.js';
 export class DiePictures {
 
 	static CACHE_SIZE = 300;
+	static TILE_CACHE_SIZE = 1000;
+	//the list tiles are 56 px, drawn at 2x
+	static TILE_SIZE = 112;
+	static TILE_DIE = "d20";
+	static NEUTRAL_LOOK = { system: "standard", colorset: "custom", labelColor: "#1e1e1e", diceColor: "#d2d2d2", outlineColor: "", edgeColor: "", texture: "none", material: "plastic", font: "auto" };
+	static PACK_SIZE = 128;
+	static DROPPED = Symbol("dropped");
 	//in degrees: the die turns by yaw around the vertical, tips toward the camera by tilt, then leans to the side by lean
 	static VIEWS = {
 		default: { elevation: 15, fov: 25, yaw: 30, tilt: 40 },
@@ -37,19 +44,31 @@ export class DiePictures {
 		d30: { elevation: 15, fov: 25, yaw: 30, tilt: 55 }
 	};
 
-	constructor({ queue, startup }) {
-		this.queue = queue;
+	static _yield() {
+		return new Promise(resolve => setTimeout(resolve));
+	}
+
+	constructor({ startup, quality }) {
 		this.startup = startup;
+		this.quality = quality;
 		this.box = null;
 		//data url promises by key, from the least to the most recently used
 		this._pictures = new Map();
-		this._jobs = Promise.resolve();
+		//list pictures by key: a data url, or the job that draws it
+		this._tiles = new Map();
+		this._waiting = [];
+		this._working = false;
+		this._lists = 0;
+		//while a list is open, one material per shader program is kept (its textures freed): disposing it would build the shader program again for the next tile
+		this._programs = new Map();
 		this._gpu = null;
 		this._canvas = null;
+		this._download = Promise.resolve();
 	}
 
 	attach(box) {
 		this.box = box;
+		this._releasePrograms();
 		this._release();
 	}
 
@@ -76,8 +95,7 @@ export class DiePictures {
 			this._pictures.delete(key);
 		} else {
 			const job = { dieType, appearance, diceLibrary, value, size, quality };
-			picture = this._jobs.then(() => this._make(job));
-			this._jobs = picture.catch(() => { });
+			picture = this._schedule(() => this._make(job));
 			//a failed picture is not kept, nor one drawn at another quality than the one of its key
 			picture.then(() => job.otherQuality, () => true).then(drop => {
 				if (drop && this._pictures.get(key) === picture) this._pictures.delete(key);
@@ -89,84 +107,372 @@ export class DiePictures {
 		return picture;
 	}
 
-	async _make(job, retry = true) {
-		await this.queue.settled();
-		//the build of a material would freeze the dice in the hand of the player
-		while (this.box.inputHandler?.mouse.constraintDown) {
-			await new Promise(resolve => setTimeout(resolve, 100));
-			await this.queue.settled();
-		}
-		const box = this.box;
-		try {
-			const url = await this._draw(box, job);
-			if (this.box === box || !retry) return url;
-		} catch (error) {
-			if (this.box === box || !retry) throw error;
-		}
-		return this._make(job, false);
+	tileKey(kind, id, size = DiePictures.TILE_SIZE) {
+		const config = this.box?.config ?? {};
+		return [kind, id, this._tileDie(kind, id), size, !!config.bumpMapping, !!config.advancedGlass].join("|");
 	}
 
-	async _draw(box, job) {
-		const { dieType, appearance, diceLibrary, value, size } = job;
+	_tileDie(kind, id) {
+		return kind == "system" && this.box ? this.box.dicefactory.packPictureDie(id) : DiePictures.TILE_DIE;
+	}
+
+	cachedTile(kind, id, size) {
+		const picture = this._tiles.get(this.tileKey(kind, id, size));
+		return typeof picture == "string" ? picture : undefined;
+	}
+
+	//for PicturePicker: the url of a tile already drawn, else its draw(signal). wait(signal) runs before the draw
+	tilePicture({ kind, id, look, wait = null }) {
+		const url = this.cachedTile(kind, id);
+		if (url) return { url };
+		return {
+			draw: async signal => {
+				if (wait) await wait(signal);
+				return signal.aborted ? null : this.tile({ kind, id, look, signal });
+			}
+		};
+	}
+
+	//kept apart from the pictures of renderDieImage. dropped once every tile that asked for it is aborted
+	tile({ kind, id, look, size = DiePictures.TILE_SIZE, signal }) {
+		const box = this.box;
+		if (!box?.ready) return Promise.resolve(null);
+		const key = this.tileKey(kind, id, size);
+		let job = this._tiles.get(key);
+		if (typeof job == "string") {
+			this._tiles.delete(key);
+			this._tiles.set(key, job);
+			return Promise.resolve(job);
+		}
+		if (!job) {
+			const config = box.config;
+			job = { kind, id, look, size, dieType: this._tileDie(kind, id), signals: new Set([signal]), quality: { realisticLighting: !!config.bumpMapping, advancedGlass: !!config.advancedGlass } };
+			job.wanted = () => [...job.signals].some(signal => !signal.aborted);
+			job.picture = this._schedule(() => this._makeTile(job), job.wanted).then(url => {
+				if (this._tiles.get(key) !== job) return url;
+				this._tiles.delete(key);
+				if (url && !job.otherQuality) this._keepTile(key, url);
+				return url;
+			}, () => {
+				if (this._tiles.get(key) === job) this._tiles.delete(key);
+				return null;
+			});
+			this._tiles.set(key, job);
+		}
+		job.signals.add(signal);
+		return job.picture;
+	}
+
+	_keepTile(key, url) {
+		this._tiles.set(key, url);
+		if (this._tiles.size <= DiePictures.TILE_CACHE_SIZE) return;
+		for (const [oldest, picture] of this._tiles) {
+			if (typeof picture != "string") continue;
+			this._tiles.delete(oldest);
+			return;
+		}
+	}
+
+	openList() {
+		this._lists++;
+	}
+
+	closeList() {
+		this._lists = Math.max(0, this._lists - 1);
+		if (!this._lists && !this._working) this._releasePrograms();
+	}
+
+	downloadPack(systemId) {
+		const download = this._download.then(() => this._downloadPack(systemId));
+		this._download = download.catch(() => null);
+		return download;
+	}
+
+	//drawn at High, so a pack creator on a lower quality still gets full pictures
+	async _downloadPack(systemId) {
+		await this.startup;
+		if (!this.box.ready) return;
+		const quality = this.quality.get();
+		await this.quality.set("high");
+		let files;
+		try {
+			files = await this._packFiles(systemId);
+		} finally {
+			await this.quality.set(quality.temporary ? quality : null);
+		}
+		foundry.utils.saveDataToFile(DiePictures.zip(files), "application/zip", `${systemId}.zip`);
+	}
+
+	async _packFiles(systemId) {
+		const factory = this.box.dicefactory;
+		const tileDie = factory.packPictureDie(systemId);
+		const made = [...factory.systems.get("standard").dice.keys()].filter(type => factory.packDie(type, systemId).makes);
+		const look = { ...DiePictures.NEUTRAL_LOOK, system: systemId };
+		const quality = { realisticLighting: !!this.box.config.bumpMapping, advancedGlass: !!this.box.config.advancedGlass };
+		//an open settings window gives the factory the quality of its form, for its preview
+		const shown = { realisticLighting: factory.realisticLighting, advancedGlass: factory.advancedGlass };
+		const other = shown.realisticLighting !== quality.realisticLighting || shown.advancedGlass !== quality.advancedGlass;
+		const use = values => {
+			Object.assign(factory, values);
+			factory.initializeMaterials();
+		};
+		if (other) use(quality);
+		const files = [];
+		try {
+			for (const dieType of new Set([tileDie, ...made])) {
+				const job = { kind: "system", id: systemId, look, dieType, size: DiePictures.PACK_SIZE, models: true, quality };
+				const url = await this._schedule(() => this._makeTile(job));
+				//null when a 3D model does not load, the console says why
+				if (!url) continue;
+				const data = Uint8Array.from(atob(url.split(",")[1]), char => char.charCodeAt(0));
+				if (dieType == tileDie) files.push({ name: "picture.webp", data });
+				if (made.includes(dieType)) files.push({ name: `${dieType}.webp`, data });
+			}
+		} finally {
+			if (other) use(shown);
+		}
+		return files;
+	}
+
+	//a zip of stored entries: a webp is already compressed
+	static zip(files) {
+		const now = new Date();
+		const time = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
+		const date = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+		const encoder = new TextEncoder();
+		const entries = [];
+		const directory = [];
+		let offset = 0;
+		for (const { name, data } of files) {
+			const path = encoder.encode(name);
+			//version 2.0, utf-8 names, stored, time, date, crc, sizes, name length, no extra field
+			const fields = [[20, 2], [0x800, 2], [0, 2], [time, 2], [date, 2], [DiePictures._crc32(data), 4], [data.length, 4], [data.length, 4], [path.length, 2], [0, 2]];
+			entries.push(DiePictures._fields([[0x04034b50, 4], ...fields]), path, data);
+			//made by version 2.0, no comment, disk 0, no attributes, then where the entry starts
+			directory.push(DiePictures._fields([[0x02014b50, 4], [20, 2], ...fields, [0, 2], [0, 2], [0, 2], [0, 4], [offset, 4]]), path);
+			offset += 30 + path.length + data.length;
+		}
+		const size = directory.reduce((sum, part) => sum + part.length, 0);
+		const end = DiePictures._fields([[0x06054b50, 4], [0, 2], [0, 2], [files.length, 2], [files.length, 2], [size, 4], [offset, 4], [0, 2]]);
+		const parts = [...entries, ...directory, end];
+		const zip = new Uint8Array(offset + size + end.length);
+		let at = 0;
+		for (const part of parts) {
+			zip.set(part, at);
+			at += part.length;
+		}
+		return zip;
+	}
+
+	static _fields(fields) {
+		const bytes = new Uint8Array(fields.reduce((sum, [, length]) => sum + length, 0));
+		const view = new DataView(bytes.buffer);
+		let at = 0;
+		for (const [value, length] of fields) {
+			if (length == 2) view.setUint16(at, value, true);
+			else view.setUint32(at, value, true);
+			at += length;
+		}
+		return bytes;
+	}
+
+	static _crc32(bytes) {
+		const table = DiePictures._crcTable ??= Uint32Array.from({ length: 256 }, (_, n) => {
+			for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1;
+			return n;
+		});
+		let crc = 0xffffffff;
+		for (const byte of bytes) crc = table[(crc ^ byte) & 0xff] ^ (crc >>> 8);
+		return (crc ^ 0xffffffff) >>> 0;
+	}
+
+	_schedule(run, wanted = null) {
+		return new Promise((resolve, reject) => {
+			this._waiting.push({ run, wanted, resolve, reject });
+			this._work();
+		});
+	}
+
+	async _work() {
+		if (this._working) return;
+		this._working = true;
+		while (this._waiting.length) {
+			const job = this._waiting.shift();
+			if (job.wanted && !job.wanted()) {
+				job.resolve(null);
+				continue;
+			}
+			try {
+				job.resolve(await job.run());
+			} catch (error) {
+				job.reject(error);
+			}
+		}
+		this._working = false;
+		if (!this._lists) this._releasePrograms();
+	}
+
+	//when the box is rebuilt during a picture, the picture is made again on the new box
+	async _onLastBox(make) {
+		while (true) {
+			const box = this.box;
+			try {
+				const url = await make(box);
+				if (this.box === box) return url;
+			} catch (error) {
+				if (error === DiePictures.DROPPED) return null;
+				if (this.box === box) throw error;
+			}
+		}
+	}
+
+	_make(job) {
+		return this._onLastBox(box => this._draw(box, job));
+	}
+
+	_makeTile(job) {
+		return this._onLastBox(async box => {
+			await box.ready;
+			const factory = box.dicefactory;
+			if (!job.appearance) {
+				job.value = Math.max(...factory.get(job.dieType).values);
+				job.appearance = factory.getAppearanceForDice({ global: job.look }, job.dieType);
+				job.appearance.firstVariant = true;
+			}
+			//a pack tile only draws a 3D model already loaded, never the standard die in its place. downloadPack loads the models
+			const asked = factory.getPresetBySystem(job.dieType, job.appearance.system);
+			if (job.models && asked?.modelFile && !asked.modelLoaded) {
+				asked.forgetFailure();
+				await asked.loadModel(factory.loaderGLTF);
+			}
+			if (job.kind == "system" && asked?.modelFile && !asked.modelLoaded) return null;
+			const diceobj = factory.resolvePreset(job.dieType, job.appearance);
+			if (!diceobj.modelLoaded) await (diceobj.modelFile ? diceobj.loadModel(factory.loaderGLTF) : diceobj.loadTextures());
+			return this._draw(box, job, job.wanted);
+		});
+	}
+
+	async _draw(box, job, wanted = null) {
 		await box.ready;
 		const factory = box.dicefactory;
-		job.otherQuality = factory.realisticLighting !== job.quality.realisticLighting || factory.advancedGlass !== job.quality.advancedGlass;
 		const renderer = box.renderer;
 		const gpu = this._resources(renderer);
+		const quiet = async () => {
+			if (!await this._whenQuiet(box, wanted)) throw DiePictures.DROPPED;
+		};
+		let reading;
 		try {
-			//faces of 128 px are as sharp as the 256 of the board up to a picture of 128 px. Not smaller: the engraving of the labels is blurred over a few pixels, on a smaller face it gets too wide
-			const tileSize = size > 128 ? 256 : 128;
-			const dicemesh = await factory.create(gpu.textureCache, dieType, foundry.utils.deepClone(appearance), diceLibrary, tileSize);
-			dicemesh.mixer?.update(0);
-			const holder = new Group();
-			if (dicemesh.userData.modelScale)
-				holder.scale.setScalar(dicemesh.userData.modelScale);
-			holder.add(dicemesh);
-			this._frame(gpu.camera, holder, this._turn(holder, dicemesh, factory, dieType, appearance, value));
-
-			const lights = factory.realisticLighting ? DiceScene.LIGHTS.realistic : DiceScene.LIGHTS.basic;
-			gpu.ambient.color.set(lights.ambient);
-			gpu.ambient.groundColor.set(lights.ground);
-			gpu.ambient.intensity = lights.ambientIntensity;
-			gpu.light.color.set(lights.spotlight);
-			gpu.light.intensity = lights.intensity;
-			gpu.scene.environment = factory.realisticLighting ? gpu.textureCache.textureCube : null;
-
-			gpu.linear.setSize(size, size);
-			gpu.rgba.setSize(size, size);
-			const target = renderer.getRenderTarget();
-			renderer.getClearColor(gpu.clearColor);
-			const clearAlpha = renderer.getClearAlpha();
-			const bloom = game.dice3d.uniforms.globalBloom;
-			const bloomValue = bloom.value;
-			gpu.scene.add(holder);
+			await quiet();
+			job.otherQuality = factory.realisticLighting !== job.quality.realisticLighting || factory.advancedGlass !== job.quality.advancedGlass;
+			const holder = await this._build(box, gpu, job);
 			try {
-				//at 1, a die draws only its glow. Only the composer of the board sets it, before each of its frames
-				bloom.value = 0;
-				renderer.setClearColor(0x000000, 0);
-				renderer.setRenderTarget(gpu.linear);
-				//the first draw of a material with shader edits compiles it without them, the second one has them
-				for (let i = 0; i < 2; i++) {
-					renderer.clear();
-					renderer.render(gpu.scene, gpu.camera);
-				}
-				gpu.gamma.render(renderer, gpu.rgba, gpu.linear);
+				await DiePictures._yield();
+				await quiet();
+				await this._upload(renderer, gpu);
+				await DiePictures._yield();
+				await quiet();
+				reading = this._render(renderer, gpu, job.size);
 			} finally {
-				renderer.setRenderTarget(target);
-				renderer.setClearColor(gpu.clearColor, clearAlpha);
-				bloom.value = bloomValue;
 				gpu.scene.remove(holder);
 			}
 		} finally {
-			//a material of a look can contain tens of MB of textures, a grid of pictures must not keep them
-			factory.disposeCachedMaterials("picture");
+			this._freeMaterials(factory, renderer, !!job.kind);
 		}
-		const pixels = new Uint8Array(size * size * 4);
-		await renderer.readRenderTargetPixelsAsync(gpu.rgba, 0, 0, size, size, pixels);
+		const pixels = await reading;
 		//a lost context reads nothing
 		if (!pixels.some((value, i) => i % 4 == 3 && value))
 			throw new Error("[Dice So Nice] empty die picture");
-		return this._encode(pixels, size);
+		await quiet();
+		return this._encode(pixels, job.size);
+	}
+
+	_whenQuiet(box, wanted) {
+		return box.whenQuiet(() => {
+			if (this.box !== box) throw new Error("[Dice So Nice] the dice box was rebuilt during a picture");
+			return !wanted || wanted();
+		});
+	}
+
+	async _build(box, gpu, job) {
+		const { dieType, appearance, diceLibrary, value, size } = job;
+		const factory = box.dicefactory;
+		//faces of 128 px are as sharp as the 256 of the board up to a picture of 128 px. Not smaller: the engraving of the labels is blurred over a few pixels, on a smaller face it gets too wide
+		const tileSize = size > 128 ? 256 : 128;
+		const dicemesh = await factory.create(gpu.textureCache, dieType, foundry.utils.deepClone(appearance), diceLibrary, tileSize);
+		dicemesh.mixer?.update(0);
+		const holder = new Group();
+		if (dicemesh.userData.modelScale)
+			holder.scale.setScalar(dicemesh.userData.modelScale);
+		holder.add(dicemesh);
+		this._frame(gpu.camera, holder, this._turn(holder, dicemesh, factory, dieType, appearance, value));
+
+		const lights = factory.realisticLighting ? DiceScene.LIGHTS.realistic : DiceScene.LIGHTS.basic;
+		gpu.ambient.color.set(lights.ambient);
+		gpu.ambient.groundColor.set(lights.ground);
+		gpu.ambient.intensity = lights.ambientIntensity;
+		gpu.light.color.set(lights.spotlight);
+		gpu.light.intensity = lights.intensity;
+		gpu.scene.environment = factory.realisticLighting ? gpu.textureCache.textureCube : null;
+		gpu.scene.add(holder);
+		return holder;
+	}
+
+	//the shaders depend on the render target. a shader edited by a system or a material gets its edits on the second compile (ShaderUtils.applyDiceSoNiceShader)
+	async _upload(renderer, gpu) {
+		const target = renderer.getRenderTarget();
+		let compiled;
+		renderer.setRenderTarget(gpu.linear);
+		try {
+			DiceScene.initTextures(renderer, gpu.scene);
+			renderer.compile(gpu.scene, gpu.camera);
+			compiled = renderer.compileAsync(gpu.scene, gpu.camera);
+		} finally {
+			renderer.setRenderTarget(target);
+		}
+		await compiled;
+	}
+
+	_render(renderer, gpu, size) {
+		gpu.linear.setSize(size, size);
+		gpu.rgba.setSize(size, size);
+		const target = renderer.getRenderTarget();
+		renderer.getClearColor(gpu.clearColor);
+		const clearAlpha = renderer.getClearAlpha();
+		const bloom = game.dice3d.uniforms.globalBloom;
+		const bloomValue = bloom.value;
+		try {
+			//at 1, a die draws only its glow. Only the composer of the board sets it, before each of its frames
+			bloom.value = 0;
+			renderer.setClearColor(0x000000, 0);
+			renderer.setRenderTarget(gpu.linear);
+			//the first draw of a material with shader edits compiles it without them, the second one has them
+			for (let i = 0; i < 2; i++) {
+				renderer.clear();
+				renderer.render(gpu.scene, gpu.camera);
+			}
+			gpu.gamma.render(renderer, gpu.rgba, gpu.linear);
+		} finally {
+			renderer.setRenderTarget(target);
+			renderer.setClearColor(gpu.clearColor, clearAlpha);
+			bloom.value = bloomValue;
+		}
+		const pixels = new Uint8Array(size * size * 4);
+		return renderer.readRenderTargetPixelsAsync(gpu.rgba, 0, 0, size, size, pixels).then(() => pixels);
+	}
+
+	//a material of a look can contain tens of MB of textures, a grid of pictures must not keep them
+	_freeMaterials(factory, renderer, list) {
+		if (!list || !this._lists) return factory.disposeCachedMaterials("picture");
+		for (const material of factory.takeCachedMaterials("picture")) {
+			const program = renderer.properties.get(material).currentProgram?.cacheKey;
+			if (program && !this._programs.has(program)) this._programs.set(program, material);
+			else material.dispose();
+		}
+	}
+
+	_releasePrograms() {
+		for (const material of this._programs.values()) material.dispose();
+		this._programs.clear();
 	}
 
 	_turn(holder, dicemesh, factory, dieType, appearance, value) {

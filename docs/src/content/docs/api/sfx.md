@@ -152,6 +152,7 @@ For this, you need to import it from the `api.js` file in the `dice-so-nice` mod
 Then, you need to override at least the `init` and `play` methods:
 
 - `static async init()` runs once, before the effect plays for the first time. Load your assets here.
+- `static picture` is optional: the path of a square picture of your effect, 128 px is enough. Players see it when they pick an effect in their settings. Without it, your effect gets a plain tile.
 - `async play()` runs for each die that triggers the effect. Return `false` if it shows nothing in the end.
 - `render()` is optional. When you add it, it runs every frame until you set `this.destroyed = true`. Dice So Nice! waits for it before hiding the dice, so set it when your effect ends.
 - With `this.enableGC = true`, your `destroy()` method is called when the board is cleared. It is for effects without `render()` that still need cleaning.
@@ -187,6 +188,7 @@ import { Mesh, MeshBasicMaterial, SphereGeometry } from '../dice-so-nice/libs/th
 class MyEmbers extends DiceSFX {
     static id = 'MyEmbers';
     static specialEffectName = 'My Embers';
+    static picture = 'modules/my-module/images/embers.webp';
     static geometry = null;
     static material = null;
 

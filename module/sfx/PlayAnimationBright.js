@@ -4,6 +4,7 @@ import { DiceSFX } from './DiceSFX.js';
 export class PlayAnimationBright extends DiceSFX {
     static id = "PlayAnimationBright";
     static specialEffectName = "DICESONICE.PlayAnimationBright";
+    static picture = "modules/dice-so-nice/images/sfx/PlayAnimationBright.webp";
     static brightColor = null;
     static duration = 0.6;
     static sound = "modules/dice-so-nice/sfx/sounds/bright.mp3";

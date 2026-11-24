@@ -863,6 +863,8 @@ class PhysicsWorker {
                 }
             }
         }
+        //the desk and the walls never sleep: the dice say whether something still moves. A dead die has no mass
+        let diceMoving = this.diceConstraints.size > 0;
         if (!worldAsleep) {
             this.world.step(this.framerate, time_diff);
             for(const [id, dice] of this.diceList){
@@ -871,10 +873,11 @@ class PhysicsWorker {
                     quaternions.set([dice.quaternion.x, dice.quaternion.y, dice.quaternion.z,dice.quaternion.w], ids.length*4-4);
 
                     positions.set([dice.position.x * LEGACY_TO_METERS, dice.position.y * LEGACY_TO_METERS, dice.position.z * LEGACY_TO_METERS], ids.length*3-3);
+                    if (dice.mass > 0 && dice.sleepState !== Body.SLEEPING) diceMoving = true;
                 }
             }
         }
-        return new RegisterPromise.TransferableResponse({ids: ids, quaternionsBuffers: quaternions.buffer, positionsBuffers: positions.buffer, worldAsleep: worldAsleep}, [quaternions.buffer, positions.buffer]);
+        return new RegisterPromise.TransferableResponse({ids: ids, quaternionsBuffers: quaternions.buffer, positionsBuffers: positions.buffer, worldAsleep: worldAsleep, diceMoving: diceMoving}, [quaternions.buffer, positions.buffer]);
     }
 
     //debug function to get the state of the CANNON world

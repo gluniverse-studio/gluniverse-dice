@@ -30,6 +30,7 @@ r.toMessage();
 - `options.sfx` can also force an effect on a roll, whatever the players' settings.
 - `dice3d.getSFXModes()` lists the effect ids.
 - Write a new effect by extending `DiceSFX` and registering it with `dice3d.addSFXMode`. An effect that changes its die does it on `this.dicemesh.die.isolateMaterial()`, so the other dice keep their look.
+- Give your effect a picture with `static picture = 'modules/my-module/images/my-effect.webp'` on its class: players see it when they pick the effect in their settings. A square picture of 128 px is enough.
 - What your effect adds to the scene glows with **Glowing Lights** when its material has `userData.glow` set, see [Making your effect glow](/foundryvtt-dice-so-nice/api/sfx/#making-your-effect-glow).
 - An effect can shake or tint all the dice with a class on `game.dice3d.canvas`, the element of the 3D layer, see [Shaking the dice](/foundryvtt-dice-so-nice/api/sfx/#shaking-the-dice).
 - A line can also play when the die is thrown or each time it hits something, see [Play an effect while a die rolls](/foundryvtt-dice-so-nice/api/quick/looks/effects-in-flight/).

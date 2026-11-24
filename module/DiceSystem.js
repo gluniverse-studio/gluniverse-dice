@@ -54,6 +54,7 @@ export class DiceSystem extends DiceSettings {
         this._listeners = [];
         this._animated = false;
         this._impactSounds = null;
+        this._picture = null;
         this._uniforms = new Map();
 
         this._registeredProcessMaterialCallbacks = [];
@@ -102,6 +103,18 @@ export class DiceSystem extends DiceSettings {
 
     set impactSounds(value) {
         this._impactSounds = value;
+    }
+
+    /**
+     * Path of the picture of this system in the Dice Pack list. See setPicture
+     * @type {string|null}
+     */
+    get picture() {
+        return this._picture;
+    }
+
+    set picture(value) {
+        this._picture = value;
     }
 
     /**
@@ -182,6 +195,17 @@ export class DiceSystem extends DiceSettings {
      */
     setImpactSounds(soundsId) {
         this._impactSounds = soundsId;
+        return this;
+    }
+
+    /**
+     * Set the picture of this system in the Dice Pack list of the dice settings: a square image, 128 px with a transparent background.
+     * Without it, the list draws one of your dice, or shows a plain tile until your 3D models are loaded. game.dice3d.downloadPackPictures makes it for you.
+     * @param {string} path - path of the image, ex: "modules/my-dice/images/picture.webp"
+     * @return {DiceSystem} this system, for chaining
+     */
+    setPicture(path) {
+        this._picture = path;
         return this;
     }
 
@@ -313,11 +337,11 @@ export class DiceSystem extends DiceSettings {
         this._scopedSettings.set(key, {...settings});
     }
 
-    loadSettings() {
+    loadSettings(user = game.user) {
         this._scopedSettings = new Map();
         //called after the system is added to the dice factory
         //check for saved settings and load them
-        const savedSettings = game.user.getFlag("dice-so-nice", "appearance");
+        const savedSettings = user.getFlag("dice-so-nice", "appearance");
 
         //set default settings (just key/value pairs)
         const defaultSettings = this.settings.reduce((acc, { id, defaultValue }) => ({ ...acc, [id]: defaultValue }), {});
@@ -339,7 +363,7 @@ export class DiceSystem extends DiceSettings {
             worldScopes = null;
         }
         for(const [role, scope] of Object.entries(worldScopes ?? {})) loadScope(scope, role);
-        const roleScopes = game.user.getFlag("dice-so-nice", "roleAppearance");
+        const roleScopes = user.getFlag("dice-so-nice", "roleAppearance");
         for(const [role, scope] of Object.entries(roleScopes ?? {})) loadScope(scope, role);
     }
 

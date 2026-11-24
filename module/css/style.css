@@ -12,6 +12,72 @@
 
 #dice-config .window-content {
     overflow-y: hidden;
+    /* the open picture list of a field is placed in it */
+    position: relative;
+}
+
+/* the actor and world role windows have the same element id and no tabs: they stay in one column */
+#dice-config .window-content:has(> nav.tabs.vertical) {
+    display: grid;
+    grid-template-columns: 150px minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+#dice-config .window-content > nav.tabs.vertical {
+    grid-column: 1;
+    grid-row: 1 / span 3;
+    /* foundry gives it no height, made for a flex column */
+    height: auto;
+    padding-right: 10px;
+    border-right: var(--sidebar-separator);
+}
+
+/* Dice of sits over the nav, so it does not move when tabs hide */
+#dice-config .window-content > .dsn-look-of {
+    grid-column: 1;
+    grid-row: 1;
+    margin: 0;
+    padding-right: 10px;
+    border-right: var(--sidebar-separator);
+    gap: 4px;
+}
+
+#dice-config .window-content > .dsn-look-of + nav.tabs.vertical {
+    grid-row: 2 / span 2;
+}
+
+/* stacked: the rules of .dice-so-nice .form-group put the label and the select on one line */
+#dice-config .dsn-look-of > label {
+    flex: 0 0 100%;
+    font-size: var(--font-size-14);
+}
+
+#dice-config .dsn-look-of > select {
+    flex: 0 0 100%;
+    min-width: 0;
+    text-overflow: ellipsis;
+}
+
+#dice-config .window-content > nav.tabs.vertical [data-tab] {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: var(--font-size-14);
+}
+
+#dice-config .window-content > nav.tabs.vertical [data-tab] > i {
+    width: 18px;
+    text-align: center;
+}
+
+#dice-config .window-content > .tab {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+}
+
+#dice-config .window-content > footer {
+    grid-column: 2;
+    grid-row: 3;
 }
 
 .dice-so-nice .dsn-settings-container {
@@ -52,31 +118,139 @@
     margin: 3px 0;
 }
 
+/* the window has a fixed height: the preview takes what the fields leave, never under 245 px, and the fields scroll under it */
+.dice-so-nice .tab.active[data-tab="general"][data-group="dsn-main"] {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.dice-so-nice .tab[data-tab="general"][data-group="dsn-main"] > .settings-list {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+}
+
+.dice-so-nice .tab[data-tab="general"][data-group="dsn-main"] .dsn-settings-container {
+    flex: 0 1 auto;
+    min-height: 0;
+}
+
 #dice-configuration-canvas-container {
     position: relative;
-}
-
-#dice-configuration-canvas-container.loading #dice-configuration-canvas {
-    visibility: hidden;
-}
-
-#dice-configuration-canvas-container.loading::after {
-    content: "Rendering…";
-    position: absolute;
-    inset: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--color-text-primary);
-    font-size: 14px;
-    letter-spacing: 0.5px;
-    pointer-events: none;
+    flex: 1 0 245px;
 }
 
 #dice-configuration-canvas {
-    width: 634px;
-    height: 245px;
+    margin: 0 auto;
+    cursor: grab;
+    transition: opacity 0.3s;
+}
+
+#dice-configuration-canvas.dsn-over-die {
     cursor: pointer;
+}
+
+#dice-configuration-canvas.dsn-dragging {
+    cursor: grabbing;
+}
+
+.dice-so-nice .dsn-die-names {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+
+.dice-so-nice .dsn-die-names button {
+    position: absolute;
+    transform: translateX(-50%);
+    margin-top: 2px;
+    width: auto;
+    height: auto;
+    min-height: 0;
+    padding: 0 6px;
+    border: none;
+    background: none;
+    box-shadow: none;
+    outline: none;
+    font-size: var(--font-size-14);
+    line-height: 20px;
+    color: var(--color-text-secondary);
+    pointer-events: auto;
+}
+
+.dice-so-nice .dsn-die-names button:is(:hover, :focus-visible, .active) {
+    background: none;
+    color: var(--color-text-emphatic);
+}
+
+/* foundry rings a focused or active button: here only the keyboard focus */
+.dice-so-nice .dsn-die-names button:focus-visible {
+    outline: 1px solid var(--button-focus-outline-color);
+}
+
+.dice-so-nice .dsn-die-names button.active {
+    font-weight: bold;
+    text-decoration: underline 2px var(--color-text-accent);
+    text-underline-offset: 4px;
+}
+
+/* the dot of a die with its own look sits beside its name, so the name stays centered under the die */
+.dice-so-nice .dsn-die-names button.dsn-own-look::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    right: -3px;
+    width: 6px;
+    height: 6px;
+    margin-top: -3px;
+    border-radius: 50%;
+    background: var(--color-text-accent);
+}
+
+.dice-so-nice .dsn-die-names button[data-tab="global"] {
+    transform: translateY(-50%);
+    margin: 0;
+    padding: 4px 10px;
+    border: 1px solid var(--button-border-color);
+    border-radius: 4px;
+    background: var(--button-background-color);
+    color: var(--button-text-color);
+    font-weight: bold;
+}
+
+.dice-so-nice .dsn-die-names button[data-tab="global"]::before {
+    content: "\f060";
+    margin-right: 6px;
+    font-family: var(--font-awesome);
+    font-weight: 900;
+}
+
+.dice-so-nice .dsn-die-names button[data-tab="global"]:is(:hover, :focus-visible) {
+    border-color: var(--button-hover-border-color);
+    background: var(--button-hover-background-color);
+    color: var(--button-hover-text-color);
+}
+
+.dice-so-nice .dsn-preview-options {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin: 6px 0;
+}
+
+.dice-so-nice .dsn-extra-dice {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--color-form-label);
+    font-weight: bold;
+    cursor: var(--cursor-pointer);
+}
+
+.dice-so-nice .dsn-extra-dice input {
+    margin: 0;
 }
 
 .dice-so-nice .sfxs-list {
@@ -247,6 +421,10 @@
     min-width: 0;
 }
 
+.dice-so-nice .sfx-data.sfx-effect {
+    display: flex;
+}
+
 .dice-so-nice .sfx-editor .sfx-result,
 .dice-so-nice .sfx-editor .sfx-formula-container {
     grid-column: 2 / 5;
@@ -314,27 +492,12 @@
 }
 
 .dice-so-nice .dice-more-theme {
-    border: 1px solid #585858;
-    border-radius: 5px 5px 5px 5px;
-    text-align: center;
-    padding: 15px 0px;
-    text-shadow: 2px 2px 4px black;
-    margin: 0px 10px;
-    font-size: 17px;
-    text-decoration: none;
-    font-weight: bold;
-    display: block;
-    background-size: cover;
-    background-image: url(../images/moretheme.webp);
-    box-shadow: 2px 2px 5px 0px #000000;
-    background-position: center;
-    color: #ff7923;
+    flex: none;
+    margin-left: auto;
 }
 
-.dice-so-nice .dice-more-theme:hover {
-    background-size: 105%;
-    color: #fff;
-    box-shadow: none;
+.dice-so-nice .dice-more-theme:not(:hover) i {
+    color: #ff7923;
 }
 
 .dice-so-nice .tab.active {
@@ -355,79 +518,134 @@
     flex: 0;
 }
 
-.dice-so-nice .dsn-appearance-tabs span {
-    border-left: 1px;
-    border-top: 1px;
-    border-right: 1px;
-    border-style: solid;
-    border-bottom: 0px;
-    display: inline-block;
-    padding: 3px;
-    margin: 5px 2px;
+.dice-so-nice .dsn-appearance-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 25px;
+    font-size: var(--font-size-14);
+    color: var(--color-text-secondary);
+}
+
+.dice-so-nice .dsn-appearance-title .dsn-appearance-name {
     font-weight: bold;
-    cursor: pointer;
-    opacity: 0.6;
+    color: var(--color-text-emphatic);
 }
 
-.dice-so-nice .dsn-appearance-tabs span::before {
-    display: inline-block;
-    font-style: normal;
-    font-variant: normal;
-    text-rendering: auto;
-    -webkit-font-smoothing: antialiased;
-    padding: 0px 3px;
+.dice-so-nice .dsn-own-look {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding-left: 8px;
+    border: 1px solid var(--color-text-accent);
+    border-radius: 12px;
+    color: var(--color-text-emphatic);
 }
 
-.dice-so-nice .dsn-appearance-tabs span.active::before {
-    font-family: "Font Awesome 7 Pro","Font Awesome 5 Free";
-    font-weight: 900;
-    content: "\f140";
-}
-
-.dice-so-nice .dsn-appearance-tabs {
-    height: 30px;
+.dice-so-nice .dsn-own-look button {
+    width: 22px;
+    height: 22px;
+    min-height: 0;
+    padding: 0;
     border: none;
-    line-height: normal;
-    display: block;
+    background: none;
+    color: inherit;
 }
 
-.dice-so-nice .dsn-appearance-tabs span.item.active {
-    opacity: 1;
+.dice-so-nice .dsn-own-look button:is(:hover, :focus-visible) {
+    background: none;
+    color: var(--color-text-accent);
 }
 
-.dice-so-nice .dsn-appearance-tabs i.fa-solid.fa-times {
-    font-size: 11px;
-    vertical-align: top;
-    padding: 0px 2px;
-    transition: all .2s ease-in-out;
-    display: none;
-    pointer-events: all;
+/* on parchment the orange of the dark theme is too pale: use the color foundry marks its active tab with */
+.theme-light .dice-so-nice:not(.theme-dark) .dsn-die-names button.active,
+.dice-so-nice.theme-light .dsn-die-names button.active {
+    text-decoration-color: var(--color-shadow-primary);
 }
 
-.dice-so-nice .dsn-appearance-tabs i.fa-solid.fa-times:hover {
-    transform: scale(1.2);
+.theme-light .dice-so-nice:not(.theme-dark) .dsn-die-names button.dsn-own-look::after,
+.dice-so-nice.theme-light .dsn-die-names button.dsn-own-look::after {
+    background: var(--color-shadow-primary);
 }
 
-.dice-so-nice .dsn-appearance-tabs .active i.fa-solid.fa-times {
-    display: inline-block;
+.theme-light .dice-so-nice:not(.theme-dark) .dsn-own-look,
+.dice-so-nice.theme-light .dsn-own-look {
+    border-color: var(--color-shadow-primary);
 }
 
-.dice-so-nice .dsn-appearance-tabs span.item:hover {
-    opacity: 0.8;
+.theme-light .dice-so-nice:not(.theme-dark) .dsn-own-look button:is(:hover, :focus-visible),
+.dice-so-nice.theme-light .dsn-own-look button:is(:hover, :focus-visible) {
+    color: var(--color-shadow-primary);
 }
 
-.dice-so-nice .dsn-appearance-tabs span.item.active:hover {
-    opacity: 1;
+/* the grey of the dark theme cannot be read on a light field: use foundry's color for a field that cannot be changed */
+.theme-light .dice-so-nice:not(.theme-dark) :is(input, select):disabled,
+.dice-so-nice.theme-light :is(input, select):disabled {
+    color: var(--input-text-color);
 }
 
-.dice-so-nice span.dsn-appearance-hint {
-    border: none;
-    font-weight: normal;
-    cursor: auto;
+.dice-so-nice .tabAppearance .dsn-flash {
+    animation: dsn-flash 0.8s ease-out 2;
+}
+
+@keyframes dsn-flash {
+    0%, 100% {
+        box-shadow: none;
+    }
+    15%, 60% {
+        box-shadow: 0 0 0 2px var(--color-shadow-primary), 0 0 12px var(--color-shadow-primary);
+    }
 }
 
 .dice-so-nice .tabAppearance {
     gap: 0.3rem;
+}
+
+.dice-so-nice .dsn-appearance-top {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    column-gap: 24px;
+}
+
+.dice-so-nice .dsn-appearance-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(4, auto);
+    grid-auto-flow: column;
+    column-gap: 24px;
+    align-items: start;
+}
+
+.dice-so-nice .dsn-appearance-grid[hidden] {
+    display: none;
+}
+
+/* not disabled: a save still reads it */
+.dice-so-nice .tabAppearance .form-group.dsn-unreached > label {
+    color: var(--color-text-subtle);
+}
+
+.dice-so-nice .tabAppearance .form-group.dsn-unreached .form-fields > :not(.dsn-picker-button, select) {
+    opacity: 0.5;
+    pointer-events: none;
+}
+
+/* one label width, so dice pack and theme start their field at the same place */
+.dice-so-nice .tabAppearance .form-group > label {
+    flex: 0 0 100px;
+    line-height: 1.2;
+}
+
+/* its two lines fit the height of the select: an open die has the height of All dice and its fields do not scroll */
+.dice-so-nice .tabAppearance [data-library-group] > label {
+    line-height: 1.1;
+}
+
+.dice-so-nice .tabAppearance .form-group > .form-fields {
+    flex: 1;
+    min-width: 0;
+    flex-wrap: nowrap;
 }
 
 .dice-so-nice .dsn-role-switcher {
@@ -461,6 +679,293 @@
     border: 1px solid var(--color-border-light-tertiary);
     border-radius: 3px;
     padding: 4px;
+}
+
+/* picture lists: the select stays in the form, hidden, and a button shows its value */
+.dice-so-nice select.dsn-picker-select {
+    flex: 0 0 0;
+    width: 0;
+    min-width: 0;
+    padding: 0;
+    border: none;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.dice-so-nice .form-fields > select.dsn-picker-select {
+    margin-right: -0.5rem;
+}
+
+.dice-so-nice .dsn-picker-button,
+.dice-so-nice .dsn-picker-head {
+    --button-background-color: var(--color-cool-4);
+    --button-border-color: transparent;
+    --button-text-color: var(--color-light-3);
+    --button-hover-background-color: var(--color-cool-4);
+    --button-hover-border-color: var(--color-light-5);
+    --button-hover-text-color: var(--color-light-1);
+    flex: 1;
+    min-width: 0;
+    height: var(--input-height);
+    min-height: var(--input-height);
+    justify-content: flex-start;
+    gap: 6px;
+    padding: 0 8px 0 2px;
+    font-size: var(--font-size-14);
+    text-align: left;
+    transition: none;
+}
+
+.dice-so-nice .dsn-picker-button:is(:disabled, [aria-disabled="true"]) {
+    --button-background-color: var(--color-cool-5);
+    --button-border-color: var(--color-cool-4);
+    --button-text-color: #bab8af;
+    --button-hover-background-color: var(--color-cool-5);
+    --button-hover-border-color: var(--color-cool-4);
+    --button-hover-text-color: #bab8af;
+}
+
+.dice-so-nice .dsn-picker-picture {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+}
+
+.dice-so-nice .dsn-picker-button:is(:disabled, [aria-disabled="true"]) .dsn-picker-picture {
+    opacity: 0.5;
+}
+
+.dice-so-nice .dsn-picker-value {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.dice-so-nice :is(.dsn-picker-button, .dsn-picker-head) > i {
+    flex: none;
+    font-size: var(--font-size-13);
+    color: var(--color-text-subtle);
+}
+
+.dice-so-nice .dsn-picker-picture img,
+.dice-so-nice .dsn-picker-square img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    border: none;
+}
+
+.dice-so-nice .dsn-picker-sign {
+    font-size: 15px;
+    color: var(--color-text-subtle);
+}
+
+/* the select of a picture list is hidden: its button flashes */
+.dice-so-nice .tabAppearance .dsn-flash + .dsn-picker-button {
+    animation: dsn-flash 0.8s ease-out 2;
+}
+
+.dice-so-nice .dsn-picker-panel {
+    position: absolute;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    background: var(--color-cool-5);
+    border: 1px solid var(--color-warm-2);
+    border-radius: 8px;
+    box-shadow: 0 6px 22px rgba(0, 0, 0, 0.75);
+    outline: none;
+}
+
+.dice-so-nice .dsn-picker-top {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 12px 4px;
+}
+
+.dice-so-nice .dsn-picker-head {
+    flex: 0 1 380px;
+    padding-left: 10px;
+    border-color: var(--color-warm-2);
+}
+
+.dice-so-nice .dsn-picker-label {
+    flex: none;
+    font-weight: bold;
+}
+
+.dice-so-nice .dsn-picker-filter {
+    flex: 0 0 220px;
+    margin-left: auto;
+}
+
+.dice-so-nice .dsn-picker-list {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 4px 12px 10px;
+}
+
+.dice-so-nice .dsn-picker-group + .dsn-picker-group {
+    margin-top: 6px;
+}
+
+.dice-so-nice .dsn-picker-part + .dsn-picker-part {
+    margin-top: 14px;
+}
+
+.dice-so-nice .dsn-picker-part-title {
+    margin: 2px 0 6px;
+    font-size: var(--font-size-16);
+    font-weight: bold;
+    color: var(--color-text-emphatic);
+}
+
+.dice-so-nice .dsn-picker-group-title {
+    margin: 2px 0 4px;
+    padding-bottom: 3px;
+    border-bottom: 1px solid var(--color-cool-4);
+    font-size: var(--font-size-14);
+    font-weight: bold;
+    color: var(--color-form-label);
+}
+
+.dice-so-nice .dsn-picker-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+    gap: 4px;
+}
+
+.dice-so-nice .dsn-picker-cell {
+    position: relative;
+    display: flex;
+}
+
+.dice-so-nice :is(.dsn-picker-cell, .dsn-picker-group, .dsn-picker-part)[hidden] {
+    display: none;
+}
+
+.dice-so-nice .dsn-picker-tile {
+    --button-background-color: transparent;
+    --button-border-color: transparent;
+    --button-text-color: var(--color-text-primary);
+    --button-hover-background-color: rgba(255, 255, 255, 0.07);
+    --button-hover-border-color: var(--color-cool-4);
+    --button-hover-text-color: var(--color-text-primary);
+    flex: 1;
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    height: auto;
+    min-height: 0;
+    padding: 6px 3px 5px;
+    border-radius: 6px;
+    transition: none;
+}
+
+.dice-so-nice .dsn-picker-tile[aria-selected="true"] {
+    --button-border-color: var(--color-warm-2);
+    --button-background-color: rgba(201, 89, 63, 0.15);
+    --button-hover-border-color: var(--color-warm-2);
+}
+
+.dice-so-nice .dsn-picker-tile:disabled {
+    opacity: 0.35;
+}
+
+.dice-so-nice .dsn-picker-square {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 56px;
+    height: 56px;
+}
+
+.dice-so-nice .dsn-picker-square .dsn-picker-sign {
+    font-size: 22px;
+}
+
+.dice-so-nice .dsn-picker-name {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    max-width: 100%;
+    font-size: var(--font-size-13);
+    line-height: 1.15;
+    text-align: center;
+}
+
+.dice-so-nice .dsn-picker-extra {
+    position: absolute;
+    top: 4px;
+    right: 6px;
+    width: 26px;
+    height: 26px;
+    min-height: 0;
+    padding: 0;
+    border-radius: 50%;
+    font-size: var(--font-size-13);
+}
+
+.theme-light .dice-so-nice:not(.theme-dark) :is(.dsn-picker-button, .dsn-picker-head),
+.dice-so-nice.theme-light :is(.dsn-picker-button, .dsn-picker-head) {
+    --button-background-color: rgba(0, 0, 0, 0.1);
+    --button-border-color: var(--color-dark-6);
+    --button-text-color: var(--color-dark-2);
+    --button-hover-background-color: rgba(0, 0, 0, 0.1);
+    --button-hover-border-color: var(--color-dark-4);
+    --button-hover-text-color: var(--color-dark-1);
+}
+
+.theme-light .dice-so-nice:not(.theme-dark) .dsn-picker-button:is(:disabled, [aria-disabled="true"]),
+.dice-so-nice.theme-light .dsn-picker-button:is(:disabled, [aria-disabled="true"]) {
+    --button-background-color: rgba(0, 0, 0, 0.2);
+    --button-border-color: transparent;
+    --button-text-color: var(--color-dark-3);
+    --button-hover-background-color: rgba(0, 0, 0, 0.2);
+    --button-hover-border-color: transparent;
+    --button-hover-text-color: var(--color-dark-3);
+}
+
+.theme-light .dice-so-nice:not(.theme-dark) .dsn-picker-panel,
+.dice-so-nice.theme-light .dsn-picker-panel {
+    /* the parchment of foundry's light windows: its url in --background is relative to foundry's own stylesheet */
+    background: url("../../../ui/parchment.jpg") repeat;
+    border-color: var(--color-shadow-primary);
+    box-shadow: 0 6px 22px rgba(0, 0, 0, 0.45);
+}
+
+.theme-light .dice-so-nice:not(.theme-dark) .dsn-picker-head,
+.dice-so-nice.theme-light .dsn-picker-head {
+    --button-border-color: var(--color-shadow-primary);
+    --button-hover-border-color: var(--color-shadow-primary);
+}
+
+.theme-light .dice-so-nice:not(.theme-dark) .dsn-picker-group-title,
+.dice-so-nice.theme-light .dsn-picker-group-title {
+    border-bottom-color: var(--color-dark-6);
+}
+
+.theme-light .dice-so-nice:not(.theme-dark) .dsn-picker-tile,
+.dice-so-nice.theme-light .dsn-picker-tile {
+    --button-hover-background-color: rgba(0, 0, 0, 0.06);
+    --button-hover-border-color: var(--color-dark-6);
+}
+
+.theme-light .dice-so-nice:not(.theme-dark) .dsn-picker-tile[aria-selected="true"],
+.dice-so-nice.theme-light .dsn-picker-tile[aria-selected="true"] {
+    --button-border-color: var(--color-shadow-primary);
+    --button-background-color: rgba(0, 0, 0, 0.08);
+    --button-hover-border-color: var(--color-shadow-primary);
 }
 
 .dice-so-nice button[data-overwrite] {

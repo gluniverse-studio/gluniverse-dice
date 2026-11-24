@@ -333,16 +333,16 @@ export class Utils {
         return (yiq >= 128) ? '#000000' : '#FFFFFF';
     };
 
-    static prepareTextureList() {
+    static prepareTextureList(noneLabel = null) {
         return Object.keys(TEXTURELIST).filter(k => !k.startsWith("custom:")).reduce((i18nCfg, key) => {
-            i18nCfg[key] = game.i18n.localize(TEXTURELIST[key].name);
+            i18nCfg[key] = game.i18n.localize((key === "none" && noneLabel) || TEXTURELIST[key].name);
             return i18nCfg;
         }, {}
         );
     };
 
-    static prepareMaterialList() {
-        return { "auto": game.i18n.localize("DICESONICE.MaterialAuto"), ...Utils._localizeList(DiceMaterial.materials) };
+    static prepareMaterialList(autoLabel = "DICESONICE.MaterialAuto") {
+        return { "auto": game.i18n.localize(autoLabel), ...Utils._localizeList(DiceMaterial.materials) };
     };
 
     static prepareSurfaceList() {
@@ -360,9 +360,9 @@ export class Utils {
         return list;
     };
 
-    static prepareFontList() {
+    static prepareFontList(autoLabel = "DICESONICE.FontAuto") {
         let fontList = {
-            "auto": game.i18n.localize("DICESONICE.FontAuto")
+            "auto": game.i18n.localize(autoLabel)
         };
         return foundry.utils.mergeObject(fontList, foundry.applications.settings.menus.FontConfig.getAvailableFontChoices());
     };
@@ -504,6 +504,11 @@ export class Utils {
 
         for (const scope in appearance) {
             if (!appearance.hasOwnProperty(scope)) continue;
+            //a player may write any key in their own flags: these characters are in no die type
+            if (/[<>"'&\s{}\/=]/.test(scope)) {
+                delete appearance[scope];
+                continue;
+            }
             const settings = appearance[scope];
             if (!settings || typeof settings !== 'object') continue;
 

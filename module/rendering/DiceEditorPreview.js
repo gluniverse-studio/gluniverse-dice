@@ -8,7 +8,6 @@ import { DiceScene } from '../engine/DiceScene.js';
 import { LEGACY_TO_METERS } from '../engine/SceneConstants.js';
 import { DsnSettings } from '../settings/DsnSettings.js';
 import { DiceShapeLibrary } from '../engine/DiceShapeLibrary.js';
-import { Utils } from '../Utils.js';
 
 //wraps a DiceScene with manual mesh rotation + face raycasting
 export class DiceEditorPreview {
@@ -227,7 +226,7 @@ export class DiceEditorPreview {
             window.removeEventListener("mouseup", this._onWindowMouseUp);
             this._onWindowMouseUp = null;
         }
-        Utils.removeTicker(this._animate);
+        canvas.app.ticker.remove(this._animate, this);
         if (this.diceScene) {
             this.diceScene.clearScene();
             //renderer is shared via dice3dRenderers.editor, don't dispose it

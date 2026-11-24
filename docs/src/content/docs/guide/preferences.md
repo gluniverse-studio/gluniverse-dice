@@ -12,7 +12,7 @@ The Preferences tab controls how dice behave during and after a roll.
 - **Dice visibility** - Which 3D dice you see. Also available from the Dice So Nice! sidebar tab.
   - **Show all players' dice** - You see every 3D roll and every persistent die.
   - **Show only mine** - You only see your own rolls and your own persistent dice.
-  - **Hide all** - Disables 3D dice on your client. Switching to or from this option asks you to reload Foundry.
+  - **Hide all** - Disables 3D dice on your client. Switching to or from this option asks you to reload Foundry. With this option, the Appearance tab is not shown, and neither are the **3D Dice Settings** entry of character sheets and the **Appearance...** button of the Dice Roles table.
 - **Automatically Hide** - When enabled, dice disappear automatically after the result is displayed.
 - **Millisecs Before Hiding** - Time in milliseconds before dice auto-hide (default: 2000ms). Only visible when Automatically Hide is enabled.
 - **Hide FX** - The visual effect used when dice disappear (fade out, etc.).
@@ -80,8 +80,10 @@ Each row of the table is a role and shows:
 
 **Add role** and the gear icon of a row open the role settings: the two player permissions, plus the label, id and type ids of a custom role (the id is derived from the label when left empty). Save the table before opening *Appearance...* on a new role.
 
+To set the appearance of a role for one player only, pick that player in [**Dice of**](/foundryvtt-dice-so-nice/guide/save-files/#gm-tools).
+
 :::note[How a die gets its final look]
-For a die in a role, fields are resolved in this order: the player's own appearance for that role (only for roles players may customize), the world appearance set here, the defaults of the package that registered the role, then the player's basic global settings. A roll that sets its own appearance through the API still wins over all of these.
+For a die in a role, fields are resolved in this order: the player's own appearance for that role (only for roles players may customize), the world appearance set here, the defaults of the package that registered the role, then the **All dice** settings of the player's basic dice. A roll that sets its own appearance through the API still wins over all of these.
 :::
 
 ## Inactive Tab

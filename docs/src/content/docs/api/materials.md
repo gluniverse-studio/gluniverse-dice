@@ -65,7 +65,7 @@ Note that the settings and the callbacks of your material are not used when the 
 
 A material can have its own settings, like a dice system. The methods are the same (`addSettingBoolean`, `addSettingColor`, `addSettingRange`, `addSettingSelect`, `addSettingString` and `addSettingFile`), see [System Settings](/foundryvtt-dice-so-nice/api/system-settings/).
 
-Players change them with the cog button next to the **Material** list. The values are saved with their appearance, so they are shared with the other players.
+Players change them with the cog button next to the **Material** field. The values are saved with their appearance, so they are shared with the other players.
 
 Your callbacks can read the values in `appearance.materialSettings`.
 

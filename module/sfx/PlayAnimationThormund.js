@@ -8,6 +8,7 @@ import { LEGACY_TO_METERS } from '../engine/SceneConstants.js';
 export class PlayAnimationThormund extends DiceSFX {
     static id = "PlayAnimationThormund";
     static specialEffectName = "DICESONICE.PlayAnimationThormund";
+    static picture = "modules/dice-so-nice/images/sfx/PlayAnimationThormund.webp";
     static file = "modules/dice-so-nice/sfx/models/thormund.glb";
     static sound = "modules/dice-so-nice/sfx/sounds/thormund.mp3";
     static model = null;

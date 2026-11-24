@@ -9,8 +9,8 @@ The Dice Library is your personal collection of custom dice. Each die you create
 
 1. Open the Dice So Nice! configuration dialog.
 2. Go to the **Appearance** tab.
-3. Click on a die type in the 3D preview to select it.
-4. Click the **library management button** to open the Dice Library for that die type.
+3. Click a die, or its name, in the 3D preview to open it.
+4. Click the book button next to **Library Custom Die** to open the Dice Library for that die type.
 
 ## Library Operations
 
@@ -24,7 +24,7 @@ From the Dice Library dialog, you can:
 
 ## Using Custom Dice
 
-Once a custom die is saved to your library, it appears as a **Library Custom Die** option in the appearance settings dropdown for its die type. Select it to use your custom die for all rolls of that type.
+Once a custom die is saved to your library, it appears in the **Library Custom Die** list of its die type, in the Appearance tab. Select it to use your custom die for all rolls of that type.
 
 ## Rolling a Library Die by Name
 

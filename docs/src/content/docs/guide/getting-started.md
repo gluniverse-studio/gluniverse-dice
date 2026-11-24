@@ -36,7 +36,7 @@ To customize your dice:
 
 You can also open the configuration dialog from the [Dice So Nice! sidebar tab](#sidebar-tab).
 
-The settings dialog has several tabs:
+The settings dialog shows its tabs in a column on the left, with **Dice of** above them for a GM or a player with two or more characters:
 
 - **Appearance** - Customize how your dice look (colors, textures, materials, fonts).
 - **Preferences** - Control behavior (auto-hide, sounds, speed, layer position).

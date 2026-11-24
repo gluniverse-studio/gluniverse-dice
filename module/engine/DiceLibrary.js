@@ -339,8 +339,8 @@ export class DiceLibrary {
     }
 
     //build optgroup data for the library die dropdown in DiceConfig
-    static buildLibraryDiceGroups(dieType, appearance, selectedOverride = null, { worldOnly = false } = {}) {
-        const myId = game.user.id;
+    static buildLibraryDiceGroups(dieType, appearance, selectedOverride = null, { worldOnly = false, user = game.user } = {}) {
+        const myId = user.id;
         const selectedId = selectedOverride ?? appearance?.libraryDieId ?? "";
         const selectedOwner = appearance?.libraryDieOwner ?? "";
         const selectedVal = (selectedOwner && selectedOwner !== myId) ? `${selectedOwner}:${selectedId}` : selectedId;
@@ -360,7 +360,8 @@ export class DiceLibrary {
         }
         if (worldOnly) return groups;
 
-        const myDice = game.dice3d.diceLibrary ? game.dice3d.diceLibrary.getAll().filter(d => d.dieType === dieType) : [];
+        const library = user === game.user ? game.dice3d.diceLibrary?.getAll() ?? [] : DiceLibrary.getLibraryForUser(user);
+        const myDice = library.filter(d => d.dieType === dieType);
         if (myDice.length > 0) {
             groups.push({
                 label: game.i18n.localize("DICESONICE.libraryMyDice"),

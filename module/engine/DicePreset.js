@@ -34,6 +34,7 @@ export class DicePreset {
 		this._diceSystem = null;
 		this.modelLoaded = false;
 		this.modelLoading = false;
+		this.failed = false;
 		this.modelFile = null;
 		this.internalAdd = false;
 		this.atlas = null;
@@ -174,6 +175,12 @@ export class DicePreset {
 		this.modelLoading = false;
 	}
 
+	forgetFailure() {
+		if (!this.failed) return;
+		this.failed = false;
+		this.modelLoading = false;
+	}
+
 	loadTextures() {
         if (!this.modelLoaded && this.modelLoading === false) {
             this.modelLoading = new Promise(async (resolve, reject) => {
@@ -236,6 +243,7 @@ export class DicePreset {
                     resolve();
                 } catch (error) {
                     console.error("[Dice So Nice] Error loading textures:", error);
+                    this.failed = true;
                     reject(error);
                 }
             });
@@ -290,7 +298,13 @@ export class DicePreset {
 	loadModel(loader = null) {
 		// Load a glTF resource
 		if (!this.modelLoaded && this.modelLoading === false) {
-			this.modelLoading = new Promise((resolve, reject) => {
+			this.modelLoading = new Promise(resolve => {
+				//resolves on an error too: DiceFactory.create then builds the standard die of this type
+				const fail = error => {
+					console.error(`[Dice So Nice] Error loading the 3D model ${this.modelFile}:`, error);
+					this.failed = true;
+					resolve(null);
+				};
 				loader.load(this.modelFile, gltf => {
 					gltf.scene.traverse(function (node) {
 						if (node.isMesh) {
@@ -341,7 +355,7 @@ export class DicePreset {
 					//added in 4.6.4 but why? "some things that should not have been forgotten were lost"
 					Hooks.callAll("diceSoNiceModelLoaded", this);
 					resolve(gltf);
-				});
+				}, undefined, fail);
 			});
 		}
 		return this.modelLoading;

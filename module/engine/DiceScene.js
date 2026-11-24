@@ -97,6 +97,18 @@ export class DiceScene {
 		return needed;
 	}
 
+	//upload the textures of an object before its first frame, those of the uniforms too
+	static initTextures(renderer, object) {
+		object.traverse(mesh => {
+			if (!mesh.isMesh) return;
+			for (const material of [mesh.material].flat()) {
+				const uniforms = Object.values(material.userData.uniforms ?? {}).map(uniform => uniform.value);
+				for (const value of [...Object.values(material), ...uniforms])
+					if (value?.isTexture) renderer.initTexture(value);
+			}
+		});
+	}
+
 	constructor(container, diceFactory, config) {
 		this.container = container;
 		this.dicefactory = diceFactory;
@@ -147,7 +159,7 @@ export class DiceScene {
 			this.scene = new Scene();
 			const cacheKey = this.config.rendererCacheKey;
 
-			//antialias, tone mapping and pixel ratio are only set when a renderer is made (below): a cached renderer made at another quality is replaced, unless it is in the page
+			//antialias and tone mapping are only set when a renderer is made (below): a cached renderer made at another quality is replaced, unless it is in the page
 			const cached = game.dice3d.dice3dRenderers[cacheKey];
 			if (cached && !cached.domElement.isConnected && cached.scopedTextureCache?.quality !== DiceScene._rendererQuality(this.dicefactory)) {
 				cached.forceContextLoss();
@@ -171,8 +183,6 @@ export class DiceScene {
 					preserveDrawingBuffer: preserveDrawingBuffer,
 					logarithmicDepthBuffer: true
 				});
-				if (this.dicefactory.useHighDPI)
-					this.renderer.setPixelRatio(window.devicePixelRatio);
 				if (this.dicefactory.realisticLighting) {
 					this.renderer.toneMapping = ACESFilmicToneMapping;
 					this.renderer.toneMappingExposure = this.toneMappingExposureDefault;
@@ -185,15 +195,22 @@ export class DiceScene {
 				game.dice3d.dice3dRenderers[cacheKey] = this.renderer;
 			}
 
-			this.container.appendChild(this.renderer.domElement);
-			this.renderer.shadowMap.enabled = this.dicefactory.shadows;
-			this.renderer.shadowMap.type = PCFShadowMap;
-			this.renderer.setClearColor(0x000000, 0.0);
-
+			this.attach();
 			this.setScene(this.config.dimensions);
 
 			resolve();
 		});
+	}
+
+	//a cached renderer can come from another window: set it up again for this one
+	attach() {
+		const pixelRatio = this.dicefactory.useHighDPI ? window.devicePixelRatio : 1;
+		this.renderer.setPixelRatio(Math.min(pixelRatio, this.config.maxPixelRatio ?? Infinity));
+		this.container.appendChild(this.renderer.domElement);
+		this.renderer.shadowMap.enabled = this.dicefactory.shadows;
+		this.renderer.shadowMap.type = PCFShadowMap;
+		this.renderer.setClearColor(0x000000, 0.0);
+		if (this.display.currentWidth) this.renderer.setSize(this.display.currentWidth, this.display.currentHeight);
 	}
 
 	loadContextScopedTextures(type) {
@@ -350,7 +367,7 @@ export class DiceScene {
 		this.light.shadow.camera.far = maxwidth * 5;
 		this.light.shadow.camera.fov = 50;
 		this.light.shadow.bias = -0.00005;
-		const shadowMapSize = { high: 4096, medium: 2048, low: 1024 }[this.dicefactory.shadowQuality] || 1024;
+		const shadowMapSize = Math.min({ high: 4096, medium: 2048, low: 1024 }[this.dicefactory.shadowQuality] || 1024, this.config.maxShadowMapSize ?? Infinity);
 		this.light.shadow.mapSize.width = shadowMapSize;
 		this.light.shadow.mapSize.height = shadowMapSize;
 
@@ -415,9 +432,8 @@ export class DiceScene {
 		}
 		this.desk.material.dispose();
 		this.desk.geometry.dispose();
-		if (this.dicefactory.shadows) {
-			this.light.shadow.map.dispose();
-		}
+		//no shadow map before the first frame
+		this.light.shadow.map?.dispose();
 		this._disposeBloomPipeline();
 	}
 

@@ -101,7 +101,8 @@ export const DiceSFXManager = {
             //an effect doesn't start again on a die where it is still running, the hits of a big roll would stack it
             if(moment !== "result" && DiceSFXManager.isRunning(id, dicemesh))
                 return resolve();
-            const starting = { id, dicemesh };
+            //a sound or a macro has no render(): the die pictures do not wait for it
+            const starting = { id, dicemesh, draws: typeof (DiceSFXManager.SFX_CLASS[id] ?? DiceSFXManager.SFX_MODE_CLASS[id])?.prototype?.render === "function" };
             DiceSFXManager.starting.push(starting);
             const started = () => DiceSFXManager.starting.splice(DiceSFXManager.starting.indexOf(starting), 1);
             const options = Object.assign({}, sfx.options);

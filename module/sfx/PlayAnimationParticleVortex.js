@@ -7,6 +7,7 @@ import { LEGACY_TO_METERS } from '../engine/SceneConstants.js';
 export class PlayAnimationParticleVortex extends DiceSFX {
     static id = "PlayAnimationParticleVortex";
     static specialEffectName = "DICESONICE.PlayAnimationParticleVortex";
+    static picture = "modules/dice-so-nice/images/sfx/PlayAnimationParticleVortex.webp";
     static sprite = null;
     static sound = "modules/dice-so-nice/sfx/sounds/vortex.mp3";
     /**@override init */

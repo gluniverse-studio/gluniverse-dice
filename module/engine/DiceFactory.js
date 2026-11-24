@@ -43,6 +43,10 @@ export class DiceFactory {
 	//static: the factory is rebuilt, but the images are only loaded once, by addMaterial
 	static materialImages = new Map();
 
+	static COLOR_FIELDS = ["labelColor", "diceColor", "outlineColor", "edgeColor"];
+	//the appearance fields a die of a pack can ignore
+	static REACH_FIELDS = ["colorset", "texture", "material", "font", ...DiceFactory.COLOR_FIELDS];
+
 	static async loadMaterialImages(material) {
 		const images = {};
 		DiceFactory.materialImages.set(material.id, images);
@@ -71,6 +75,8 @@ export class DiceFactory {
 		this.fontLoadingPromises = [];
 
 		this.baseMaterialCache = {};
+		//the settings preview builds its dice again when another caller disposed their materials
+		this.showcaseDisposals = 0;
 
 		this.systems = new Map();
 		this.roleRegistry = new DiceRoleRegistry();
@@ -909,28 +915,50 @@ export class DiceFactory {
 		this.register(preset);
 	}
 
-	disposeCachedMaterials(type = null){
+	disposeCachedMaterials(type = null, keep = null){
 		for (const material in this.baseMaterialCache) {
 			if(type == null || material.substring(0,type.length) == type){
 				const mat = this.baseMaterialCache[material];
-				if(mat.map instanceof CanvasTexture)
-					mat.map.dispose();
-				if(mat.normalMap instanceof CanvasTexture || mat.normalMap?.isDataTexture)
-					mat.normalMap.dispose();
-				if(mat.emissiveMap instanceof CanvasTexture)
-					mat.emissiveMap.dispose();
-				if(mat.transmissionMap instanceof CanvasTexture)
-					mat.transmissionMap.dispose();
-				//chrome/iridescent reuse a height texture for metalnessMap, stored on userData
-				if(mat.userData?.heightMap instanceof CanvasTexture)
-					mat.userData.heightMap.dispose();
-				const detailNormalMap = mat.userData?.uniforms?.detailNormalMap?.value;
-				if(detailNormalMap instanceof CanvasTexture || detailNormalMap?.isDataTexture)
-					detailNormalMap.dispose();
+				if(keep?.has(mat))
+					continue;
+				if(!keep && material.startsWith("showcase"))
+					this.showcaseDisposals++;
+				DiceFactory._disposeTextures(mat);
 				mat.dispose();
 				delete this.baseMaterialCache[material];
 			}
 		}
+	}
+
+	//frees the textures but does not dispose the materials: their shader programs stay until the caller disposes them
+	takeCachedMaterials(type){
+		const taken = [];
+		for (const material in this.baseMaterialCache) {
+			if(!material.startsWith(type))
+				continue;
+			const mat = this.baseMaterialCache[material];
+			DiceFactory._disposeTextures(mat);
+			taken.push(mat);
+			delete this.baseMaterialCache[material];
+		}
+		return taken;
+	}
+
+	static _disposeTextures(mat){
+		if(mat.map instanceof CanvasTexture)
+			mat.map.dispose();
+		if(mat.normalMap instanceof CanvasTexture || mat.normalMap?.isDataTexture)
+			mat.normalMap.dispose();
+		if(mat.emissiveMap instanceof CanvasTexture)
+			mat.emissiveMap.dispose();
+		if(mat.transmissionMap instanceof CanvasTexture)
+			mat.transmissionMap.dispose();
+		//chrome/iridescent reuse a height texture for metalnessMap, stored on userData
+		if(mat.userData?.heightMap instanceof CanvasTexture)
+			mat.userData.heightMap.dispose();
+		const detailNormalMap = mat.userData?.uniforms?.detailNormalMap?.value;
+		if(detailNormalMap instanceof CanvasTexture || detailNormalMap?.isDataTexture)
+			detailNormalMap.dispose();
 	}
 
 	//Stripped version from the Foundry Core library to avoid reloading fonts
@@ -972,12 +1000,60 @@ export class DiceFactory {
 	}
 
 	//shared preset resolution for mesh and physics
-	//ghost rolls fall back to the standard die so custom models never leak the appearance
+	//ghost rolls fall back to the standard die so custom models never leak the appearance, and so does a model that failed to load
 	resolvePreset(type, appearance){
 		let diceobj = this.getPresetBySystem(type, appearance.system);
-		if(diceobj?.modelFile && appearance.isGhost)
+		if(diceobj?.modelFile && (appearance.isGhost || diceobj.failed))
 			diceobj = this.getPresetBySystem(type, "standard");
 		return diceobj;
+	}
+
+	//makes: the pack has its own preset for this die. fixed: that preset has a 3D model or a theme. fields: the appearance fields the die still uses
+	packDie(type, system){
+		const standard = this.getPresetBySystem(type, "standard");
+		if(!standard)
+			return null;
+		const preset = system != "standard" && this.systems.get(system)?.dice.has(type) ? this.getPresetBySystem(type, system) : standard;
+		const makes = system != "standard" && preset.system == system;
+		const drawn = preset.modelFile && preset.failed ? standard : preset;
+		const fields = new Set(drawn.modelFile ? [] : DiceFactory.REACH_FIELDS);
+		if(drawn.colorset){
+			const theme = DiceColors.getColorSet(drawn.colorset);
+			for(const field of DiceFactory.REACH_FIELDS){
+				if(!["texture", "material", "font"].includes(field) || theme[field] != "custom")
+					fields.delete(field);
+			}
+		}
+		if(drawn.font)
+			fields.delete("font");
+		return {preset, makes, fixed: makes && !!(preset.modelFile || preset.colorset), fields};
+	}
+
+	//own: what the die's own tab sets, those fields do not come from All dice. the color fields follow the theme field
+	lookFields(type, {system = "standard", libraryDieId = null, own = null} = {}){
+		const pack = this.packDie(type, system);
+		if(!pack || libraryDieId)
+			return new Set();
+		const fields = new Set([...pack.fields].filter(field => !own?.[field]));
+		if(!fields.has("colorset"))
+			DiceFactory.COLOR_FIELDS.forEach(field => fields.delete(field));
+		return fields;
+	}
+
+	designerPack(system){
+		const pack = this.systems.get(system);
+		return !!pack && [...pack.dice.keys()].some(type => this.packDie(type, system)?.fixed);
+	}
+
+	packPictureDie(system){
+		if(this.packDie("d20", system)?.makes)
+			return "d20";
+		let picked = null;
+		for(const type of this.systems.get("standard").dice.keys()){
+			if(this.packDie(type, system)?.makes && (!picked || this.get(type).values.length > this.get(picked).values.length))
+				picked = type;
+		}
+		return picked ?? "d20";
 	}
 
 	//for a 3D model, the caller adds the uuid of each of its materials to the key
@@ -999,6 +1075,14 @@ export class DiceFactory {
 			if(diceobj.modelFile)
 				await diceobj.loadModel(this.loaderGLTF);
 			else
+				await diceobj.loadTextures();
+		}
+		//a model that failed to load: the standard die of that type, with the same appearance
+		const asked = this.getPresetBySystem(type, appearance.system);
+		if(asked?.modelFile && asked.failed && appearance.system != "standard"){
+			appearance = {...appearance, system: "standard"};
+			diceobj = this.resolvePreset(type, appearance);
+			if(!diceobj.modelLoaded)
 				await diceobj.loadTextures();
 		}
 		let dicemesh;
@@ -2252,6 +2336,8 @@ export class DiceFactory {
 	generateMaterialData(diceobj, appearance, diceLibrary = null) {
 		let materialData = {};
 		let colorindex;
+		//a picture in a list takes the first colors of a theme, so it is the same each time
+		const pick = length => appearance.firstVariant ? 0 : Math.floor(Math.random() * length);
 
 		if(appearance.texture && !appearance.texture.id)
 			appearance.texture = DiceColors.getTexture(appearance.texture);
@@ -2274,7 +2360,7 @@ export class DiceFactory {
 		// set base color first
 		if (Array.isArray(appearance.background)) {
 
-			colorindex = Math.floor(Math.random() * appearance.background.length);
+			colorindex = pick(appearance.background.length);
 
 			// if color list and label list are same length, treat them as a parallel list
 			if (Array.isArray(appearance.foreground) && appearance.foreground.length == appearance.background.length) {
@@ -2306,7 +2392,7 @@ export class DiceFactory {
 
 		if(!materialData.edge){
 			if (Array.isArray(appearance.edge)) {
-				colorindex = Math.floor(Math.random() * appearance.edge.length);
+				colorindex = pick(appearance.edge.length);
 				materialData.edge = appearance.edge[colorindex];
 			}
 			else
@@ -2316,7 +2402,7 @@ export class DiceFactory {
 		// if selected label color is still not set, pick one
 		if(!materialData.foreground){
 			if(Array.isArray(appearance.foreground)){
-				colorindex = appearance.foreground[Math.floor(Math.random() * appearance.foreground.length)];
+				colorindex = appearance.foreground[pick(appearance.foreground.length)];
 
 				// if label list and outline list are same length, treat them as a parallel list
 				if (Array.isArray(appearance.outline) && appearance.outline.length == appearance.foreground.length) {
@@ -2332,7 +2418,7 @@ export class DiceFactory {
 		// if selected label outline is still not set, pick one
 		if (!materialData.outline){
 			if(Array.isArray(appearance.outline)) {
-				colorindex = appearance.outline[Math.floor(Math.random() * appearance.outline.length)];
+				colorindex = appearance.outline[pick(appearance.outline.length)];
 
 				materialData.outline = appearance.outline[colorindex];
 			} else {
@@ -2343,11 +2429,11 @@ export class DiceFactory {
 		// same for textures list
 		if(!materialData.texture){
 			if (Array.isArray(appearance.texture)) {
-				materialData.texture = appearance.texture[Math.floor(Math.random() * appearance.texture.length)];
+				materialData.texture = appearance.texture[pick(appearance.texture.length)];
 			} else if(appearance.texture.name == "none"){
 				//set to none/theme
 				if (Array.isArray(colorsetData.texture)){
-					materialData.texture = colorsetData.texture[Math.floor(Math.random() * colorsetData.texture.length)];
+					materialData.texture = colorsetData.texture[pick(colorsetData.texture.length)];
 				} else {
 					materialData.texture = colorsetData.texture;
 				}
@@ -2403,17 +2489,7 @@ export class DiceFactory {
 
 		//per-face overrides from dice library
 		if(appearance.libraryDieId) {
-			let libraryDie = null;
-			if(appearance.libraryDieOwner) {
-				const owner = DiceLibrary.resolveOwner(appearance.libraryDieOwner);
-				if(owner) {
-					libraryDie = DiceLibrary.getFromUser(owner, appearance.libraryDieId);
-				}
-			} else if(diceLibrary) {
-				libraryDie = Array.isArray(diceLibrary)
-					? diceLibrary.find(d => d.id === appearance.libraryDieId)
-					: null;
-			}
+			const libraryDie = this.findLibraryDie(appearance, diceLibrary);
 			if(libraryDie) {
 				//library die overrides the entire appearance
 				const base = libraryDie.baseAppearance || {};
@@ -2494,6 +2570,16 @@ export class DiceFactory {
 
 		materialData.cacheString = appearance.system+materialData.background+materialData.foreground+materialData.outline+materialData.texture.name+(materialData.texture.composite||'')+materialData.edge+materialData.material+materialData.font+materialData.isGhost+materialData.emissiveLabels+materialData.labelComposite+materialData.backgroundComposite+cacheExtra;
 		return materialData;
+	}
+
+	findLibraryDie(appearance, diceLibrary = null) {
+		if(!appearance.libraryDieId)
+			return null;
+		if(appearance.libraryDieOwner) {
+			const owner = DiceLibrary.resolveOwner(appearance.libraryDieOwner);
+			return owner ? DiceLibrary.getFromUser(owner, appearance.libraryDieId) : null;
+		}
+		return Array.isArray(diceLibrary) ? diceLibrary.find(d => d.id === appearance.libraryDieId) ?? null : null;
 	}
 
 	calc_texture_size(approx, ceil = false) {

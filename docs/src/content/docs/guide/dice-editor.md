@@ -9,7 +9,7 @@ The Dice Editor lets you create fully custom dice with per-face labels, images, 
 
 ## Accessing the Editor
 
-1. Open the [Dice Library](/foundryvtt-dice-so-nice/guide/dice-library/) from the Appearance tab (click a die type in the 3D preview first).
+1. Open the [Dice Library](/foundryvtt-dice-so-nice/guide/dice-library/) from the Appearance tab: click a die in the 3D preview, then the book button next to **Library Custom Die**.
 2. From the Library, click **Create** to start a new die, or **Edit** to modify an existing one.
 
 ## Creating a Die
@@ -52,7 +52,7 @@ When editing label text, you can use the glyph picker to insert icons and emojis
 
 ## Dice Library
 
-All custom dice you create are stored in your personal [Dice Library](/foundryvtt-dice-so-nice/guide/dice-library/). Once saved, a custom die appears as a **Library Custom Die** option in the appearance settings dropdown for its die type. See the [Dice Library](/foundryvtt-dice-so-nice/guide/dice-library/) page for details on managing your collection.
+All custom dice you create are stored in your personal [Dice Library](/foundryvtt-dice-so-nice/guide/dice-library/). Once saved, a custom die appears in the **Library Custom Die** list of its die type, in the Appearance tab. See the [Dice Library](/foundryvtt-dice-so-nice/guide/dice-library/) page for details on managing your collection.
 
 ## Import and Export
 

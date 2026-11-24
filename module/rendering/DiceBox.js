@@ -18,6 +18,10 @@ import {
 
 export class DiceBox {
 
+	//in ms: the physics only says once per frame whether a die moves
+	static MOVING_TIME = 250;
+	static QUIET_POLL = 100;
+
 	constructor(element_container, dice_factory, config) {
 		this.container = element_container;
 		this.dicefactory = dice_factory;
@@ -43,6 +47,7 @@ export class DiceBox {
 		this.showExtraDice = false;
 
 		this.fadingDice = [];
+		this._physicsMovedAt = -Infinity;
 
 		this.cachedRendererStats = null;
 		this._lastStatsCacheTime = 0;
@@ -93,6 +98,26 @@ export class DiceBox {
 
 	get keepsCanvas() {
 		return this.persistentDiceList.length > 0 || !!this.tabletopObjects?.hasPersistent();
+	}
+
+	//the die pictures wait while it is true. a roll whose dice lie still while it waits for effects that draw nothing does not count
+	get diceAnimating() {
+		if (!this.throwEngine) return false;
+		const mouse = this.inputHandler?.mouse;
+		const starting = DiceSFXManager.starting;
+		return !!(this._preparingThrow || this.throwEngine.running || (this.throwEngine.rolling && !starting.length) || this.animationQueue?.arriving
+			|| DiceSFXManager.renderQueue.length || starting.some(entry => entry.draws) || this.fadingDice.length
+			|| mouse?.constraintDown || mouse?.preRoll
+			|| performance.now() - this._physicsMovedAt < DiceBox.MOVING_TIME
+			|| this.persistentDiceList.some(mesh => mesh.userData?.lockedBy && mesh.userData.lockedBy !== game.user?.id));
+	}
+
+	async whenQuiet(wanted = () => true) {
+		while (true) {
+			if (!wanted()) return false;
+			if (!this.diceAnimating) return true;
+			await new Promise(resolve => setTimeout(resolve, DiceBox.QUIET_POLL));
+		}
 	}
 
 	//getters for SFX duck-typing contract (SFX subclasses access box.volume, box.shadows, box.muteSoundSecretRolls)
@@ -302,6 +327,8 @@ export class DiceBox {
 
 		const dicemesh = await this.persistentDiceManager.spawnPersistentDie(type, appearance, position, diceLibrary, opts);
 		if (!dicemesh) return null;
+		//it falls before the physics reports it
+		this._physicsMovedAt = performance.now();
 
 		this.startLoop();
 
@@ -412,7 +439,9 @@ export class DiceBox {
 				}).then((result) => {
 					if (!result || !result.ids)
 						return;
-					const { ids, quaternionsBuffers, positionsBuffers, worldAsleep } = result;
+					const { ids, quaternionsBuffers, positionsBuffers, worldAsleep, diceMoving } = result;
+					if (diceMoving)
+						this._physicsMovedAt = performance.now();
 
 					if (worldAsleep)
 						return;
@@ -692,7 +721,10 @@ export class DiceBox {
 	}
 
 	async onMouseUp(event) {
-		if (this.inputHandler) return this.inputHandler.onMouseUp(event);
+		if (!this.inputHandler) return;
+		//a released die moves before the physics reports it
+		if (this.inputHandler.mouse.constraintDown) this._physicsMovedAt = performance.now();
+		return this.inputHandler.onMouseUp(event);
 	}
 
 	updateSelectionOutlines() {

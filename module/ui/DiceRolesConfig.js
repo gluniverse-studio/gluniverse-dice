@@ -1,5 +1,6 @@
 import { Utils } from '../Utils.js';
 import { DiceConfig } from './DiceConfig.js';
+import { DsnSettings } from '../settings/DsnSettings.js';
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
@@ -182,6 +183,7 @@ export class DiceRolesConfig extends HandlebarsApplicationMixin(ApplicationV2) {
 
         return {
             rows: renderRows,
+            appearanceHidden: DsnSettings.CONFIG().visibility === "none",
             buttons: [
                 { type: "submit", icon: "fa-solid fa-save", label: "DICESONICE.Save" },
                 { type: "button", action: "close", icon: "fa-solid fa-ban", label: "DICESONICE.Cancel" }

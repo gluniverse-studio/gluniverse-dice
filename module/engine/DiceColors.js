@@ -1,4 +1,5 @@
 import { AssetsLoader } from "../AssetsLoader.js";
+import { DiceMaterial } from "../DiceMaterial.js";
 
 export const TEXTURELIST = {
 	'none': {
@@ -1048,6 +1049,47 @@ export class DiceColors {
 	static getColorSet(colorsetname) {
 		let colorset = COLORSETS[colorsetname] || COLORSETS['custom'];
 		return {...colorset};
+	}
+
+	//the custom fields that draw a die like this theme ("" where the theme sets nothing), or null when the theme uses something these fields cannot hold
+	static getCustomCopy(colorsetname) {
+		const colorset = COLORSETS[colorsetname];
+		if (!colorset || colorsetname == "custom" || colorset.emissiveLabels || colorset.textureComposite
+			|| ![undefined, "source-over"].includes(colorset.labelComposite) || ![undefined, "source-over"].includes(colorset.backgroundComposite)
+			|| !foundry.utils.objectsEqual(colorset.fontScale ?? DICE_SCALE, DICE_SCALE))
+			return null;
+		const copy = {};
+		const colors = { labelColor: colorset.foreground, diceColor: colorset.background, outlineColor: colorset.outline, edgeColor: colorset.edge };
+		for (const [field, color] of Object.entries(colors)) {
+			//a color picker only shows #rrggbb: a css name is converted, "" and "none" are kept
+			copy[field] = (!color || color == "none") ? (color ?? "") : DiceColors.toHex(color);
+			if (copy[field] === null) return null;
+		}
+		const textures = [colorset.texture].flat();
+		const texture = textures[0]?.name ?? "";
+		if (textures.length > 1 || (texture && texture != "none" && (!TEXTURELIST[texture] || texture.startsWith("custom:")))) return null;
+		copy.texture = texture == "none" ? "" : texture;
+		const materials = [colorset.material].flat();
+		const material = materials[0] == "custom" ? "" : (materials[0] ?? "");
+		if (materials.length > 1 || (material && !DiceMaterial.materials.has(material))) return null;
+		copy.material = material;
+		//initColorSets gives Arial to every theme without a font
+		const font = ["custom", "Arial"].includes(colorset.font) ? "" : (colorset.font ?? "");
+		if (font && !(font in foundry.applications.settings.menus.FontConfig.getAvailableFontChoices())) return null;
+		copy.font = font;
+		return copy;
+	}
+
+	//null when the color is not opaque or not valid: an invalid fillStyle keeps the previous value
+	static toHex(color) {
+		const context = DiceColors._colorContext ??= new OffscreenCanvas(1, 1).getContext("2d");
+		const read = start => {
+			context.fillStyle = start;
+			context.fillStyle = color;
+			return context.fillStyle;
+		};
+		const hex = read("#000000");
+		return hex == read("#ffffff") && /^#[0-9a-f]{6}$/.test(hex) ? hex : null;
 	}
 
 	static setColorCustom(foreground = '#FFFFFF', background = '#000000', outline = '#FFFFFF', edge = '#FFFFFF'){

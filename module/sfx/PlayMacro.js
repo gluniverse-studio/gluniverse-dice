@@ -7,6 +7,7 @@ import { DiceSFXManager } from './DiceSFXManager.js';
 export class PlayMacro extends DiceSFX {
     static id = "PlayMacro";
     static specialEffectName = "DICESONICE.PlayMacro";
+    static picture = "modules/dice-so-nice/images/sfx/PlayMacro.webp";
     static PLAY_ONLY_ONCE_PER_MESH = true;
 
     /**@override play */

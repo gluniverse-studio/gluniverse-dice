@@ -7,6 +7,7 @@ import { LEGACY_TO_METERS } from '../engine/SceneConstants.js';
 export class PlayAnimationParticleSparkles extends DiceSFX {
     static id = "PlayAnimationParticleSparkles";
     static specialEffectName = "DICESONICE.PlayAnimationParticleSparkles";
+    static picture = "modules/dice-so-nice/images/sfx/PlayAnimationParticleSparkles.webp";
     static sprite = null;
     static sound = "modules/dice-so-nice/sfx/sounds/sparkles.mp3";
     /**@override init */

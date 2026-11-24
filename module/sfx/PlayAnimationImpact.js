@@ -6,6 +6,7 @@ import { LEGACY_TO_METERS } from '../engine/SceneConstants.js';
 export class PlayAnimationImpact extends DiceSFX {
     static id = "PlayAnimationImpact";
     static specialEffectName = "DICESONICE.PlayAnimationImpact";
+    static picture = "modules/dice-so-nice/images/sfx/PlayAnimationImpact.webp";
     static sound = "modules/dice-so-nice/sfx/sounds/hit_glass.mp3";
     static planeImpact = null;
     static duration = 0.1;

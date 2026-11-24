@@ -15,7 +15,15 @@ Open the **3D Dice Settings** dialog and go to the **Special Effects** tab.
 
 Each line of the list is one effect: the dice and results it matches (**Dice**), when it plays (**When**) and the effect itself (**Special effect**). Click a line, or its pencil, to change it: its fields open in place of the line, one line at a time. Click **+** to add a line, it opens immediately.
 
-In an open line, **Options** opens the settings of the effect when it has some, like the file of a custom sound. **Done** closes the line. Nothing is saved until you click **Save** at the bottom of the window.
+In an open line, **Special effect** shows a picture of the effect. Click it to pick another effect from a list of pictures. An effect added by a module shows its own picture, or a wand sign when it has none.
+
+![The list of effects of an open line](../../../assets/special-effects-list.webp)
+
+**Options** opens the settings of the effect when it has some, like the file of a custom sound.
+
+**Try** rolls one die on the table with the effect of the line as it is now, so you can see it before you save. The die is the dice type of the line and lands on its first result, if it has one. **Any die** and formulas roll a d20. Try plays the effect without checking the role or the formula of the line. A line that would not be saved, like a line with no result, has no **Try**.
+
+**Done** closes the line. Nothing is saved until you click **Save** at the bottom of the window.
 
 The **Show other players' special effects** checkbox controls whether SFX from other players play on your screen.
 

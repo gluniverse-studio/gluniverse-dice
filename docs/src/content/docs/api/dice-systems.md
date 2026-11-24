@@ -6,7 +6,7 @@ description: Register a DiceSystem, give dice roles a default look, limit it to 
 Register systems from the [`diceSoNiceReady` hook](/foundryvtt-dice-so-nice/api/hooks/). The faces of each die type are added to a system with [DicePresets](/foundryvtt-dice-so-nice/api/customization/#adding-a-custom-dicepreset-dice-faces).
 
 ## Adding a custom model system (aka dice face preset)
-A system (or "Dice Presets" for players) allows you to store a list of custom dice model and customize it with settings, animations or custom shaders.
+A system (or "Dice Pack" for players) allows you to store a list of custom dice model and customize it with settings, animations or custom shaders.
 ```javascript
 import { DiceSystem } from '../dice-so-nice/api.js';
 /**
@@ -120,6 +120,23 @@ Hooks.once('diceSoNiceReady', (dice3d) => {
     // then add the presets of the system with dice3d.addDicePreset
 });
 ```
+
+## A picture for the Dice Pack list
+
+Players pick your system in the Dice Pack list of their dice settings. Give it a picture with `setPicture(path)`: players see your dice there at once, even before your 3D models are loaded.
+
+```javascript
+import { DiceSystem } from '../dice-so-nice/api.js';
+
+Hooks.once('diceSoNiceReady', (dice3d) => {
+    const pack = new DiceSystem('my-dice', 'My Dice', 'default', 'My Dice Pack');
+    pack.setPicture('modules/my-dice/images/picture.webp');
+    dice3d.addSystem(pack);
+    // then add the presets of the system with dice3d.addDicePreset
+});
+```
+
+To make the picture, type `game.dice3d.downloadPackPictures('my-dice')` in the console of a world with your pack: it downloads `my-dice.zip`, with `picture.webp` and a picture of each die of your pack, 128 px with a transparent background.
 
 ## Effects that come with your dice
 
