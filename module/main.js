@@ -417,7 +417,6 @@ Hooks.once('init', () => {
     window.addEventListener("keydown", Utils.onDismissEphemeralKeydown);
 
     Hooks.on("getHeaderControlsActorSheetV2", (app, controls) => {
-        //the window of an actor only holds its appearance, nothing to change with 3d dice hidden
         if (!app.document.isOwner || DsnSettings.CONFIG().visibility === "none") return;
         controls.push({
             icon: "fas fa-dice-d20",

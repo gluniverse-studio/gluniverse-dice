@@ -13,7 +13,6 @@ export class DiceTourMain extends DiceTour {
         }
 
         let configSteps = DiceTourMain._configSteps();
-        //with 3d dice hidden the settings window has no preview and no appearance tab
         if (DsnSettings.CONFIG().visibility === "none")
             configSteps = configSteps.filter(step => !["show-3d-dice", "show-appearance"].includes(step.id));
         steps.push(...configSteps);

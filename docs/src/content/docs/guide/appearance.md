@@ -9,7 +9,7 @@ The Appearance tab controls the visual style of your dice. Every setting here is
 
 ## The 3D Preview
 
-The preview at the top of the tab shows your dice, with the name of each die under it. Drag left or right anywhere on the preview to turn all the dice. The die under the pointer comes a little closer. Click a die, or its name, to [give it its own look](#per-die-customization).
+The preview at the top of the tab shows your dice, with the name of each die under it. The dice float a little, or hold still if your system asks for reduced motion. Drag anywhere on the preview to turn all the dice, up, down, left or right. The die under the pointer comes a little closer. Click a die, or its name, to [give it its own look](#per-die-customization). While the 3D model of a die loads, a die sign with a spinner holds its place.
 
 Under the preview, **Download new themes and 3D models** opens the list of [add-ons](/foundryvtt-dice-so-nice/addons/) made by the community.
 
@@ -32,9 +32,9 @@ While no die is open, the title over the fields reads **All dice**. These fields
 - **Theme's texture**, **Theme's material** and **Theme's font** show a palette sign, since what you get depends on the theme.
 - **- Custom -** shows a die in your own colors.
 
-Long lists have a **Filter** box. In a shorter list, type the first letters of a name to jump to it. The arrow keys, Home and End move between the pictures, Enter picks one and Escape closes the list. Tab, or a click outside the list, closes it without a change.
+Long lists have a **Filter** box. With the keyboard, Tab moves from picture to picture and Enter picks one. Escape, a click outside the list, or Tab out of it closes the list without a change.
 
-While a list is open, the dice in the preview take the look of the picture under the pointer, or of the one you reach with the arrow keys, before you pick it. If you close the list without picking, the dice go back as they were.
+While a list is open, the dice in the preview take the look of the picture under the pointer, or of the one you reach with Tab, before you pick it. If you close the list without picking, the dice go back as they were.
 
 ## Dice Packs
 
@@ -45,13 +45,13 @@ The **Dice Pack** list has two parts:
 
 ![The Dice Pack list](../../../assets/appearance-dice-pack-list.webp)
 
-Inside each part, the packs are grouped by brand. A pack shows its d20, or its die with the most faces if it has no d20. Some packs come with a picture of their own.
+Inside each part, the packs of Dice So Nice! come first, then the packs of each brand under its name. A pack shows its d20, or its die with the most faces if it has no d20. Some packs come with a picture of their own.
 
-A pack with 3D models that are not loaded yet shows a plain die with an eye button, **Load the preview**. Click the eye, or press Space on the picture, to load that die and see it. A click on the picture, or Enter, picks the pack. Until its 3D models are loaded, a pack does not show on the dice in the preview, even if it has a picture of its own.
+A pack with 3D models that are not loaded yet shows a plain die with an eye button, **Load the preview**. Click the eye to load that die and see it. A click on the picture picks the pack. Until its 3D models are loaded, a pack does not show on the dice in the preview, even if it has a picture of its own.
 
 With a die open, the packs that do not have that die are greyed out.
 
-Under a **Designer dice** pack, the fields below **Dice Pack** may change only some of your dice. On **All dice**, while the pointer or the keyboard is on a field, or while its list is open, the dice that field changes come a little closer. When the fields change none of the dice in the preview, the fields are not shown. The title and **Dice Pack** stay, with **Library Custom Die** on an open die.
+Under a **Designer dice** pack, the fields below **Dice Pack** may change only some of your dice. On **All dice**, while the pointer or the keyboard is on a field, or while its list is open, the dice that field changes come a little closer. When the fields change none of the dice in the preview, they are all greyed out and hatched.
 
 A field that changes none of your dice is greyed out, like **Font** under *Foundry VTT*.
 
@@ -79,16 +79,16 @@ Undo is only shown on the Appearance tab. It starts over after **Reset to Defaul
 You can give a die type its own look, for example a d20 of another color than your d6:
 
 1. **Click a die**, or its name, in the 3D preview. The die shows large over a row of all your dice, and the fields switch to that die.
-2. Change its fields. The title over the fields shows the name of the die with **Same as All dice**, then **Own look** once you change something.
+2. Change its fields. The title over the fields shows the name of the die with **Same as All dice**, then **Customized** once you change something.
 3. Click **All dice**, on the left of the row, to go back. Click another die of the row to open it.
 
 ![An open d20 over the row of all dice](../../../assets/appearance-open-die.webp)
 
-A die with its own look has a small dot next to its name, on **All dice** and in the row. The **×** next to **Own look** removes the look of the die, so it follows **All dice** again. A die you open and leave unchanged keeps following **All dice**.
+A customized die has a small dot next to its name, on **All dice** and in the row. Hover the name and the dot turns into a **×**: click it to remove the customization of that die without opening it, so it follows **All dice** again. The **×** next to **Customized** does the same for the open die. **Undo** brings the customization back. A die you open and leave unchanged keeps following **All dice**.
 
 With the keyboard, Tab goes to the names under the dice and Enter opens a die.
 
-With a die open, **Library Custom Die** sits next to **Dice Pack**. Pick a die of your [Dice Library](/foundryvtt-dice-so-nice/guide/dice-library/) there, or click the book button to open the library. While a library die is set, the other fields of that die are not shown: the library die brings its own look.
+With a die open, **Library Custom Die** sits next to **Dice Pack**. Pick a die of your [Dice Library](/foundryvtt-dice-so-nice/guide/dice-library/) there, or click the book button to open the library. While a library die is set, the other fields of that die are greyed out: the library die brings its own look.
 
 ## Custom Materials
 
@@ -111,7 +111,7 @@ The preview's test roll tags its dice with the selected role, so what you see is
 
 ## More Dice Types
 
-Check **Show more dice types**, under the preview, to show and customize special dice types like d3, d5, d7, d14, d16, d24, and d30. These dice are less common but used by some game systems (e.g., DCC). A die with its own look stays in the preview when the box is unchecked.
+Check **Show more dice types**, under the preview, to show and customize special dice types like d3, d5, d7, d14, d16, d24, and d30. These dice are less common but used by some game systems (e.g., DCC). A customized die stays in the preview when the box is unchecked.
 
 ## Per-Actor Appearance
 

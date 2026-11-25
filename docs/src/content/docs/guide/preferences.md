@@ -74,7 +74,7 @@ Each row of the table is a role and shows:
 - **Origin** - *Built-in* for the damage types that ship with the module, *Registered* (with the package id) for roles added by a game system or a dice pack, *Custom* for roles you created.
 - **Detectors** - how a die gets this role: modifier tokens declared by the registering package (i.e. `h`, `f`), or type ids matched against the damage type or flavor of the roll.
 - **Players** - two indicators: whether players may customize this role in their own dice settings, and whether they may turn it off with their "Apply optional dice role appearances" preference.
-- **Dice Preset** and **Theme** - quick pick of the world-wide look of the role. *Inherit* leaves the field to the registering package defaults, then to each player's basic dice.
+- **Dice Pack** and **Theme** - quick pick of the world-wide look of the role. *Inherit* leaves the field to the registering package defaults, then to each player's basic dice.
 - **Appearance...** - opens the full dice settings editor targeted at the world appearance of this role.
 - **Reset to default** clears the world appearance of the role, **Delete** removes a custom role (registered and built-in roles are greyed out instead and can be restored).
 
@@ -83,7 +83,7 @@ Each row of the table is a role and shows:
 To set the appearance of a role for one player only, pick that player in [**Dice of**](/foundryvtt-dice-so-nice/guide/save-files/#gm-tools).
 
 :::note[How a die gets its final look]
-For a die in a role, fields are resolved in this order: the player's own appearance for that role (only for roles players may customize), the world appearance set here, the defaults of the package that registered the role, then the **All dice** settings of the player's basic dice. A roll that sets its own appearance through the API still wins over all of these.
+For a die in a role, fields are resolved in this order: the player's own appearance for that role (only for roles players may customize), the world appearance set here, the defaults of the package that registered the role, then the **All dice** settings of the player's basic dice. A roll that sets its own appearance through the API is still used instead of all of these.
 :::
 
 ## Inactive Tab

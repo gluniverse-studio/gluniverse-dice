@@ -7,8 +7,10 @@ export class PlayAnimationOutline extends DiceSFX {
 
     /**@override play */
     async play() {
-        if (!this.box.outlinePass.selectedObjects.includes(this.dicemesh))
-            this.box.outlinePass.selectedObjects.push(this.dicemesh);
+        const outlined = this.box.outlinePass.selectedObjects.filter(obj => obj.die?.onBoard !== false);
+        if (!outlined.includes(this.dicemesh))
+            outlined.push(this.dicemesh);
+        this.box.outlinePass.selectedObjects = outlined;
     }
 
     destroy(){

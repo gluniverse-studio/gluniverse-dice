@@ -19,7 +19,6 @@ export class PlayAnimationBright extends DiceSFX {
     /**@override play */
     async play() {
         const die = this.dicemesh.die;
-        //a 3D model glows through the part named in its glow field
         if(!die || (!this.dicemesh.material && !this.dicemesh.userData.glow))
             return false;
         if(!die._material()?.emissiveMap)

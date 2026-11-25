@@ -1,9 +1,9 @@
-import { Mesh, Group, PlaneGeometry, ShadowMaterial, Box3, Sphere, Vector3 } from 'three';
+import { Mesh, Group, PlaneGeometry, ShadowMaterial, Box3, Sphere, Vector3, Quaternion, Euler } from 'three';
 import { LEGACY_TO_METERS } from '../engine/SceneConstants.js';
 import { DsnSettings } from '../settings/DsnSettings.js';
 import { DiceScene } from '../engine/DiceScene.js';
 
-//showcase grid layout, drag spin, lift under the pointer and die raycasting. It draws only when something moves
+//showcase grid layout, drag orbit, idle float, lift under the pointer and die raycasting. With reduced motion it draws only when something moves
 export class ShowcaseView {
 
 	static EXTRA_DIE_TYPES = ["d3", "d5", "d7", "d14", "d16", "d24", "d30", "d1000", "d10000"];
@@ -24,10 +24,14 @@ export class ShowcaseView {
 	static DRAG_SPEED = 0.01;
 	static LIFT = 0.06;
 	static LIFT_TIME = 150;
-	static ANIMATED_FRAME_TIME = 1000 / 30;
+	static FRAME_TIME = 1000 / 30;
+	//the idle float: up and down in px at scale 1, and the turn in the screen plane in radians
+	static FLOAT = 2.2;
+	static SWAY = 0.06;
 
 	static _presetIds = new WeakMap();
 	static _nextPresetId = 0;
+	static _rotation = new Quaternion();
 
 	static dieTypes(diceFactory, { showExtraDice = false, dieTypes = null, ownLook = [] } = {}) {
 		const hidden = diceFactory.getHiddenDieTypes();
@@ -67,9 +71,8 @@ export class ShowcaseView {
 		};
 	}
 
-	//the standard die is shown while the model loads, or when the textures of the preset failed
 	static _standsIn(preset) {
-		return (preset.modelFile && !preset.modelLoaded) || preset.failed;
+		return preset.failed;
 	}
 
 	static _presetId(preset) {
@@ -90,9 +93,13 @@ export class ShowcaseView {
 		return box;
 	}
 
-	//one die per frame. not scheduler.yield: its continuations run before the frames
+	//one die per frame. not scheduler.yield: its continuations are called before the frames
 	static _yield() {
 		return new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve)));
+	}
+
+	static _task() {
+		return new Promise(resolve => setTimeout(resolve));
 	}
 
 	constructor(diceScene, diceFactory) {
@@ -106,7 +113,6 @@ export class ShowcaseView {
 		this.pane = null;
 		this.tileSize = null;
 
-		//false while another tab shows, the window is minimized or another window holds the renderer
 		this.canDraw = () => true;
 		this.freeMaterials = () => { };
 		this.onDiceChanged = () => { };
@@ -115,18 +121,19 @@ export class ShowcaseView {
 		this._layout = [];
 		this._types = [];
 		this._cells = null;
-		//the open die, kept apart from the row: diceList keeps one die per type
 		this._open = null;
 		this._openShown = null;
-		this._turn = ShowcaseView.START_ANGLE;
+		this._orientation = new Quaternion().setFromEuler(new Euler(ShowcaseView.START_ANGLE / 4, ShowcaseView.START_ANGLE, ShowcaseView.START_ANGLE / 10));
+		this._still = matchMedia("(prefers-reduced-motion: reduce)");
+		this._waiting = new Set();
 		this._config = null;
 		this._temporary = false;
 		this._request = 0;
 		this._running = 0;
 		this._stopped = false;
 		this._hidden = false;
-		//built dice not shown yet: their materials are in use
 		this._pending = new Set();
+		this._compiling = null;
 		this._pinned = false;
 		this._kept = new Map();
 		this._lookKeys = new Set();
@@ -143,7 +150,6 @@ export class ShowcaseView {
 		this._raised = new Set();
 	}
 
-	//a refresh, even a cancelled one, is still running
 	get busy() {
 		return this._running > 0;
 	}
@@ -166,6 +172,7 @@ export class ShowcaseView {
 		this._open = null;
 		this._openShown = null;
 		this._kept.clear();
+		this._waiting.clear();
 
 		let dice;
 		while (dice = this.deadDiceList.pop()) {
@@ -205,20 +212,23 @@ export class ShowcaseView {
 			this.diceScene.scene.add(this.pane);
 		}
 
-		//the dice show together once all are built
 		this._hidden = true;
+		this._running++;
 		try {
-			await this.refresh(config);
+			await this.refresh(config, { together: true });
 		} finally {
-			this._hidden = false;
-			this._fadeIn = true;
-			this.requestDraw();
+			const compiling = this._compiling;
+			this._compiling = null;
+			Promise.resolve(compiling).finally(() => {
+				this._running--;
+				this._hidden = false;
+				this._fadeIn = true;
+				this.requestDraw();
+			});
 		}
 	}
 
-	//only the dice whose look changed are built again, one per frame. a newer call stops this one
-	//temporary: a look shown for a moment, like a hover in a list. its dice are built only while the board is quiet
-	async refresh(config, { temporary = false } = {}) {
+	async refresh(config, { temporary = false, together = false } = {}) {
 		const request = ++this._request;
 		const factory = this.dicefactory;
 		this._config = config;
@@ -226,10 +236,11 @@ export class ShowcaseView {
 		this._running++;
 		this.building = true;
 		const lookKeys = new Set();
+		const waiting = new Set();
+		const set = [];
 		let done = false;
 		try {
 			if (this._disposals !== factory.showcaseDisposals) {
-				//another caller freed the materials of these dice: build them all again
 				this._disposals = factory.showcaseDisposals;
 				for (const entry of this._layout) entry.key = null;
 				if (this._open) this._open.key = null;
@@ -243,13 +254,18 @@ export class ShowcaseView {
 			const roleNotation = DsnSettings._roleNotation(config.role);
 			const dice = (open ? [open, ...types.filter(type => type !== open)] : types).map(type => ({ type, large: false }));
 			if (open) dice.unshift({ type: open, large: true });
-			//load the textures of every die at once, the dice are still built one per frame
 			for (const preset of presets.values()) {
 				if (!preset.modelFile && !preset.modelLoaded) preset.loadTextures().catch(() => { });
 			}
 			for (const { type, large } of dice) {
 				const appearance = factory.getAppearanceForDice(config.appearance, type, roleNotation, config.roleContext ?? null);
 				const preset = presets.get(type);
+				if (preset.modelFile && !preset.modelLoaded) {
+					waiting.add(type);
+					this.watchModel(preset);
+					this._wait(type, large);
+					continue;
+				}
 				if (!preset.modelFile && !preset.modelLoaded) {
 					await preset.loadTextures().catch(() => { });
 					if (request !== this._request) return;
@@ -264,9 +280,15 @@ export class ShowcaseView {
 				if (!built) {
 					if (temporary && !await this._quiet(request)) return;
 					built = await this._build(type, appearance, preset, config.diceLibrary, tileSize);
+					if (together) {
+						set.push({ type, key, built, large });
+						await ShowcaseView._task();
+						if (request !== this._request) return;
+						continue;
+					}
 					try {
 						if (request !== this._request) return;
-						await this._prepare(built.object);
+						await this._prepare([built.object]);
 						if (request !== this._request) return;
 						await ShowcaseView._yield();
 						if (request !== this._request) return;
@@ -277,13 +299,22 @@ export class ShowcaseView {
 				if (large) this._showOpen(type, key, built);
 				else this._swap(type, key, built);
 			}
+			if (set.length) {
+				this._compiling = this._prepare(set.map(({ built }) => built.object));
+				for (const { type, key, built, large } of set) {
+					if (large) this._showOpen(type, key, built);
+					else this._swap(type, key, built);
+				}
+			}
 			done = true;
 		} finally {
+			for (const { built } of set) this._pending.delete(built.object);
 			this._running--;
 			if (request === this._request) {
 				this.building = false;
 				if (done) {
 					this._lookKeys = lookKeys;
+					this._waiting = waiting;
 					if (!temporary) this._formKeys = lookKeys;
 					this._forget();
 				}
@@ -296,12 +327,10 @@ export class ShowcaseView {
 		}
 	}
 
-	//while pinned, the dice of the form's look stay built, so going back to it is instant
 	pin() {
 		this._pinned = true;
 	}
 
-	//a refresh still running does this cleanup when it ends
 	unpin() {
 		this._pinned = false;
 		if (this.building) return;
@@ -309,7 +338,6 @@ export class ShowcaseView {
 		this.freeMaterials();
 	}
 
-	//removed dice stay built only for the look shown, at both tile sizes: opening a die and going back builds nothing
 	_forget() {
 		for (const key of this._kept.keys()) {
 			if (!this._lookKeys.has(key) && !(this._pinned && this._formKeys.has(key))) this._kept.delete(key);
@@ -349,10 +377,7 @@ export class ShowcaseView {
 
 	async _build(type, appearance, preset, diceLibrary, tileSize) {
 		const factory = this.dicefactory;
-		if (ShowcaseView._standsIn(preset)) {
-			if (preset.modelFile) this.watchModel(preset);
-			appearance = { ...appearance, system: "standard" };
-		}
+		if (ShowcaseView._standsIn(preset)) appearance = { ...appearance, system: "standard" };
 		const dicemesh = await factory.create(this.diceScene.renderer.scopedTextureCache, type, appearance, diceLibrary || null, tileSize);
 		let object = dicemesh;
 		if (dicemesh.userData.modelScale) {
@@ -369,7 +394,6 @@ export class ShowcaseView {
 		return { object, unit: object.scale.clone(), normalize: modifier > 1 ? 1 / modifier : 1 };
 	}
 
-	//refresh once the model has loaded or failed. the promise is kept, not a flag, so a new try is watched too
 	watchModel(preset) {
 		const loading = preset.loadModel(this.dicefactory.loaderGLTF);
 		if (this._watched.get(preset) === loading) return;
@@ -379,22 +403,23 @@ export class ShowcaseView {
 		});
 	}
 
-	//upload the textures and compile the shaders before the die shows, so its first frame is not slower than the others
-	async _prepare(object) {
+	async _prepare(objects) {
 		const { renderer, camera, scene } = this.diceScene;
 		const target = renderer.getRenderTarget();
-		let compiled;
+		const materials = new Set();
 		//with a composer the dice are drawn in its target, and the shaders depend on it
 		renderer.setRenderTarget(this.diceScene.finalComposer?.renderTarget1 ?? null);
 		try {
-			DiceScene.initTextures(renderer, object);
+			for (const object of objects) DiceScene.initTextures(renderer, object);
 			//a shader edited by a system or a material gets its edits on the second compile, see ShaderUtils.applyDiceSoNiceShader
-			renderer.compile(object, camera, scene);
-			compiled = renderer.compileAsync(object, camera, scene);
+			for (const object of objects) renderer.compile(object, camera, scene);
+			for (const object of objects) renderer.compile(object, camera, scene).forEach(material => materials.add(material));
 		} finally {
 			renderer.setRenderTarget(target);
 		}
-		await compiled;
+		//not compileAsync: a material freed while it compiles, when the window closes, has no program left to wait for
+		while ([...materials].some(material => renderer.properties.get(material).currentProgram?.isReady() === false))
+			await new Promise(resolve => setTimeout(resolve, 10));
 	}
 
 	_arrange(types, open) {
@@ -410,7 +435,6 @@ export class ShowcaseView {
 		if (open) {
 			this._cells = ShowcaseView._band(types.length, display.currentWidth, display.currentHeight);
 			camera.position.set(0, this.diceScene.cameraHeight.medium, 0);
-			//the grid die has the same tile size as an open die: it becomes the open die
 			const index = fromGrid && !this._open ? this._layout.findIndex(entry => entry.type === open) : -1;
 			if (index >= 0) this._open = this._layout.splice(index, 1)[0];
 		} else {
@@ -437,7 +461,6 @@ export class ShowcaseView {
 		this._changed = true;
 		this._pointerMoved = true;
 		this.requestDraw();
-		//move the names now, not once the dice of the new layout are built
 		this.onDiceChanged();
 	}
 
@@ -451,18 +474,29 @@ export class ShowcaseView {
 		const object = entry.object;
 		object.scale.copy(entry.unit).multiplyScalar(this._cells.scale * entry.normalize);
 		this._cellCenter(entry.type, object.position);
+		this._rest(entry, this._cells.scale);
+	}
+
+	_rest(entry, scale) {
+		const object = entry.object;
 		const sphere = ShowcaseView._bounds(object).getBoundingSphere(new Sphere());
 		entry.base = object.position.clone();
 		entry.offset = sphere.center.sub(object.position);
 		entry.radius = sphere.radius;
 		entry.toCamera = this.diceScene.camera.position.clone().sub(object.position).multiplyScalar(ShowcaseView.LIFT);
-		object.position.addScaledVector(entry.toCamera, entry.lift * entry.lift * (3 - 2 * entry.lift));
+		entry.float = ShowcaseView.FLOAT * scale * LEGACY_TO_METERS;
+		this._pose(entry);
+	}
+
+	_pose(entry) {
+		entry.object.position.copy(entry.base).addScaledVector(entry.toCamera, entry.lift * entry.lift * (3 - 2 * entry.lift));
+		entry.object.quaternion.copy(this._orientation);
 	}
 
 	_swap(type, key, built) {
 		const old = this._layout.find(entry => entry.type === type);
 		const entry = { ...built, type, key, lift: old?.lift ?? 0, target: old?.target ?? 0 };
-		entry.object.rotation.set(this._turn / 4, this._turn, this._turn / 10);
+		entry.object.quaternion.copy(this._orientation);
 		this._place(entry);
 		if (old) {
 			this._layout[this._layout.indexOf(old)] = entry;
@@ -476,16 +510,19 @@ export class ShowcaseView {
 		this._changed = true;
 		this._pointerMoved = true;
 		this.requestDraw();
+		if (this._waiting.has(type)) this.onDiceChanged();
 	}
 
 	_showOpen(type, key, built) {
 		if (this._open) this._remove(this._open);
 		this._open = { ...built, type, key, lift: 0, target: 0 };
-		this._open.object.rotation.set(this._turn / 4, this._turn, this._turn / 10);
+		this._open.object.quaternion.copy(this._orientation);
 		this._placeOpen(this._open);
 		this.diceScene.scene.add(this._open.object);
 		this.diceScene.animatedDiceDetected = this._checkForAnimatedDice();
+		this._pointerMoved = true;
 		this.requestDraw();
+		if (this._waiting.has(type)) this.onDiceChanged();
 	}
 
 	_placeOpen(entry) {
@@ -493,6 +530,46 @@ export class ShowcaseView {
 		entry.object.scale.copy(entry.unit).multiplyScalar(scale * entry.normalize);
 		entry.object.position.set(x, 0, z);
 		entry.lift = entry.target = 0;
+		this._rest(entry, scale);
+	}
+
+	_wait(type, large) {
+		const shown = large ? this._open : this._layout.find(entry => entry.type === type);
+		if (!shown && this._waiting.has(type)) return;
+		this._waiting.add(type);
+		if (shown) {
+			this._remove(shown);
+			if (large) this._open = null;
+			else this._layout.splice(this._layout.indexOf(shown), 1);
+			this._sort();
+			this.diceScene.animatedDiceDetected = this._checkForAnimatedDice();
+			this.requestDraw();
+		}
+		this.onDiceChanged();
+	}
+
+	//in css pixels of the preview: the places of the dice whose 3D model loads
+	placeholders() {
+		const { currentWidth, currentHeight } = this.diceScene.display;
+		const camera = this.diceScene.camera;
+		const point = new Vector3();
+		const place = (type, scale) => {
+			point.project(camera);
+			return { type, x: (point.x + 1) / 2 * currentWidth, y: (1 - point.y) / 2 * currentHeight, size: scale * ShowcaseView.CELL_HEIGHT };
+		};
+		const places = [];
+		for (const type of this._waiting) {
+			if (!this._types.includes(type)) continue;
+			if (!this._layout.some(entry => entry.type === type)) {
+				this._cellCenter(type, point);
+				places.push(place(type, this._cells.scale));
+			}
+			if (type === this._openShown && !this._open) {
+				point.set(this._cells.open.x, 0, this._cells.open.z);
+				places.push({ ...place(type, this._cells.open.scale), large: true });
+			}
+		}
+		return places;
 	}
 
 	_remove(entry) {
@@ -509,31 +586,33 @@ export class ShowcaseView {
 		this.diceList = this._layout.map(entry => entry.object);
 	}
 
-	//in css pixels of the preview: each name goes under its die as it is when lifted
+	//in css pixels of the preview: the names of a row share one line, under its lowest die as it is when lifted and floating
 	nameAnchors() {
 		const { currentWidth, currentHeight } = this.diceScene.display;
 		const camera = this.diceScene.camera;
 		const corner = new Vector3();
-		return this._types.map(type => {
-			const object = this._layout.find(entry => entry.type === type)?.object;
-			if (!object) {
-				const center = this._cellCenter(type, corner).project(camera);
-				return { type, x: (center.x + 1) / 2 * currentWidth, y: (1 - center.y) / 2 * currentHeight + this._cells.scale * ShowcaseView.CELL_HEIGHT / 2 };
-			}
-			const box = ShowcaseView._bounds(object);
+		const anchors = this._types.map(type => {
+			const center = this._cellCenter(type, corner).project(camera);
+			const middle = (1 - center.y) / 2 * currentHeight;
+			const anchor = { type, x: (center.x + 1) / 2 * currentWidth, y: middle + this._cells.scale * ShowcaseView.CELL_HEIGHT / 2 };
+			const entry = this._layout.find(entry => entry.type === type);
+			if (!entry) return anchor;
+			entry.object.position.copy(entry.base);
+			const box = ShowcaseView._bounds(entry.object);
+			this._pose(entry);
 			let bottom = -1;
 			for (let i = 0; i < 8; i++) {
 				corner.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).project(camera);
-				bottom = Math.max(bottom, (1 - corner.y) / 2);
+				bottom = Math.max(bottom, (1 - corner.y) / 2 * currentHeight);
 			}
-			const center = corner.copy(object.position).project(camera);
-			const middle = (1 - center.y) / 2;
-			return {
-				type,
-				x: (center.x + 1) / 2 * currentWidth,
-				y: (middle + (bottom - middle) / (1 - ShowcaseView.LIFT)) * currentHeight
-			};
+			anchor.y = middle + (bottom - middle) / (1 - ShowcaseView.LIFT) + ShowcaseView.FLOAT * this._cells.scale;
+			return anchor;
 		});
+		const line = index => Math.floor(index / this._cells.columns);
+		const lines = new Map();
+		anchors.forEach((anchor, index) => lines.set(line(index), Math.max(lines.get(line(index)) ?? -Infinity, anchor.y)));
+		anchors.forEach((anchor, index) => anchor.y = lines.get(line(index)));
+		return anchors;
 	}
 
 	requestDraw() {
@@ -541,14 +620,12 @@ export class ShowcaseView {
 		this._updateLoop();
 	}
 
-	turn(dx) {
-		const angle = dx * ShowcaseView.DRAG_SPEED;
-		this._turn += angle;
-		for (const object of this._open ? [...this.diceList, this._open.object] : this.diceList) {
-			object.rotation.y += angle;
-			object.rotation.x += angle / 4;
-			object.rotation.z += angle / 10;
-		}
+	turn(dx, dy = 0) {
+		const camera = this.diceScene.camera;
+		const rotation = ShowcaseView._rotation;
+		this._orientation.premultiply(rotation.setFromAxisAngle(new Vector3(0, 1, 0).applyQuaternion(camera.quaternion), dx * ShowcaseView.DRAG_SPEED));
+		this._orientation.premultiply(rotation.setFromAxisAngle(new Vector3(1, 0, 0).applyQuaternion(camera.quaternion), dy * ShowcaseView.DRAG_SPEED));
+		for (const entry of this._entries()) this._pose(entry);
 		this.requestDraw();
 	}
 
@@ -559,7 +636,6 @@ export class ShowcaseView {
 		this._updateLoop();
 	}
 
-	//lift the dice of these types too, as if they were under the pointer
 	raise(types) {
 		const raised = new Set(types);
 		if (raised.size === this._raised.size && [...raised].every(type => this._raised.has(type))) return;
@@ -569,7 +645,7 @@ export class ShowcaseView {
 	}
 
 	_updateLoop() {
-		const needed = !this._hidden && this.canDraw() && (this._drawRequested || this._pointerMoved || this._lifting() || this.diceScene.animatedDiceDetected);
+		const needed = !this._hidden && this.canDraw() && (this._drawRequested || this._pointerMoved || this._lifting() || this.diceScene.animatedDiceDetected || this._floats());
 		if (needed && !this._looping) {
 			this._looping = true;
 			this._lastTick = performance.now();
@@ -587,11 +663,14 @@ export class ShowcaseView {
 			this._lastTick = now;
 			if (this._pointerMoved) this._findLifted();
 			const lifted = this._stepLift(delta);
-			const animatedFrame = this.diceScene.animatedDiceDetected && now - this._lastDraw >= ShowcaseView.ANIMATED_FRAME_TIME - 4;
-			if (this._drawRequested || lifted || animatedFrame) {
+			const floats = this._floats();
+			const frame = (floats || this.diceScene.animatedDiceDetected) && now - this._lastDraw >= ShowcaseView.FRAME_TIME - 4;
+			if (this._drawRequested || lifted || frame) {
 				this._drawRequested = false;
 				this._lastDraw = now;
+				if (floats) this._float(now);
 				this.diceScene.renderScene();
+				if (floats) for (const entry of this._entries()) this._pose(entry);
 				if (this._fadeIn) {
 					this._fadeIn = false;
 					this.diceScene.container.style.opacity = "";
@@ -601,7 +680,25 @@ export class ShowcaseView {
 		this._updateLoop();
 	}
 
-	//bounding spheres are enough for the lift, the click keeps the exact raycast
+	_entries() {
+		return this._open ? [...this._layout, this._open] : this._layout;
+	}
+
+	_floats() {
+		return !this._still.matches && (this._layout.length > 0 || !!this._open);
+	}
+
+	_float(time) {
+		const camera = this.diceScene.camera;
+		const up = new Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+		const facing = new Vector3(0, 0, 1).applyQuaternion(camera.quaternion);
+		for (const entry of this._entries()) {
+			const step = entry === this._open ? -1 : this._types.indexOf(entry.type);
+			entry.object.position.addScaledVector(up, Math.sin(time / 900 + step * 1.7) * entry.float);
+			entry.object.quaternion.premultiply(ShowcaseView._rotation.setFromAxisAngle(facing, Math.sin(time / 1500 + step) * ShowcaseView.SWAY));
+		}
+	}
+
 	_findLifted() {
 		this._pointerMoved = false;
 		let lifted = null;
@@ -610,7 +707,7 @@ export class ShowcaseView {
 			ray.setFromCamera(this._pointer, this.diceScene.camera);
 			const center = new Vector3();
 			let closest = Infinity;
-			for (const entry of this._layout) {
+			for (const entry of this._entries()) {
 				const distance = ray.ray.distanceSqToPoint(center.copy(entry.object.position).add(entry.offset)) / (entry.radius * entry.radius);
 				if (distance <= 1 && distance < closest) {
 					closest = distance;
@@ -618,25 +715,24 @@ export class ShowcaseView {
 				}
 			}
 		}
-		for (const entry of this._layout) entry.target = entry === lifted || this._raised.has(entry.type) ? 1 : 0;
-		this.diceScene.container.classList.toggle("dsn-over-die", !!lifted);
+		for (const entry of this._entries()) entry.target = entry === lifted || this._raised.has(entry.type) ? 1 : 0;
+		this.diceScene.container.classList.toggle("dsn-over-die", !!lifted && lifted !== this._open);
 	}
 
 	_stepLift(delta) {
 		let moved = false;
 		const step = delta / ShowcaseView.LIFT_TIME;
-		for (const entry of this._layout) {
+		for (const entry of this._entries()) {
 			if (entry.lift === entry.target) continue;
 			entry.lift = entry.target > entry.lift ? Math.min(entry.target, entry.lift + step) : Math.max(entry.target, entry.lift - step);
-			const eased = entry.lift * entry.lift * (3 - 2 * entry.lift);
-			entry.object.position.copy(entry.base).addScaledVector(entry.toCamera, eased);
+			this._pose(entry);
 			moved = true;
 		}
 		return moved;
 	}
 
 	_lifting() {
-		return this._layout.some(entry => entry.lift !== entry.target);
+		return this._entries().some(entry => entry.lift !== entry.target);
 	}
 
 	findRootObject(object) {

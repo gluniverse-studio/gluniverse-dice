@@ -1051,7 +1051,6 @@ export class DiceColors {
 		return {...colorset};
 	}
 
-	//the custom fields that draw a die like this theme ("" where the theme sets nothing), or null when the theme uses something these fields cannot hold
 	static getCustomCopy(colorsetname) {
 		const colorset = COLORSETS[colorsetname];
 		if (!colorset || colorsetname == "custom" || colorset.emissiveLabels || colorset.textureComposite

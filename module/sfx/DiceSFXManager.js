@@ -42,6 +42,7 @@ export const DiceSFXManager = {
     EXTRA_TRIGGER_RESULTS : {},
     //lines players without a saved setup start with, in registration order
     DEFAULT_LINES : [],
+    UNIQUE : ["PlayAnimationBright", "PlayAnimationDark"],
     renderQueue : [],
     starting : [],
     garbageCollector : [],
@@ -98,10 +99,8 @@ export const DiceSFXManager = {
         let id = sfx.specialEffect;
         const moment = sfx.moment ?? "result";
         return new Promise(async (resolve)=>{
-            //an effect doesn't start again on a die where it is still running, the hits of a big roll would stack it
-            if(moment !== "result" && DiceSFXManager.isRunning(id, dicemesh))
+            if(moment !== "result" && DiceSFXManager.UNIQUE.includes(id) && DiceSFXManager.isRunning(id, dicemesh))
                 return resolve();
-            //a sound or a macro has no render(): the die pictures do not wait for it
             const starting = { id, dicemesh, draws: typeof (DiceSFXManager.SFX_CLASS[id] ?? DiceSFXManager.SFX_MODE_CLASS[id])?.prototype?.render === "function" };
             DiceSFXManager.starting.push(starting);
             const started = () => DiceSFXManager.starting.splice(DiceSFXManager.starting.indexOf(starting), 1);

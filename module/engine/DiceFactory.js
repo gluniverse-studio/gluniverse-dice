@@ -44,7 +44,6 @@ export class DiceFactory {
 	static materialImages = new Map();
 
 	static COLOR_FIELDS = ["labelColor", "diceColor", "outlineColor", "edgeColor"];
-	//the appearance fields a die of a pack can ignore
 	static REACH_FIELDS = ["colorset", "texture", "material", "font", ...DiceFactory.COLOR_FIELDS];
 
 	static async loadMaterialImages(material) {
@@ -75,7 +74,6 @@ export class DiceFactory {
 		this.fontLoadingPromises = [];
 
 		this.baseMaterialCache = {};
-		//the settings preview builds its dice again when another caller disposed their materials
 		this.showcaseDisposals = 0;
 
 		this.systems = new Map();
@@ -1008,7 +1006,6 @@ export class DiceFactory {
 		return diceobj;
 	}
 
-	//makes: the pack has its own preset for this die. fixed: that preset has a 3D model or a theme. fields: the appearance fields the die still uses
 	packDie(type, system){
 		const standard = this.getPresetBySystem(type, "standard");
 		if(!standard)
@@ -1029,7 +1026,6 @@ export class DiceFactory {
 		return {preset, makes, fixed: makes && !!(preset.modelFile || preset.colorset), fields};
 	}
 
-	//own: what the die's own tab sets, those fields do not come from All dice. the color fields follow the theme field
 	lookFields(type, {system = "standard", libraryDieId = null, own = null} = {}){
 		const pack = this.packDie(type, system);
 		if(!pack || libraryDieId)
@@ -1077,7 +1073,6 @@ export class DiceFactory {
 			else
 				await diceobj.loadTextures();
 		}
-		//a model that failed to load: the standard die of that type, with the same appearance
 		const asked = this.getPresetBySystem(type, appearance.system);
 		if(asked?.modelFile && asked.failed && appearance.system != "standard"){
 			appearance = {...appearance, system: "standard"};
@@ -2336,7 +2331,6 @@ export class DiceFactory {
 	generateMaterialData(diceobj, appearance, diceLibrary = null) {
 		let materialData = {};
 		let colorindex;
-		//a picture in a list takes the first colors of a theme, so it is the same each time
 		const pick = length => appearance.firstVariant ? 0 : Math.floor(Math.random() * length);
 
 		if(appearance.texture && !appearance.texture.id)

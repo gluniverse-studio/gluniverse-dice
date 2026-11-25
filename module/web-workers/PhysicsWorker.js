@@ -863,7 +863,6 @@ class PhysicsWorker {
                 }
             }
         }
-        //the desk and the walls never sleep: the dice say whether something still moves. A dead die has no mass
         let diceMoving = this.diceConstraints.size > 0;
         if (!worldAsleep) {
             this.world.step(this.framerate, time_diff);

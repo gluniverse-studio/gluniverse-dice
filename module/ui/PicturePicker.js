@@ -2,9 +2,9 @@
 export class PicturePicker {
 
 	static FILTER_ABOVE = 20;
-	static TYPING_TIME = 1000;
 	static UNDER_WIDTH = 320;
-	static REST_TIME = 150;
+	static REST_TIME = 400;
+	static BACK_TIME = 150;
 	static _pickers = new WeakMap();
 	static _count = 0;
 
@@ -34,7 +34,7 @@ export class PicturePicker {
 
 	//picture(entry): { url }, { draw(signal) } that resolves to a url or null, { sign } with the classes of an icon, or null for a name only
 	//entries(): [{ value, label, group, part, disabled }], the options of the select by default. a part is a title over the groups that follow
-	//extra(entry): { icon, label, tile, run(entry) }, a button over the tile, Space on the tile runs it too. area(): the rect the open list covers
+	//extra(entry): { icon, label, run(entry) }, a button over the tile. area(): the rect the open list covers
 	//hover(value): the value of the tile the pointer or the focus rests on, null for none, also when the list closes without a pick
 	constructor(select, { picture = () => null, entries = null, tooltip = null, area = null, extra = null, hover = null, onOpen = null, onClose = null } = {}) {
 		this.select = select;
@@ -51,7 +51,6 @@ export class PicturePicker {
 		const button = this.button = PicturePicker._element("button", "dsn-picker-button");
 		button.type = "button";
 		button.id = `dsn-picker-${++PicturePicker._count}`;
-		button.setAttribute("aria-haspopup", "listbox");
 		button.setAttribute("aria-expanded", "false");
 		button.append(PicturePicker._element("span", "dsn-picker-picture"), PicturePicker._element("span", "dsn-picker-value"), PicturePicker._element("i", "fa-solid fa-chevron-down"));
 		select.after(button);
@@ -87,7 +86,6 @@ export class PicturePicker {
 		return this.button.disabled || this.button.ariaDisabled === "true";
 	}
 
-	//the same entry keeps its old picture until the new one is drawn
 	refresh() {
 		const button = this.button;
 		button.disabled = this.select.disabled;
@@ -112,7 +110,6 @@ export class PicturePicker {
 		} else {
 			PicturePicker._fill(square, picture);
 		}
-		//abort after the new job asked for its picture, so a picture both want is not dropped
 		previous?.abort();
 	}
 
@@ -138,8 +135,6 @@ export class PicturePicker {
 			top.append(filter);
 		}
 		const list = this.list = PicturePicker._element("div", "dsn-picker-list");
-		list.setAttribute("role", "listbox");
-		list.setAttribute("aria-label", this.label);
 		let grid = null;
 		let group;
 		let part;
@@ -151,7 +146,6 @@ export class PicturePicker {
 				grid = null;
 				if (part !== null) {
 					holder = PicturePicker._element("div", "dsn-picker-part");
-					//hidden from screen readers: the groups of the part carry its name
 					const title = PicturePicker._element("div", "dsn-picker-part-title", part);
 					title.ariaHidden = "true";
 					holder.append(title);
@@ -185,7 +179,6 @@ export class PicturePicker {
 		panel.addEventListener("focusout", event => {
 			if (event.relatedTarget && !panel.contains(event.relatedTarget)) this.close();
 		});
-		//the filter is not a field of the form
 		panel.addEventListener("input", event => {
 			event.stopPropagation();
 			this._applyFilter();
@@ -196,12 +189,12 @@ export class PicturePicker {
 		};
 		document.addEventListener("pointerdown", this._outside, true);
 
-		const tiles = this._tiles();
-		const selected = tiles.find(tile => tile.dataset.value === this.select.value) ?? tiles[0];
-		if (selected) this._focus(selected, "center");
-		else panel.focus();
+		const selected = this._tiles().find(tile => tile.dataset.value === this.select.value);
+		if (selected) {
+			selected.focus({ preventScroll: true });
+			selected.scrollIntoView({ block: "center" });
+		} else panel.focus();
 		this._observe();
-		//listen after the focus the list opens with, which is not a hover. touch has no hover
 		if (this.options.hover) {
 			this._rest = { pointer: null, focus: null, value: null, shown: null, timer: null };
 			panel.addEventListener("pointermove", event => {
@@ -213,7 +206,6 @@ export class PicturePicker {
 		this.options.onOpen?.();
 	}
 
-	//picked: a change follows, so no hover(null)
 	close({ focus = false, picked = false } = {}) {
 		const panel = this.panel;
 		if (!panel) return;
@@ -226,8 +218,6 @@ export class PicturePicker {
 		for (const item of this._items.values()) item.job?.abort();
 		this._items.clear();
 		document.removeEventListener("pointerdown", this._outside, true);
-		clearTimeout(this._typingTimer);
-		this._typed = "";
 		this.button.setAttribute("aria-expanded", "false");
 		//the tooltip of a tile would stay
 		game.tooltip.deactivate();
@@ -243,7 +233,6 @@ export class PicturePicker {
 		this._buttonJob = null;
 	}
 
-	//the last of pointer and focus to move wins, once it holds still for a moment
 	_restOn(kind, tile) {
 		const rest = this._rest;
 		if (!rest || (kind == "pointer" && tile === rest.pointer)) return;
@@ -257,18 +246,16 @@ export class PicturePicker {
 			if (value === rest.shown) return;
 			rest.shown = value;
 			this.options.hover(value);
-		}, PicturePicker.REST_TIME);
+		}, value === null ? PicturePicker.BACK_TIME : PicturePicker.REST_TIME);
 	}
 
 	_tile(entry) {
 		const cell = PicturePicker._element("div", "dsn-picker-cell");
 		const tile = PicturePicker._element("button", "dsn-picker-tile");
 		tile.type = "button";
-		tile.tabIndex = -1;
 		tile.disabled = !!entry.disabled;
 		tile.dataset.value = entry.value;
-		tile.setAttribute("role", "option");
-		tile.setAttribute("aria-selected", `${entry.value === this.select.value}`);
+		tile.ariaCurrent = entry.value === this.select.value ? "true" : null;
 		const tooltip = this.options.tooltip?.(entry);
 		if (tooltip) tile.dataset.tooltip = tooltip;
 		const picture = this.options.picture(entry);
@@ -285,13 +272,10 @@ export class PicturePicker {
 			const button = PicturePicker._element("button", "dsn-picker-extra");
 			button.type = "button";
 			button.append(PicturePicker._element("i", extra.icon));
-			button.tabIndex = -1;
 			button.dataset.tooltip = extra.label;
 			button.setAttribute("aria-label", extra.label);
 			button.addEventListener("click", () => this._runExtra(cell, entry, extra));
 			cell.append(button);
-			tile.dataset.tooltip = [tooltip, extra.tile ?? extra.label].filter(Boolean).join(" - ");
-			tile.extra = () => this._runExtra(cell, entry, extra);
 		}
 		return cell;
 	}
@@ -312,10 +296,9 @@ export class PicturePicker {
 		cell.replaceWith(renewed);
 		const drawn = renewed.querySelector(".dsn-picker-square");
 		if (this._items.has(drawn)) this._observer?.observe(drawn);
-		if (focused) this._focus(renewed.firstElementChild);
+		if (focused) renewed.firstElementChild.focus();
 	}
 
-	//only the tiles in view ask for their picture, a tile that leaves the view first drops its job
 	_observe() {
 		this._observer = new IntersectionObserver(records => {
 			for (const record of records) {
@@ -331,7 +314,6 @@ export class PicturePicker {
 		for (const square of this._items.keys()) this._observer.observe(square);
 	}
 
-	//a picture that fails leaves its square empty, so the grid never moves
 	_ask(square, item) {
 		const job = item.job = new AbortController();
 		const done = url => {
@@ -368,75 +350,15 @@ export class PicturePicker {
 		return [...this.list.querySelectorAll(".dsn-picker-tile")].filter(tile => !tile.disabled && !tile.closest("[hidden]"));
 	}
 
-	_focus(tile, block = "nearest") {
-		for (const other of this.list.querySelectorAll('.dsn-picker-tile[tabindex="0"]')) other.tabIndex = -1;
-		tile.tabIndex = 0;
-		tile.focus({ preventScroll: true });
-		tile.scrollIntoView({ block });
-	}
-
 	_onKey(event) {
-		const { key } = event;
-		const tile = event.target.closest(".dsn-picker-tile");
-		const inFilter = !!this.filter && event.target === this.filter;
-		let handled = true;
-		if (key === "Escape") this.close({ focus: true });
-		else if (key === "Enter") {
-			if (inFilter) {
-				const first = this._tiles()[0];
-				if (first) this._pick(first);
-			} else if (tile) this._pick(tile);
-			else if (event.target.closest(".dsn-picker-head")) this.close({ focus: true });
-		} else if (key === " " && tile?.extra) tile.extra();
-		else if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(key) && (!inFilter || key === "ArrowDown")) this._move(tile, key);
-		else if (key.length === 1 && key !== " " && !inFilter && !event.ctrlKey && !event.metaKey && !event.altKey) {
-			if (this.filter) {
-				this.filter.focus();
-				this.filter.value += key;
-				this._applyFilter();
-			} else {
-				this._typeAhead(key);
-			}
-		} else handled = false;
-		if (!handled) return;
+		if (event.key === "Escape") this.close({ focus: true });
+		else if (event.key === "Enter" && event.target === this.filter) {
+			//the filter is a text field of the form: left alone, Enter would submit the form
+			const first = this._tiles()[0];
+			if (first) this._pick(first);
+		} else return;
 		event.preventDefault();
 		event.stopPropagation();
-	}
-
-	_move(from, key) {
-		const tiles = this._tiles();
-		const index = tiles.indexOf(from);
-		let next;
-		if (key === "Home") next = tiles[0];
-		else if (key === "End") next = tiles.at(-1);
-		else if (index < 0) next = tiles[0];
-		else if (key === "ArrowRight") next = tiles[index + 1];
-		else if (key === "ArrowLeft") next = tiles[index - 1];
-		else {
-			const down = key === "ArrowDown";
-			const box = from.getBoundingClientRect();
-			const center = box.left + box.width / 2;
-			const rows = tiles.map(tile => ({ tile, rect: tile.getBoundingClientRect() })).filter(({ rect }) => down ? rect.top >= box.bottom - 1 : rect.bottom <= box.top + 1);
-			const top = rows.length ? (down ? Math.min : Math.max)(...rows.map(({ rect }) => rect.top)) : null;
-			let best = Infinity;
-			for (const { tile, rect } of rows) {
-				const distance = Math.abs(rect.left + rect.width / 2 - center);
-				if (Math.abs(rect.top - top) <= 1 && distance < best) {
-					best = distance;
-					next = tile;
-				}
-			}
-			if (!next && !down && this.filter) return this.filter.focus();
-		}
-		if (next) this._focus(next);
-	}
-
-	_typeAhead(key) {
-		clearTimeout(this._typingTimer);
-		this._typed = (this._typed ?? "") + key.toLowerCase();
-		this._typingTimer = setTimeout(() => this._typed = "", PicturePicker.TYPING_TIME);
-		const found = this._tiles().find(tile => tile.querySelector(".dsn-picker-name").textContent.trim().toLowerCase().startsWith(this._typed));
-		if (found) this._focus(found);
 	}
 
 	_applyFilter() {

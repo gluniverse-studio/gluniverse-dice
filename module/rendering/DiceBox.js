@@ -100,7 +100,6 @@ export class DiceBox {
 		return this.persistentDiceList.length > 0 || !!this.tabletopObjects?.hasPersistent();
 	}
 
-	//the die pictures wait while it is true. a roll whose dice lie still while it waits for effects that draw nothing does not count
 	get diceAnimating() {
 		if (!this.throwEngine) return false;
 		const mouse = this.inputHandler?.mouse;
@@ -327,7 +326,6 @@ export class DiceBox {
 
 		const dicemesh = await this.persistentDiceManager.spawnPersistentDie(type, appearance, position, diceLibrary, opts);
 		if (!dicemesh) return null;
-		//it falls before the physics reports it
 		this._physicsMovedAt = performance.now();
 
 		this.startLoop();
@@ -628,7 +626,6 @@ export class DiceBox {
 		const die = mesh.die;
 		die?.isolateMaterial();
 		const materials = die?._ownMaterials() ?? [];
-		//the material of the die mesh fades (advanced glass, the root of a 3D model), the other materials of a model stay as they are
 		const faded = mesh.material && die?._lookOf(mesh.material);
 		for (const [look, own] of materials) {
 			if (!own.transparent && look === faded) die._makeTransparent(own);
@@ -722,7 +719,6 @@ export class DiceBox {
 
 	async onMouseUp(event) {
 		if (!this.inputHandler) return;
-		//a released die moves before the physics reports it
 		if (this.inputHandler.mouse.constraintDown) this._physicsMovedAt = performance.now();
 		return this.inputHandler.onMouseUp(event);
 	}

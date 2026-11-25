@@ -28,7 +28,6 @@ export class AnimationQueue {
         return this.queue.length;
     }
 
-    //a roll about to start, not one waiting behind the animation in progress
     get arriving() {
         return !this.nextAnimation._isProcessing && this.nextAnimation._items.length > 0;
     }

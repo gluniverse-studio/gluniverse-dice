@@ -1028,7 +1028,7 @@ export class Dice3D {
     /**
      * Render the pictures of a dice pack and download them in a zip named after its id: picture.webp, the picture of its tile in the Dice Pack list (see DiceSystem.setPicture),
      * and one picture per die the pack makes. They are 128 px with a transparent background, drawn at the High quality. Meant to be typed in the console
-     * @param {String} systemId - id of the dice system
+     * @param {String} systemId - id of the dice system, ex: "my-dice"
      * @returns {Promise} resolved once the zip is downloaded. Nothing is downloaded when the 3D dice are hidden on this client
      */
     downloadPackPictures(systemId) {

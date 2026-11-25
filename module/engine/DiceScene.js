@@ -97,7 +97,6 @@ export class DiceScene {
 		return needed;
 	}
 
-	//upload the textures of an object before its first frame, those of the uniforms too
 	static initTextures(renderer, object) {
 		object.traverse(mesh => {
 			if (!mesh.isMesh) return;
@@ -202,7 +201,6 @@ export class DiceScene {
 		});
 	}
 
-	//a cached renderer can come from another window: set it up again for this one
 	attach() {
 		const pixelRatio = this.dicefactory.useHighDPI ? window.devicePixelRatio : 1;
 		this.renderer.setPixelRatio(Math.min(pixelRatio, this.config.maxPixelRatio ?? Infinity));
@@ -432,7 +430,6 @@ export class DiceScene {
 		}
 		this.desk.material.dispose();
 		this.desk.geometry.dispose();
-		//no shadow map before the first frame
 		this.light.shadow.map?.dispose();
 		this._disposeBloomPipeline();
 	}

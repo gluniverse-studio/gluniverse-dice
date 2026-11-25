@@ -156,6 +156,35 @@
     cursor: grabbing;
 }
 
+/* the place of a die whose 3D model loads */
+.dice-so-nice .dsn-die-loading {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+
+.dice-so-nice .dsn-die-loading span {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    line-height: 1;
+    color: var(--color-text-subtle);
+}
+
+.dice-so-nice .dsn-die-loading .fa-dice-d20 {
+    display: block;
+    opacity: 0.6;
+}
+
+/* centred by margins: the spin owns the transform */
+.dice-so-nice .dsn-die-loading .fa-spin {
+    position: absolute;
+    left: 110%;
+    top: 105%;
+    margin: -0.5em 0 0 -0.5em;
+    font-size: 0.45em;
+    opacity: 0.8;
+}
+
 .dice-so-nice .dsn-die-names {
     position: absolute;
     inset: 0;
@@ -578,6 +607,40 @@
     color: var(--color-shadow-primary);
 }
 
+/* under the pointer the dot turns into the cross that removes the look of the die, outside the box of the name so the name keeps its click */
+.dice-so-nice .dsn-die-names .dsn-drop-look {
+    position: absolute;
+    top: 0;
+    left: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 100%;
+    font-size: var(--font-size-13);
+    color: var(--color-text-accent);
+    opacity: 0;
+    /* foundry lets no child of a button take the pointer */
+    pointer-events: auto;
+}
+
+.dice-so-nice .dsn-die-names button.dsn-own-look:hover .dsn-drop-look {
+    opacity: 1;
+}
+
+.dice-so-nice .dsn-die-names button.dsn-own-look:hover::after {
+    opacity: 0;
+}
+
+.dice-so-nice .dsn-die-names .dsn-drop-look:hover {
+    color: var(--color-text-emphatic);
+}
+
+.theme-light .dice-so-nice:not(.theme-dark) .dsn-die-names .dsn-drop-look,
+.dice-so-nice.theme-light .dsn-die-names .dsn-drop-look {
+    color: var(--color-shadow-primary);
+}
+
 /* the grey of the dark theme cannot be read on a light field: use foundry's color for a field that cannot be changed */
 .theme-light .dice-so-nice:not(.theme-dark) :is(input, select):disabled,
 .dice-so-nice.theme-light :is(input, select):disabled {
@@ -617,10 +680,6 @@
     align-items: start;
 }
 
-.dice-so-nice .dsn-appearance-grid[hidden] {
-    display: none;
-}
-
 /* not disabled: a save still reads it */
 .dice-so-nice .tabAppearance .form-group.dsn-unreached > label {
     color: var(--color-text-subtle);
@@ -629,6 +688,44 @@
 .dice-so-nice .tabAppearance .form-group.dsn-unreached .form-fields > :not(.dsn-picker-button, select) {
     opacity: 0.5;
     pointer-events: none;
+}
+
+/* fields that change none of the dice shown: greyed as a whole, flat and hatched */
+.dice-so-nice .tabAppearance .dsn-appearance-grid.dsn-locked {
+    cursor: not-allowed;
+}
+
+.dice-so-nice .tabAppearance .dsn-locked > .form-group > :is(label, .form-fields) {
+    opacity: 0.7;
+}
+
+/* the paler label of a field greyed alone would fade it twice */
+.dice-so-nice .tabAppearance .dsn-appearance-grid.dsn-locked > .form-group > label {
+    color: var(--color-form-label);
+}
+
+.dice-so-nice .tabAppearance .dsn-appearance-grid.dsn-locked > .form-group .form-fields > * {
+    --button-background-color: transparent;
+    --button-border-color: transparent;
+    opacity: 1;
+    border-color: transparent;
+    background: none;
+    box-shadow: none;
+}
+
+.dice-so-nice .tabAppearance .dsn-appearance-grid.dsn-locked > .form-group .form-fields > :is(.dsn-picker-button, input[type="text"]) {
+    border: 1px solid rgb(255 255 255 / 12%);
+    background: repeating-linear-gradient(135deg, rgb(255 255 255 / 10%) 0 4px, transparent 4px 10px);
+}
+
+.theme-light .dice-so-nice:not(.theme-dark) .tabAppearance .dsn-appearance-grid.dsn-locked > .form-group .form-fields > :is(.dsn-picker-button, input[type="text"]),
+.dice-so-nice.theme-light .tabAppearance .dsn-appearance-grid.dsn-locked > .form-group .form-fields > :is(.dsn-picker-button, input[type="text"]) {
+    border-color: rgb(0 0 0 / 15%);
+    background: repeating-linear-gradient(135deg, rgb(0 0 0 / 12%) 0 4px, transparent 4px 10px);
+}
+
+.dice-so-nice .tabAppearance .dsn-locked :is(.dsn-picker-button > i, .material-control) {
+    visibility: hidden;
 }
 
 /* one label width, so dice pack and theme start their field at the same place */
@@ -817,6 +914,13 @@
     margin-top: 6px;
 }
 
+/* the entries with no group, like packs registered without one, would read as part of the group above them */
+.dice-so-nice .dsn-picker-group + .dsn-picker-group:not(:has(> .dsn-picker-group-title)) {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--color-cool-4);
+}
+
 .dice-so-nice .dsn-picker-part + .dsn-picker-part {
     margin-top: 14px;
 }
@@ -870,7 +974,7 @@
     transition: none;
 }
 
-.dice-so-nice .dsn-picker-tile[aria-selected="true"] {
+.dice-so-nice .dsn-picker-tile[aria-current="true"] {
     --button-border-color: var(--color-warm-2);
     --button-background-color: rgba(201, 89, 63, 0.15);
     --button-hover-border-color: var(--color-warm-2);
@@ -955,14 +1059,19 @@
     border-bottom-color: var(--color-dark-6);
 }
 
+.theme-light .dice-so-nice:not(.theme-dark) .dsn-picker-group + .dsn-picker-group:not(:has(> .dsn-picker-group-title)),
+.dice-so-nice.theme-light .dsn-picker-group + .dsn-picker-group:not(:has(> .dsn-picker-group-title)) {
+    border-top-color: var(--color-dark-6);
+}
+
 .theme-light .dice-so-nice:not(.theme-dark) .dsn-picker-tile,
 .dice-so-nice.theme-light .dsn-picker-tile {
     --button-hover-background-color: rgba(0, 0, 0, 0.06);
     --button-hover-border-color: var(--color-dark-6);
 }
 
-.theme-light .dice-so-nice:not(.theme-dark) .dsn-picker-tile[aria-selected="true"],
-.dice-so-nice.theme-light .dsn-picker-tile[aria-selected="true"] {
+.theme-light .dice-so-nice:not(.theme-dark) .dsn-picker-tile[aria-current="true"],
+.dice-so-nice.theme-light .dsn-picker-tile[aria-current="true"] {
     --button-border-color: var(--color-shadow-primary);
     --button-background-color: rgba(0, 0, 0, 0.08);
     --button-hover-border-color: var(--color-shadow-primary);

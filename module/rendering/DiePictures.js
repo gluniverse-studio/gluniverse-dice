@@ -16,6 +16,7 @@ import {
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { DiceScene } from '../engine/DiceScene.js';
 import { DiceShapeLibrary } from '../engine/DiceShapeLibrary.js';
+import { DICE_MODELS } from '../engine/DiceModels.js';
 import { DiceLibrary } from '../engine/DiceLibrary.js';
 import { DiceColors, TEXTURELIST } from '../engine/DiceColors.js';
 import { DsnSettings } from '../settings/DsnSettings.js';
@@ -54,7 +55,6 @@ export class DiePictures {
 		this.box = null;
 		//data url promises by key, from the least to the most recently used
 		this._pictures = new Map();
-		//list pictures by key: a data url, or the job that draws it
 		this._tiles = new Map();
 		this._waiting = [];
 		this._working = false;
@@ -64,6 +64,8 @@ export class DiePictures {
 		this._gpu = null;
 		this._canvas = null;
 		this._download = Promise.resolve();
+		this._shapes = new Map();
+		this._measured = new WeakSet();
 	}
 
 	attach(box) {
@@ -121,7 +123,6 @@ export class DiePictures {
 		return typeof picture == "string" ? picture : undefined;
 	}
 
-	//for PicturePicker: the url of a tile already drawn, else its draw(signal). wait(signal) runs before the draw
 	tilePicture({ kind, id, look, wait = null }) {
 		const url = this.cachedTile(kind, id);
 		if (url) return { url };
@@ -133,7 +134,6 @@ export class DiePictures {
 		};
 	}
 
-	//kept apart from the pictures of renderDieImage. dropped once every tile that asked for it is aborted
 	tile({ kind, id, look, size = DiePictures.TILE_SIZE, signal }) {
 		const box = this.box;
 		if (!box?.ready) return Promise.resolve(null);
@@ -188,7 +188,6 @@ export class DiePictures {
 		return download;
 	}
 
-	//drawn at High, so a pack creator on a lower quality still gets full pictures
 	async _downloadPack(systemId) {
 		await this.startup;
 		if (!this.box.ready) return;
@@ -222,7 +221,6 @@ export class DiePictures {
 			for (const dieType of new Set([tileDie, ...made])) {
 				const job = { kind: "system", id: systemId, look, dieType, size: DiePictures.PACK_SIZE, models: true, quality };
 				const url = await this._schedule(() => this._makeTile(job));
-				//null when a 3D model does not load, the console says why
 				if (!url) continue;
 				const data = Uint8Array.from(atob(url.split(",")[1]), char => char.charCodeAt(0));
 				if (dieType == tileDie) files.push({ name: "picture.webp", data });
@@ -312,7 +310,6 @@ export class DiePictures {
 		if (!this._lists) this._releasePrograms();
 	}
 
-	//when the box is rebuilt during a picture, the picture is made again on the new box
 	async _onLastBox(make) {
 		while (true) {
 			const box = this.box;
@@ -339,7 +336,6 @@ export class DiePictures {
 				job.appearance = factory.getAppearanceForDice({ global: job.look }, job.dieType);
 				job.appearance.firstVariant = true;
 			}
-			//a pack tile only draws a 3D model already loaded, never the standard die in its place. downloadPack loads the models
 			const asked = factory.getPresetBySystem(job.dieType, job.appearance.system);
 			if (job.models && asked?.modelFile && !asked.modelLoaded) {
 				asked.forgetFailure();
@@ -477,11 +473,12 @@ export class DiePictures {
 
 	_turn(holder, dicemesh, factory, dieType, appearance, value) {
 		const diceobj = factory.resolvePreset(dieType, appearance);
-		const view = DiePictures.VIEWS[diceobj.modelFile ? "model" : diceobj.shape] ?? DiePictures.VIEWS.default;
 		const faceValue = DiePictures._shapeValue(factory.get(dieType), diceobj.shape, value);
 		const faces = DiceShapeLibrary.faceNormals(diceobj.shape);
 		const normal = faces?.find(face => face.value === faceValue)?.normal;
-		if (!normal) return { view };
+		const view = DiePictures.VIEWS[!normal && diceobj.modelFile ? "model" : diceobj.shape] ?? DiePictures.VIEWS.default;
+		const standard = diceobj.modelFile ? this._standardGeometry(factory, diceobj.shape) : null;
+		if (!normal) return { view, standard };
 		const isD4 = diceobj.shape == "d4";
 		holder.quaternion.setFromUnitVectors(normal, new Vector3(0, isD4 ? -1 : 1, 0));
 		let yaw = MathUtils.degToRad(view.yaw ?? 0);
@@ -494,8 +491,9 @@ export class DiePictures {
 				if (direction.y > 0 && Math.abs(azimuth) < Math.abs(nearest)) nearest = azimuth;
 			}
 			yaw -= nearest;
-		} else if (!diceobj.modelFile) {
-			const labelUp = this._labelUp(dicemesh.geometry, normal);
+		} else {
+			//a 3D model is aligned on the standard die of its shape, with its numbers where the standard die has its labels
+			const labelUp = this._labelUp(diceobj.modelFile ? standard : dicemesh.geometry, normal);
 			if (labelUp) {
 				if (view.level) baseline = labelUp.clone().cross(normal);
 				labelUp.applyQuaternion(holder.quaternion);
@@ -507,7 +505,16 @@ export class DiePictures {
 		if (view.tilt) holder.quaternion.premultiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), MathUtils.degToRad(view.tilt)));
 		if (view.lean) holder.quaternion.premultiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), MathUtils.degToRad(view.lean)));
 		baseline?.applyQuaternion(holder.quaternion);
-		return { view, baseline };
+		return { view, baseline, standard };
+	}
+
+	_standardGeometry(factory, shape) {
+		if (!this._shapes.has(shape)) {
+			const geometry = DICE_MODELS[shape] ? factory.loadGeometry(shape, 100) : null;
+			geometry?.computeBoundingSphere();
+			this._shapes.set(shape, geometry);
+		}
+		return this._shapes.get(shape);
 	}
 
 	static _shapeValue(preset, shape, value) {
@@ -551,25 +558,30 @@ export class DiePictures {
 		return up;
 	}
 
-	_frame(camera, holder, { view, baseline }) {
+	_frame(camera, holder, { view, baseline, standard }) {
 		holder.updateWorldMatrix(true, true);
-		const bounds = new Sphere();
+		const extent = new Sphere();
 		const sphere = new Sphere();
-		let empty = true;
 		holder.traverse(object => {
 			if (!object.isMesh || !object.geometry?.isBufferGeometry) return;
-			if (!object.geometry.boundingSphere) object.geometry.computeBoundingSphere();
-			sphere.copy(object.geometry.boundingSphere).applyMatrix4(object.matrixWorld);
-			if (empty) bounds.copy(sphere);
-			else bounds.union(sphere);
-			empty = false;
+			const geometry = object.geometry;
+			//the glTF loader gives the sphere around the box of the mesh: 1.7 times too big on a d8
+			if (!standard && !this._measured.has(geometry)) {
+				geometry.computeBoundingSphere();
+				this._measured.add(geometry);
+			} else if (!geometry.boundingSphere) geometry.computeBoundingSphere();
+			extent.union(sphere.copy(geometry.boundingSphere).applyMatrix4(object.matrixWorld));
 		});
+		const bounds = standard ? standard.boundingSphere.clone().applyMatrix4(holder.matrixWorld) : extent;
+		extent.union(bounds);
 		const elevation = MathUtils.degToRad(view.elevation);
 		const distance = bounds.radius * 1.05 / Math.sin(MathUtils.degToRad(view.fov / 2));
+		const back = new Vector3(0, Math.sin(elevation), Math.cos(elevation));
+		const depth = distance - back.dot(sphere.center.subVectors(extent.center, bounds.center));
 		camera.fov = view.fov;
-		camera.position.set(0, Math.sin(elevation), Math.cos(elevation)).multiplyScalar(distance).add(bounds.center);
-		camera.near = distance - bounds.radius * 1.5;
-		camera.far = distance + bounds.radius * 1.5;
+		camera.position.copy(back).multiplyScalar(distance).add(bounds.center);
+		camera.near = Math.max(depth - extent.radius * 1.05, distance / 100);
+		camera.far = depth + extent.radius * 1.05;
 		camera.lookAt(bounds.center);
 		if (baseline) {
 			const screen = baseline.applyQuaternion(camera.quaternion.clone().invert());

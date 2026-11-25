@@ -299,7 +299,6 @@ export class DicePreset {
 		// Load a glTF resource
 		if (!this.modelLoaded && this.modelLoading === false) {
 			this.modelLoading = new Promise(resolve => {
-				//resolves on an error too: DiceFactory.create then builds the standard die of this type
 				const fail = error => {
 					console.error(`[Dice So Nice] Error loading the 3D model ${this.modelFile}:`, error);
 					this.failed = true;
