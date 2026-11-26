@@ -112,6 +112,36 @@ An HTML setting allows you to include custom HTML content in the settings dialog
 myDSNSystem.addSettingHTML({ name: '<strong>Custom HTML Content</strong>' });
 ```
 
+## Showing a setting only for some values
+
+Every method above takes a `showIf` object. The setting is then only shown in the dialog when another setting has the given value. This is useful when a choice opens its own options.
+
+```javascript
+myDSNSystem.addSettingSelect({
+    id: 'inside',
+    name: 'Inside',
+    defaultValue: 'nothing',
+    options: { nothing: 'Nothing', shape: 'A shape', liquid: 'A liquid' }
+});
+
+// only shown when "Inside" is set to "A shape"
+myDSNSystem.addSettingSelect({
+    id: 'shape',
+    name: 'Shape',
+    defaultValue: 'sword',
+    options: { sword: 'Sword', skull: 'Skull' },
+    showIf: { inside: 'shape' }
+});
+```
+
+- The key is the `id` of the other setting. For a boolean setting, use `true` or `false`.
+- An array means any of these values: `showIf: { inside: ['shape', 'liquid'] }`.
+- With several keys, all of them have to match.
+
+## Localization
+
+The name of a setting, the title of a separator and the labels of the options of a select can be localization keys.
+
 ## Retrieving and Using Settings
 
 You can read these settings in `appearance.systemSettings`, in the callbacks of `registerProcessMaterialCallback` and `registerBeforeShaderCompileCallback`. To learn more, see the [Custom shaders](/foundryvtt-dice-so-nice/api/shaders/) documentation.

@@ -341,20 +341,21 @@ class PhysicsWorker {
 
         const now = body.world.stepnumber;
         const currentSoundType = body.mass > 0 ? 'dice' : 'table';
+        const impact = Math.abs(contact.getImpactVelocityAlongNormal());
         const object = body.objectId !== undefined;
 
         let sound = null;
         //a tabletop object has no mass, like the table, but it must not play the table sounds: it plays its own, see TabletopObjects.hit
         if (!object && !this.shouldSkipSound(now, currentSoundType)) {
             if (body.mass > 0) { // dice to dice collision
-                sound = this.handleDiceCollision(body, target);
+                sound = this.handleDiceCollision(body, target, impact);
             } else { // dice to table collision
-                sound = this.handleTableCollision(body, target);
+                sound = this.handleTableCollision(body, target, impact);
             }
             this.updateLastSound(now);
         }
 
-        const strength = this.hitEvents ? this.hitStrength(body, target) : 0;
+        const strength = this.hitEvents ? this.impactStrength(impact, body.mass > 0 ? 100 : 50) : 0;
         const hit = strength > 0 && (object ? this.canHitObject(now, target, body.objectId) : this.canHit(now, target) && this.canHit(now, body));
         if (!sound && !hit) return;
 
@@ -378,16 +379,6 @@ class PhysicsWorker {
             this.hits.push(record);
         else
             this.host.emit("hit", record);
-    }
-
-    //same thresholds as handleDiceCollision and handleTableCollision, keep them in sync
-    hitStrength(body, target) {
-        if (body.mass > 0) {
-            const speed = body.velocity.length();
-            return speed < 250 ? 0 : this.calculateStrength(speed, 550, 0);
-        }
-        const speed = target.velocity.length();
-        return speed < 100 ? 0 : this.calculateStrength(speed, 500, 0);
     }
 
     //one hit per die every soundDelay steps max. The desk and the walls have no lastHit, and !(undefined > x) is true
@@ -429,11 +420,9 @@ class PhysicsWorker {
     /**
      * Handles dice to dice collision and plays appropriate sound.
      */
-    handleDiceCollision(body, target) {
-        const speed = body.velocity.length();
-        if (speed < 250) return null;
-
-        const strength = this.calculateStrength(speed, 550, 0.2);
+    handleDiceCollision(body, target, impact) {
+        const strength = this.impactStrength(impact, 100);
+        if (!strength) return null;
         const shouldMute = this.muteSoundSecretRolls && (body.secretRoll || target.secretRoll);
         const finalStrength = shouldMute ? 0 : strength;
 
@@ -444,11 +433,9 @@ class PhysicsWorker {
     /**
      * Handles dice to table collision and plays appropriate sound.
      */
-    handleTableCollision(body, target) {
-        const speed = target.velocity.length();
-        if (speed < 100) return null;
-
-        const strength = this.calculateStrength(speed, 500, 0.2);
+    handleTableCollision(body, target, impact) {
+        const strength = this.impactStrength(impact, 50);
+        if (!strength) return null;
         const shouldMute = this.muteSoundSecretRolls && (body.secretRoll || target.secretRoll);
         const finalStrength = shouldMute ? 0 : strength;
 
@@ -456,11 +443,9 @@ class PhysicsWorker {
         return { source: "table", sounds: target.tableSounds, strength: finalStrength };
     }
 
-    /**
-     * Calculates the strength of the sound based on the speed, max speed, and minimum strength.
-     */
-    calculateStrength(speed, maxSpeed, minStrength) {
-        return Math.max(Math.min(speed / maxSpeed, 1), minStrength);
+    //impact is the speed of the die into what it hits. A d6 edge is 50 units: nothing below min (100 between dice, 50 on the table and on objects), full strength at 28 edges per second
+    impactStrength(impact, min) {
+        return impact < min ? 0 : Math.min(Math.sqrt(impact / 1400), 1);
     }
 
     /**

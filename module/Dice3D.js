@@ -229,6 +229,7 @@ export class Dice3D {
      * @param {String} surface.id - prefix it with your package id
      * @param {String} surface.name - shown in the list, can be a localization key
      * @param {String} surface.sounds - id of a set registered with addImpactSounds
+     * @param {String} [surface.group] - group of the surface in the list, ex: the name of your package
      */
     addSurface(surface) {
         SoundManager.addSurface(surface);
@@ -240,6 +241,7 @@ export class Dice3D {
      * @param {String} environment.id - prefix it with your package id
      * @param {String} environment.name - shown in the list, can be a localization key
      * @param {String} environment.src - path of an equirectangular HDR image
+     * @param {String} [environment.group] - group of the environment in the list, ex: the name of your package
      */
     addEnvironment(environment) {
         DiceScene.addEnvironment(environment);

@@ -53,6 +53,8 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
     static COLOR_FIELDS = DiceFactory.COLOR_FIELDS;
     static COLOR_PICKERS = DiceConfig.COLOR_FIELDS.map(field => `[data-${field}Selector]`).join(",");
     static COLOR_INPUTS = `${DiceConfig.COLOR_FIELDS.map(field => `[data-${field}]`).join(",")},${DiceConfig.COLOR_PICKERS}`;
+    static RELIEF_FIELDS = ["textureRelief", "labelRelief"];
+    static EMPTY_COLORS = ["outlineColor", "edgeColor"];
     static UNDO_STEPS = 50;
     static PICTURE_FIELDS = ["system", "colorset", "texture", "material", "font"];
     static THEME_VALUES = { texture: "none", material: "auto", font: "auto" };
@@ -583,6 +585,13 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             preview[field] = appearance[field] || colors[field] || "";
             inheritCls[field] = roleMode && !appearance[field] ? "dsn-inherit" : "";
         }
+        if (!roleMode) {
+            for (const field of DiceConfig.EMPTY_COLORS) {
+                if (appearance[field]) continue;
+                preview[field] = appearance.diceColor;
+                inheritCls[field] = "dsn-inherit";
+            }
+        }
         const materialSettingsHtml = this._renderMaterialSettings(appearance.material, diceType, appearance.materialSettings);
         let html = await foundry.applications.handlebars.renderTemplate("modules/dice-so-nice/templates/partial-appearance.hbs", {
             dicetype: diceType,
@@ -593,6 +602,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             inheritLabel: game.i18n.localize("DICESONICE.Inherit"),
             preview: preview,
             inheritCls: inheritCls,
+            relief: Object.fromEntries(DiceConfig.RELIEF_FIELDS.map(field => [field, appearance[field] !== false])),
             systemList: Utils.prepareSystemList(role, appearance.system),
             colorsetList: lists.colorsetList,
             textureList: lists.textureList,
@@ -645,6 +655,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                 for (const field of ["system", "colorset", "texture", "material", "font", "labelColor", "diceColor", "outlineColor", "edgeColor"]) {
                     if (!slot[field]) slot[field] = appearance.global[field];
                 }
+                for (const field of DiceConfig.RELIEF_FIELDS) slot[field] ??= appearance.global[field];
                 if (inheritsSystem && !slot.systemSettings && appearance.global.systemSettings)
                     slot.systemSettings = foundry.utils.deepClone(appearance.global.systemSettings);
                 if (inheritsMaterial && appearance.global.materialSettings)
@@ -674,6 +685,10 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                 system: element.querySelector("[data-system]")?.value,
                 libraryDieId: element.querySelector("[data-libraryDie]")?.value || ""
             };
+            for (const field of DiceConfig.RELIEF_FIELDS) {
+                const lit = element.querySelector(`[data-${field}]`)?.value !== "false";
+                if (!lit || !this.isRoleMode) appearance[tab][field] = lit;
+            }
 
             const systemSettings = this._readSystemSettings(element, appearance[tab].system);
             if (systemSettings) appearance[tab].systemSettings = systemSettings;
@@ -834,7 +849,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     _refreshInheritPreviews() {
-        if (!this.isRoleMode) return;
+        if (!this.isRoleMode) return this._refreshEmptyColors();
         const buffer = this._readFormAppearance();
         this.element.querySelectorAll(".tabAppearance").forEach(element => {
             const dieType = element.dataset.tab;
@@ -849,6 +864,17 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                     picker.classList.add("dsn-inherit");
                     picker.value = colors[field] || "#000000";
                 }
+            }
+        });
+    }
+
+    _refreshEmptyColors() {
+        this.element.querySelectorAll(".tabAppearance").forEach(element => {
+            for (const field of DiceConfig.EMPTY_COLORS) {
+                const picker = element.querySelector(`[data-${field}Selector]`);
+                const empty = !element.querySelector(`[data-${field}]`).value;
+                picker.classList.toggle("dsn-inherit", empty);
+                if (empty) picker.value = element.querySelector("[data-diceColorSelector]").value;
             }
         });
     }
@@ -1188,6 +1214,12 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                     this.closeAppearanceTab(target.closest(".tabAppearance").dataset.tab);
                 } else if (target.closest("[data-readable]")) {
                     this._pickReadable(target.closest(".tabAppearance"));
+                } else if (target.closest("[data-random]")) {
+                    this._pickRandom(target.closest(".tabAppearance"));
+                } else if ((actionTarget = target.closest("[data-relief]"))) {
+                    this._toggleRelief(actionTarget);
+                } else if ((actionTarget = target.closest("[data-clear]"))) {
+                    this._clearColor(actionTarget);
                 } else if ((actionTarget = target.closest("[data-library-manage]"))) {
                     ev.preventDefault();
                     const libraryOptions = { diceType: actionTarget.dataset.dicetype, diceConfig: this };
@@ -1541,11 +1573,12 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         foundry.applications.api.DialogV2.wait({
             window: { title: `${game.i18n.localize(titleKey)} - ${die} - ${name}` },
             position: { width: 550 },
-            content: `<form autocomplete="off" onsubmit="event.preventDefault();"></form>`,
+            content: `<div class="dsn-settings-dialog"></div>`,
             buttons: [{ action: 'ok', icon: 'fa-solid fa-check', label: 'OK', default: true }],
             render: (event, dialog) => {
                 this.systemSettingsDialogList.push(dialog);
-                dialog.element.querySelector("form").append(settingsElement);
+                dialog.element.querySelector(".dsn-settings-dialog").append(settingsElement);
+                this._refreshShownSettings(dialog.element);
                 this.activateDialogListeners(dialog.element);
             },
             close: (event, dialog) => {
@@ -1566,8 +1599,19 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         });
     }
 
+    _refreshShownSettings(el) {
+        for (const line of el.querySelectorAll("[data-show-if]")) {
+            line.hidden = !Object.entries(JSON.parse(line.dataset.showIf)).every(([id, wanted]) => {
+                const input = line.parentElement.querySelector(`[name$="[${id}]"]`);
+                const value = input.type == "checkbox" ? input.checked : input.value;
+                return [wanted].flat().some(one => typeof one == "boolean" ? one === value : String(one) == value);
+            });
+        }
+    }
+
     activateDialogListeners(el) {
         el.addEventListener("change", (event) => {
+            this._refreshShownSettings(el);
             const target = event.target;
             if (target.matches("input[type=range]")) {
                 target.nextElementSibling.textContent = target.value;
@@ -1830,12 +1874,13 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     static _ownLook(slot, global, roleMode) {
-        if (roleMode) return DiceConfig.LOOK_FIELDS.some(field => slot[field]);
+        if (roleMode) return DiceConfig.LOOK_FIELDS.some(field => slot[field]) || DiceConfig.RELIEF_FIELDS.some(field => slot[field] === false);
         const custom = slot.colorset == "custom";
         return DiceConfig.LOOK_FIELDS.some(field => {
             if (DiceConfig.COLOR_FIELDS.includes(field)) return custom && (slot[field] ?? "").toLowerCase() != (global[field] ?? "").toLowerCase();
             return (slot[field] ?? "") != (global[field] ?? "");
-        }) || !foundry.utils.objectsEqual(slot.systemSettings ?? {}, global.systemSettings ?? {})
+        }) || DiceConfig.RELIEF_FIELDS.some(field => ((slot[field] ?? global[field]) !== false) != (global[field] !== false))
+            || !foundry.utils.objectsEqual(slot.systemSettings ?? {}, global.systemSettings ?? {})
             || !foundry.utils.objectsEqual(slot.materialSettings ?? {}, global.materialSettings ?? {});
     }
 
@@ -1911,7 +1956,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
 
             const colorset = this._shownLook(element).colorset || "custom";
             const disabled = element.querySelector("[data-colorset]").disabled || (colorset !== "custom" && !DiceColors.getCustomCopy(colorset));
-            element.querySelectorAll(`${DiceConfig.COLOR_INPUTS},[data-readable]`).forEach(el => el.disabled = disabled);
+            element.querySelectorAll(`${DiceConfig.COLOR_INPUTS},[data-readable],[data-random],[data-clear]`).forEach(el => el.disabled = disabled);
         });
     }
 
@@ -1993,11 +2038,59 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         this._colorDrag = picker;
     }
 
-    _pickReadable(block) {
+    async _pickReadable(block) {
         const text = block.querySelector("[data-labelColor]");
         const dice = DiceColors.toHex(block.querySelector("[data-diceColor]").value) ?? block.querySelector("[data-diceColorSelector]").value;
-        text.value = DiceColors.wcagContrastRatio(dice, "#000000") >= DiceColors.wcagContrastRatio(dice, "#ffffff") ? "#000000" : "#ffffff";
+        const drawn = await this._drawnLuminance(block);
+        if (!block.isConnected) return;
+        const black = drawn === null ? DiceColors.wcagContrastRatio(dice, "#000000") >= DiceColors.wcagContrastRatio(dice, "#ffffff") : (drawn + 0.05) / 0.05 >= 1.05 / (drawn + 0.05);
+        text.value = black ? "#000000" : "#ffffff";
         text.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+
+    //a light color is dark on metal, and a texture changes it too: we measure a picture of the die, not the color of the field
+    async _drawnLuminance(block) {
+        const tab = block.dataset.tab;
+        const form = this._readFormAppearance();
+        const colors = this._blockColors(block);
+        //the numbers get the color of the die, to count as little as possible
+        const look = { ...form.global, ...form[tab], ...this._shownLook(block), colorset: "custom", ...colors, labelColor: colors.diceColor, outlineColor: "", libraryDieId: "" };
+        const size = 64;
+        const url = await game.dice3d.pictures.render(tab == "global" ? "d20" : tab, { global: look }, { size });
+        if (!url) return null;
+        const image = new Image();
+        image.src = url;
+        await image.decode();
+        const context = new OffscreenCanvas(size, size).getContext("2d");
+        context.drawImage(image, 0, 0);
+        const pixels = context.getImageData(0, 0, size, size).data;
+        //the median: on metal a few very bright reflections would hide that most of the die is dark
+        const drawn = [];
+        for (let i = 0; i < pixels.length; i += 4) {
+            if (pixels[i + 3] >= 128) drawn.push(DiceColors.luminance(pixels[i], pixels[i + 1], pixels[i + 2]));
+        }
+        return drawn.length ? drawn.sort((a, b) => a - b)[drawn.length >> 1] : null;
+    }
+
+    _pickRandom(block) {
+        const text = block.querySelector("[data-diceColor]");
+        const between = (min, max) => Math.round(min + Math.random() * (max - min));
+        text.value = DiceColors.toHex(`hsl(${between(0, 359)} ${between(45, 95)}% ${between(25, 65)}%)`);
+        text.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+
+    _clearColor(button) {
+        const text = button.closest(".tabAppearance").querySelector(`[data-${button.dataset.clear}]`);
+        if (!text.value) return;
+        text.value = "";
+        text.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+
+    _toggleRelief(button) {
+        const input = button.closest(".tabAppearance").querySelector(`[data-${button.dataset.relief}]`);
+        input.value = String(input.value == "false");
+        button.setAttribute("aria-pressed", input.value);
+        input.dispatchEvent(new Event("change", { bubbles: true }));
     }
 
     _refreshMaterialSettings(block) {
@@ -2171,7 +2264,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             if (block.dataset.tab == "global") continue;
             for (const field of DiceFactory.REACH_FIELDS) {
                 const off = reach.disable && !fields.has(field);
-                const controls = DiceConfig.COLOR_FIELDS.includes(field) ? `[data-${field}],[data-${field}Selector]${field == "labelColor" ? ",[data-readable]" : ""}` : `[data-${field}]`;
+                const controls = DiceConfig.COLOR_FIELDS.includes(field) ? `[data-${field}],[data-${field}Selector],[data-clear="${field}"]${field == "labelColor" ? ",[data-readable]" : field == "diceColor" ? ",[data-random]" : ""}` : `[data-${field}]`;
                 for (const el of block.querySelectorAll(controls)) if (el.disabled !== off) el.disabled = off;
             }
         }
@@ -2783,6 +2876,15 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             }
         }
 
+        //a relief that is the inherited one is not saved, so that a look nobody touched is saved as it was
+        for (const field of DiceConfig.RELIEF_FIELDS) {
+            const lit = appearance.global[field] !== false;
+            for (const [scope, slot] of Object.entries(appearance)) {
+                if (scope != "global" && (slot[field] ?? lit) === lit) delete slot[field];
+            }
+            if (lit) delete appearance.global[field];
+        }
+
         return { appearance, systemsInUse };
     }
 
@@ -3143,7 +3245,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             moment: sfx.moment ?? "result",
             momentList: this.sfxMomentList,
             specialEffect: sfx.specialEffect,
-            specialEffectsMode: DiceSFXManager.SFX_MODE_LIST,
+            specialEffectsMode: Utils.prepareSFXList(),
             triggerTypeList: this.triggerTypeList,
             possibleResultList: this._sfxResultList(sfx.diceType, sfx.onResult) ?? [],
             formulaRolesHint: this._sfxFormulaRolesHint()

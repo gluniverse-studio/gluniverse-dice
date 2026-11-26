@@ -75,86 +75,86 @@ export class DiceSettings {
      * @param {Object} args
      * @param {string} [args.name=""] - the title
      */
-    addSettingSeparator({ name = "" } = {}) {
-        this._createSetting("separator", null, name, DiceSettings.SETTING_SCOPE.LOCAL, null);
+    addSettingSeparator({ name = "", showIf } = {}) {
+        this._createSetting("separator", null, name, DiceSettings.SETTING_SCOPE.LOCAL, null, { showIf });
     }
 
-    addSettingHTML({ name }) {
-        this._createSetting("html", null, name, DiceSettings.SETTING_SCOPE.LOCAL, null);
+    addSettingHTML({ name, showIf }) {
+        this._createSetting("html", null, name, DiceSettings.SETTING_SCOPE.LOCAL, null, { showIf });
     }
 
     /**
      * A checkbox.
      * @param {Object} args
      * @param {string} args.id - key of the value in the saved settings, ex: "glow"
-     * @param {string} args.name - label in the settings dialog
+     * @param {string} args.name - label in the settings dialog, can be a localization key
      * @param {boolean} [args.defaultValue=false]
      */
-    addSettingBoolean({ id, name, scope = DiceSettings.SETTING_SCOPE.SHARED, defaultValue = false }) {
-        this._createSetting("boolean", id, name, scope, defaultValue);
+    addSettingBoolean({ id, name, scope = DiceSettings.SETTING_SCOPE.SHARED, defaultValue = false, showIf }) {
+        this._createSetting("boolean", id, name, scope, defaultValue, { showIf });
     }
 
     /**
      * A color picker, with a text field for the hex code.
      * @param {Object} args
      * @param {string} args.id - key of the value in the saved settings
-     * @param {string} args.name - label in the settings dialog
+     * @param {string} args.name - label in the settings dialog, can be a localization key
      * @param {string} [args.defaultValue="#ffffff"] - hex code
      */
-    addSettingColor({ id, name, scope = DiceSettings.SETTING_SCOPE.SHARED, defaultValue = "#ffffff" }) {
-        this._createSetting("color", id, name, scope, defaultValue);
+    addSettingColor({ id, name, scope = DiceSettings.SETTING_SCOPE.SHARED, defaultValue = "#ffffff", showIf }) {
+        this._createSetting("color", id, name, scope, defaultValue, { showIf });
     }
 
     /**
      * A slider, with its value shown next to it.
      * @param {Object} args
      * @param {string} args.id - key of the value in the saved settings
-     * @param {string} args.name - label in the settings dialog
+     * @param {string} args.name - label in the settings dialog, can be a localization key
      * @param {number} [args.defaultValue=0]
      * @param {number} [args.min=0]
      * @param {number} [args.max=100]
      * @param {number} [args.step=1]
      */
-    addSettingRange({ id, name, scope = DiceSettings.SETTING_SCOPE.SHARED, defaultValue = 0, min = 0, max = 100, step = 1 }) {
-        this._createSetting("range", id, name, scope, defaultValue, { min, max, step });
+    addSettingRange({ id, name, scope = DiceSettings.SETTING_SCOPE.SHARED, defaultValue = 0, min = 0, max = 100, step = 1, showIf }) {
+        this._createSetting("range", id, name, scope, defaultValue, { min, max, step, showIf });
     }
 
     /**
      * A file field.
      * @param {Object} args
      * @param {string} args.id - key of the value in the saved settings
-     * @param {string} args.name - label in the settings dialog
+     * @param {string} args.name - label in the settings dialog, can be a localization key
      * @param {string} [args.defaultValue=""]
      */
-    addSettingFile({ id, name, scope = DiceSettings.SETTING_SCOPE.SHARED, defaultValue = "" }) {
+    addSettingFile({ id, name, scope = DiceSettings.SETTING_SCOPE.SHARED, defaultValue = "", showIf }) {
         // Make sure defaultValue is a string)
         defaultValue = defaultValue || "";
-        this._createSetting("file", id, name, scope, defaultValue);
+        this._createSetting("file", id, name, scope, defaultValue, { showIf });
     }
 
     /**
      * A dropdown list.
      * @param {Object} args
      * @param {string} args.id - key of the value in the saved settings
-     * @param {string} args.name - label in the settings dialog
+     * @param {string} args.name - label in the settings dialog, can be a localization key
      * @param {string|null} [args.defaultValue=null] - one of the keys of options
      * @param {Object} [args.options={}] - { value: label }, ex: { d6: "D6", d20: "D20" }
      */
-    addSettingSelect({ id, name, scope = DiceSettings.SETTING_SCOPE.SHARED, defaultValue = null, options = {} }) {
-        this._createSetting("select", id, name, scope, defaultValue, { options });
+    addSettingSelect({ id, name, scope = DiceSettings.SETTING_SCOPE.SHARED, defaultValue = null, options = {}, showIf }) {
+        this._createSetting("select", id, name, scope, defaultValue, { options, showIf });
     }
 
     /**
      * A text field.
      * @param {Object} args
      * @param {string} args.id - key of the value in the saved settings
-     * @param {string} args.name - label in the settings dialog
+     * @param {string} args.name - label in the settings dialog, can be a localization key
      * @param {string} [args.defaultValue=""]
      */
-    addSettingString({ id, name, scope = DiceSettings.SETTING_SCOPE.SHARED, defaultValue = "" }) {
+    addSettingString({ id, name, scope = DiceSettings.SETTING_SCOPE.SHARED, defaultValue = "", showIf }) {
         // Make sure defaultValue is a string
         defaultValue = defaultValue || "";
-        this._createSetting("string", id, name, scope, defaultValue);
+        this._createSetting("string", id, name, scope, defaultValue, { showIf });
     }
 
     getDefaultSettings() {
@@ -172,6 +172,7 @@ export class DiceSettings {
         //the die type can come from saved data: it is template data, never template source
         const name = `appearance[${diceType}][${inputGroup}][${setting.id}]`;
         const inputName = `{{${setting.id}.name}}`;
+        const label = game.i18n.localize(setting.name);
         let line = {
             content: "",
             data: {}
@@ -180,7 +181,7 @@ export class DiceSettings {
             case DiceSettings.SETTING_TYPE.BOOLEAN:
                 line.content = `
                     <div class="form-group">
-                        <label>${setting.name}</label>
+                        <label>${label}</label>
                         <div class="form-fields">
                             <input type="checkbox" name="${inputName}" data-dtype="Boolean" {{checked ${setting.id}.value}} />
                         </div>
@@ -195,7 +196,7 @@ export class DiceSettings {
             case DiceSettings.SETTING_TYPE.STRING:
                 line.content = `
                     <div class="form-group">
-                        <label>${setting.name}</label>
+                        <label>${label}</label>
                         <div class="form-fields">
                             <input type="text" name="${inputName}" value="{{${setting.id}.value}}" data-dtype="String" />
                         </div>
@@ -210,7 +211,7 @@ export class DiceSettings {
             case DiceSettings.SETTING_TYPE.COLOR:
                 line.content = `
                     <div class="form-group">
-                        <label>${setting.name}</label>
+                        <label>${label}</label>
                         <div class="form-fields">
                             <input type="text" data-colorpicker name="${inputName}" value="{{${setting.id}.value}}" data-dtype="String" />
                             <input type="color" name="{{${setting.id}.selectorName}}" value="{{${setting.id}.value}}"
@@ -228,7 +229,7 @@ export class DiceSettings {
             case DiceSettings.SETTING_TYPE.RANGE:
                 line.content = `
                     <div class="form-group">
-                        <label>${setting.name}</label>
+                        <label>${label}</label>
                         <div class="form-fields">
                             <input type="range" name="${inputName}" value="{{${setting.id}.value}}" min="{{${setting.id}.min}}" max="{{${setting.id}.max}}" step="{{${setting.id}.step}}" data-dtype="Number">
                             <span class="range-value">{{${setting.id}.value}}</span>
@@ -247,7 +248,7 @@ export class DiceSettings {
             case DiceSettings.SETTING_TYPE.FILE:
                 line.content = `
                     <div class="form-group">
-                        <label>${setting.name}</label>
+                        <label>${label}</label>
                         <div class="form-fields">
                             <input type="file" name="${inputName}" value="{{${setting.id}.value}}"
                                 data-edit="${inputName}" data-${setting.id} />
@@ -263,10 +264,10 @@ export class DiceSettings {
             case DiceSettings.SETTING_TYPE.SELECT:
                 line.content = `
                     <div class="form-group">
-                        <label>${setting.name}</label>
+                        <label>${label}</label>
                         <div class="form-fields">
                             <select name="${inputName}" data-dtype="String">
-                                {{selectOptions ${setting.id}.options selected=${setting.id}.value}}
+                                {{selectOptions ${setting.id}.options selected=${setting.id}.value localize=true}}
                             </select>
                         </div>
                     </div>
@@ -280,7 +281,7 @@ export class DiceSettings {
                 break;
             case DiceSettings.SETTING_FORMATING.SEPARATOR:
                 if (setting.name != "")
-                    line.content = `<h2>${setting.name}</h2>`;
+                    line.content = `<h2>${label}</h2>`;
                 else
                     line.content = `<hr />`;
                 break;
@@ -303,6 +304,11 @@ export class DiceSettings {
         // generate the content and data for each setting
         for (let setting of this._settings) {
             let line = this._buildSettingsLine(setting, diceType, values[setting.id], inputGroup);
+            if (setting.showIf) {
+                //the content is the source of a template: no brace of the JSON may reach it
+                const showIf = JSON.stringify(setting.showIf).replace(/[&"<{}]/g, char => `&#${char.charCodeAt(0)};`);
+                line.content = `<div data-show-if="${showIf}">${line.content}</div>`;
+            }
             dialogContent.content += line.content;
             dialogContent.data[setting.id] = line.data;
         }

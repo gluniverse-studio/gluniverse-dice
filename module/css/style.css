@@ -680,6 +680,11 @@
     align-items: start;
 }
 
+.dice-so-nice .tabAppearance .dsn-appearance-grid:not(.dsn-locked) button[data-relief][aria-pressed="true"] {
+    color: var(--color-warm-1);
+    border-color: var(--color-warm-2);
+}
+
 /* not disabled: a save still reads it */
 .dice-so-nice .tabAppearance .form-group.dsn-unreached > label {
     color: var(--color-text-subtle);
@@ -2240,4 +2245,14 @@
     flex: 0 0 auto;
     color: var(--color-level-error, #ce0707);
     border-color: var(--color-level-error-border, #750003);
+}
+
+/* options of a dice pack or of a material: a long list scrolls above the OK button */
+.application.dialog:has(.dsn-settings-dialog) form.dialog-form {
+    min-height: 0;
+}
+
+.application.dialog:has(.dsn-settings-dialog) .dialog-content {
+    min-height: 0;
+    overflow: hidden auto;
 }

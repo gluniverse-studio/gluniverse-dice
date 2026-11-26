@@ -19,9 +19,11 @@ While no die is open, the title over the fields reads **All dice**. These fields
 
 - **Dice Pack** - The faces of your dice, and for some packs their whole look. "Standard" uses text labels on every face. Some game systems pick a pack for all players, to show their own dice. See [Dice Packs](#dice-packs).
 - **Theme** - Select a color theme. Themes change all color settings at once and can include multiple random colors selected each roll. A theme may also come with its own texture, material and font.
-- **Texture** - Select a texture for the dice. **Theme's texture** uses the texture of the theme, if any.
+- **Texture** - Select a texture for the dice. **Theme's texture** uses the texture of the theme, if any. The stamp button next to it, **Texture relief**, turns the relief of the texture on (lit) or off.
 - **Material** - Select a material (plastic, metal, glass, wood, chrome, stone, velvet, resin, frosted, pristine, iridescent). Game systems and modules can add [their own materials](#custom-materials). **Theme's material** uses the material of the theme or of the texture.
-- **Font** - Select a font for the dice labels. **Theme's font** uses the font of the theme. Dice So Nice! uses Foundry VTT's font system, so any font added via Foundry's Font Manager will be available here.
+- **Font** - Select a font for the dice labels. **Theme's font** uses the font of the theme. Dice So Nice! uses Foundry VTT's font system, so any font added via Foundry's Font Manager will be available here. The stamp button next to it, **Numbers relief**, turns the relief of the numbers on (lit) or off.
+
+The relief only shows with **Realistic Lighting**, in the [Display](/foundryvtt-dice-so-nice/guide/performance/#rendering-settings) tab.
 
 ## Picture Lists
 
@@ -61,10 +63,10 @@ A field that changes none of your dice is greyed out, like **Font** under *Found
 
 Four color fields let you fine-tune the dice appearance:
 
-- **Label Color** - The color of the text/numbers on each face. The half black, half white button next to it, **Readable numbers**, picks black or white, whichever is easier to read on your **Dice Color**.
-- **Dice Color** - The base color of the dice body.
-- **Outline Color** - The color of the outline around each label.
-- **Edge Color** - The color of the dice edges (bevels).
+- **Label Color** - The color of the text/numbers on each face. The half black, half white button next to it, **Readable numbers**, picks black or white, whichever is easier to read on your dice as they are drawn, with their material and their texture.
+- **Dice Color** - The base color of the dice body. The button next to it, **Random color**, picks a color for you.
+- **Outline Color** - The color of the outline around each label. The **×** next to it, **No outline**, removes the outline.
+- **Edge Color** - The color of the dice edges (bevels). The **×** next to it, **Same as the dice color**, gives the edges the **Dice Color**.
 
 On a theme with one color per field, like *Blood Moon* or *Black*, the color fields show the colors of the theme and you can change them. Your first change turns **Theme** into **- Custom -** and keeps the rest of the theme: its other colors, and its texture, material and font in the fields still on **Theme's texture**, **Theme's material** and **Theme's font**. A texture, material or font you picked yourself stays. **Theme** and the fields that changed flash for a moment.
 

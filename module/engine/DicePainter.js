@@ -36,7 +36,22 @@ export class DicePainter {
         return !!texture && texture.name != '' && texture.name != 'none';
     }
 
-    static paint([context, contextBump, contextEmissive], layout, plan, faces, { colour, background, labels }) {
+    static NOTHING = new Proxy({}, { get: () => () => {}, set: () => true });
+
+    static both(a, b) {
+        return new Proxy(a, {
+            get: (target, key) => typeof target[key] == "function" ? (...args) => {
+                b[key](...args);
+                return target[key](...args);
+            } : target[key],
+            set: (target, key, value) => {
+                target[key] = b[key] = value;
+                return true;
+            }
+        });
+    }
+
+    static paint([context, contextBump, contextEmissive], layout, plan, faces, { colour, background, labels, textureBump }) {
         contextBump.fillStyle = "#FFFFFF";
         contextBump.fillRect(0, 0, layout.width, layout.height);
         contextEmissive.fillStyle = "#000000";
@@ -51,7 +66,7 @@ export class DicePainter {
             bodies.draw(context, face);
             const texture = face.look.texture;
             if (this.textured(texture) && texture.bump != '')
-                this.picture(contextBump, texture.bump, face, true);
+                this.picture(textureBump, texture.bump, face, true);
             context.restore();
             contextBump.restore();
         }

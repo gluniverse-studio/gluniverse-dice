@@ -167,7 +167,9 @@ export class DsnSettings {
                 material: "auto",
                 font: "auto",
                 colorset: "custom",
-                system: "standard"
+                system: "standard",
+                textureRelief: true,
+                labelRelief: true
             }
         };
     }

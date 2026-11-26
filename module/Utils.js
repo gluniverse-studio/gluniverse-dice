@@ -4,6 +4,7 @@ import { DiceMaterial } from './DiceMaterial.js';
 import { SoundManager } from './engine/SoundManager.js';
 import { DiceScene } from './engine/DiceScene.js';
 import { DsnSettings } from './settings/DsnSettings.js';
+import { DiceSFXManager } from './sfx/DiceSFXManager.js';
 
 /**
  * Generic utilities class...
@@ -335,7 +336,7 @@ export class Utils {
 
     static prepareTextureList(noneLabel = null) {
         return Object.keys(TEXTURELIST).filter(k => !k.startsWith("custom:")).reduce((i18nCfg, key) => {
-            i18nCfg[key] = game.i18n.localize((key === "none" && noneLabel) || TEXTURELIST[key].name);
+            i18nCfg[key] = Utils._listed((key === "none" && noneLabel) || TEXTURELIST[key].name, TEXTURELIST[key].group);
             return i18nCfg;
         }, {}
         );
@@ -356,8 +357,20 @@ export class Utils {
     static _localizeList(entries) {
         const list = {};
         for (const entry of entries.values())
-            list[entry.id] = game.i18n.localize(entry.name);
+            list[entry.id] = Utils._listed(entry.name, entry.group);
         return list;
+    };
+
+    static prepareSFXList() {
+        const list = {};
+        for (const [id, name] of Object.entries(DiceSFXManager.SFX_MODE_LIST))
+            list[id] = Utils._listed(name, DiceSFXManager.SFX_MODE_CLASS[id]?.group);
+        return list;
+    };
+
+    static _listed(name, group) {
+        const label = game.i18n.localize(name);
+        return group ? { label, group: game.i18n.localize(group) } : label;
     };
 
     static prepareFontList(autoLabel = "DICESONICE.FontAuto") {

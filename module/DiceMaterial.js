@@ -20,11 +20,13 @@ export class DiceMaterial extends DiceSettings {
      *
      * @param {string} id - Prefix it with your package id, ex: "my-module.resin"
      * @param {string} name - The name shown in the material list. Can be a localization key
+     * @param {string} [group=null] - The group of the material in the list, ex: the name of your package. Can be a localization key
      */
-    constructor(id, name) {
+    constructor(id, name, group = null) {
         super();
         this._id = id;
         this._name = name;
+        this._group = group;
         this._base = null;
         this._fallback = "plastic";
         this._translucent = false;
@@ -35,6 +37,10 @@ export class DiceMaterial extends DiceSettings {
 
         this._registeredProcessMaterialCallbacks = [];
         this._registeredBeforeShaderCompileCallbacks = [];
+    }
+
+    get group() {
+        return this._group;
     }
 
     get id() {

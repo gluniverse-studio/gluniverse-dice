@@ -122,8 +122,7 @@ export class TabletopObjects {
         const soundManager = this.readyBox?.soundManager;
         if (object.impactSounds && soundManager) {
             const muted = soundManager.muteSoundSecretRolls && dice.options?.secret;
-            //same minimum as the table sounds, see PhysicsWorker.handleTableCollision
-            soundManager.playObjectSound(object.impactSounds, muted ? 0 : Math.max(record.strength, 0.2));
+            soundManager.playObjectSound(object.impactSounds, muted ? 0 : record.strength);
         }
         if (object._hasListeners(TabletopObject.OBJECT_EVENT_TYPE.HIT))
             object._fire(TabletopObject.OBJECT_EVENT_TYPE.HIT, { object, dice, strength: record.strength, position: new Vector3(...record.position), delay });

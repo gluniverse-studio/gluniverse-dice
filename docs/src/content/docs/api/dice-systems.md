@@ -61,7 +61,7 @@ Hooks.once('diceSoNiceReady', (dice3d) => {
 });
 ```
 
-The second argument is optional. Its `global` slot and die type slots (`d4`, `d20`...) accept `colorset`, `texture`, `material`, `font`, `labelColor`, `diceColor`, `outlineColor`, `edgeColor` and `systemSettings`. Every slot you give uses your system.
+The second argument is optional. Its `global` slot and die type slots (`d4`, `d20`...) accept `colorset`, `texture`, `material`, `font`, `labelColor`, `diceColor`, `outlineColor`, `edgeColor`, `textureRelief`, `labelRelief` and `systemSettings`. `textureRelief` and `labelRelief` are `false` for a flat texture or flat numbers. Every slot you give uses your system.
 
 :::note
 When two packages set the same field of the same role, the last one wins.

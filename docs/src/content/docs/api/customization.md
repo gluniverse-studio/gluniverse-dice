@@ -253,6 +253,8 @@ dice3d.addTexture('13Ared', {
     bump: 'systems/archmage/images/redTexture_bump.png' //can be empty
 });
 ```
+Add a `group` to list your textures together, under the name of your package for example: `group: '13th Age'`. It can be a localization key.
+
 [Check the demo pages for more examples](/foundryvtt-dice-so-nice/api/demos/)
 ## Adding a custom colorset (theme)
 A `colorset` defines a complete theme, colors texture, and material
@@ -450,7 +452,7 @@ You can get a picture of a die in any look, for example to show the themes of yo
 const url = await game.dice3d.renderDieImage('d20', { global: { colorset: 'fire' } }, { size: 128 });
 ```
 
-The `appearance` parameter has the shape of a player appearance: a `global` part and optional parts per die type, with the same fields (`colorset`, `labelColor`, `diceColor`, `outlineColor`, `edgeColor`, `texture`, `material`, `font`, `system`...). The fields you omit come from the global look of the player.
+The `appearance` parameter has the shape of a player appearance: a `global` part and optional parts per die type, with the same fields (`colorset`, `labelColor`, `diceColor`, `outlineColor`, `edgeColor`, `texture`, `material`, `font`, `system`, `textureRelief`, `labelRelief`...). The fields you omit come from the global look of the player.
 
 To show a die of a Dice Library as the Dice Library window does, give its id and its owner (the id of a user, or `"world"` for the world library), with its dice system and the `custom` colorset:
 

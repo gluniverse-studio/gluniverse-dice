@@ -543,6 +543,8 @@ export class DiceBox {
 					}
 					this.throwEngine.rolling = false;
 					this.throwEngine.callback(this.throwEngine.throws);
+					//a package can set the animated flag of a die during the throw, ex: in a result event
+					this.diceScene.animatedDiceDetected = await this.throwEngine.checkForAnimatedDice();
 					if (!this._needsLoop())
 						Utils.removeTicker(this.animateThrow);
 				}).catch(err => {

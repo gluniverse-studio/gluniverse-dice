@@ -28,6 +28,8 @@ Hooks.once('diceSoNiceReady', (dice3d) => {
 
 The constructor takes an id and a name. Prefix the id with your package id to avoid conflicts. The name is displayed in the material list and can be a localization key.
 
+A third argument puts your material in a group of the list, for example the name of your package: `new DiceMaterial('my-module.copper', 'Hammered Copper', 'My Module')`.
+
 `setBase(type, options, images)` sets the three.js material created for the dice:
 - **type** is the three.js material to use: `"standard"`, `"physical"`, `"phong"` or `"lambert"`
 - **options** are the parameters of this material (`metalness`, `roughness`, `clearcoat`, `transmission`, etc.)

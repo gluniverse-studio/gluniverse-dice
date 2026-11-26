@@ -1349,6 +1349,24 @@ export class DiceFactory {
 
 		canvas.width = canvasBump.width = canvasEmissive.width = layout.width;
 		canvas.height = canvasBump.height = canvasEmissive.height = layout.height;
+
+		//the relief canvas also makes the masks of glass and chrome. With a relief off, the masks get their own canvas with the whole relief, so the labels stay opaque on glass
+		const glassMask = this.advancedGlass && this.material_options[materialData.material]?.usesTransmissionMask;
+		const metalMask = this.realisticLighting && ["chrome", "iridescent"].includes(shownMaterial);
+		let canvasMask = canvasBump;
+		const relief = { base: contextBump, texture: contextBump, labels: contextBump };
+		if (this.realisticLighting && !(materialData.textureRelief && materialData.labelRelief)) {
+			let off = DicePainter.NOTHING;
+			if (glassMask || metalMask) {
+				canvasMask = document.createElement("canvas");
+				canvasMask.width = layout.width;
+				canvasMask.height = layout.height;
+				off = canvasMask.getContext("2d", {alpha: true});
+				relief.base = DicePainter.both(contextBump, off);
+			}
+			relief.texture = materialData.textureRelief ? relief.base : off;
+			relief.labels = materialData.labelRelief ? relief.base : off;
+		}
 		//on d4 the editor stores overrides keyed by the click-reported die value, and the
 		//glTF atlas UV maps tile N-1 onto the physical face whose click reports value N.
 		//so shapeFace doubles as the lookup key directly - no faceValues translation needed.
@@ -1410,14 +1428,14 @@ export class DiceFactory {
 			face.look = look;
 		}
 
-		const labelsOf = face => this.createTextMaterial(context, contextBump, contextEmissive, layout, face, diceobj, face.look.faceLabels, face.look.faceFont, face.look.faceMaterialData);
-		const backgroundOf = face => this._paintBackground(context, contextBump, contextEmissive, face, diceobj, face.look.faceLabels);
+		const labelsOf = face => this.createTextMaterial(context, relief.labels, contextEmissive, layout, face, diceobj, face.look.faceLabels, face.look.faceFont, face.look.faceMaterialData);
+		const backgroundOf = face => this._paintBackground(context, relief.texture, contextEmissive, face, diceobj, face.look.faceLabels);
 		if (layout.packed) {
-			DicePainter.paint([context, contextBump, contextEmissive], layout, plan, faces, { colour: materialData.background, background: backgroundOf, labels: labelsOf });
+			DicePainter.paint([context, relief.base, contextEmissive], layout, plan, faces, { colour: materialData.background, background: backgroundOf, labels: labelsOf, textureBump: relief.texture });
 		} else {
 			//on legacy, each tile is fully drawn before the next one: what an image draws past its tile stays under the tiles drawn after it. Changing the order changes the look of existing dice
 			for (const face of faces.filter(face => face.look.drawn)) {
-				this._paintTile(context, contextBump, contextEmissive, face);
+				this._paintTile(context, relief.base, contextEmissive, face, relief.texture);
 				backgroundOf(face);
 				labelsOf(face);
 			}
@@ -1426,10 +1444,9 @@ export class DiceFactory {
 
 		//var img    = canvas.toDataURL("image/png");
 		//document.write('<img src="'+img+'"/>');
-		const glassMask = this.advancedGlass && this.material_options[materialData.material]?.usesTransmissionMask;
 		const bumpTexture = new CanvasTexture(canvasBump);
 		bumpTexture.flipY = false;
-		if(!glassMask){
+		if(!glassMask || canvasMask !== canvasBump){
 			bumpTexture.generateMipmaps = false;
 			bumpTexture.minFilter = LinearFilter;
 		}
@@ -1543,7 +1560,7 @@ export class DiceFactory {
 		switch(shownMaterial){
 			case "chrome":
 			case "iridescent":
-				if(this.realisticLighting) {
+				if(metalMask) {
 					let metalnessCanvas = document.createElement("canvas");
 					metalnessCanvas.width = canvasBump.width;
 					metalnessCanvas.height = canvasBump.height;
@@ -1563,7 +1580,7 @@ export class DiceFactory {
 						mCtx.fillRect(0, 0, metalnessCanvas.width, metalnessCanvas.height);
 					}
 					mCtx.globalCompositeOperation = 'multiply';
-					mCtx.drawImage(canvasBump, 0, 0);
+					mCtx.drawImage(canvasMask, 0, 0);
 					let heightMap = new CanvasTexture(metalnessCanvas);
 					heightMap.flipY = false;
 					mat.metalnessMap = heightMap;
@@ -1581,7 +1598,13 @@ export class DiceFactory {
 			mat.userData.registeredMaterial = materialSelected.registered;
 
 		if(glassMask) {
-			mat.transmissionMap = bumpTexture;
+			let maskTexture = bumpTexture;
+			if(canvasMask !== canvasBump) {
+				bumpTexture.dispose();
+				maskTexture = new CanvasTexture(canvasMask);
+				maskTexture.flipY = false;
+			}
+			mat.transmissionMap = maskTexture;
 			mat.transparent = false;
 			mat.userData.advancedGlassMask = true;
 		} else
@@ -1642,7 +1665,7 @@ export class DiceFactory {
 		ctx.drawImage(this._compositeOffscreen, 0, 0, dw, dh, dx, dy, dw, dh);
 	}
 
-	_paintTile(context, contextBump, contextEmissive, face) {
+	_paintTile(context, contextBump, contextEmissive, face, textureBump) {
 		const { texture, backcolor } = face.look;
 		const contexts = [context, contextBump, contextEmissive];
 		for (const ctx of contexts) {
@@ -1658,7 +1681,7 @@ export class DiceFactory {
 		if (DicePainter.textured(texture)) {
 			DicePainter.texture(context, texture, face, false);
 			if (texture.bump != '')
-				DicePainter.picture(contextBump, texture.bump, face, false);
+				DicePainter.picture(textureBump, texture.bump, face, false);
 		}
 		for (const ctx of contexts)
 			ctx.restore();
@@ -2138,7 +2161,9 @@ export class DiceFactory {
 			font: settings.font ? settings.font:appearances.global.font ? appearances.global.font : "Arial",
 			system: settings.system ? settings.system:appearances.global.system ? appearances.global.system : "standard",
 			systemSettings: settings.systemSettings ? settings.systemSettings:appearances.global.systemSettings ? appearances.global.systemSettings : {},
-			materialSettings: {...(settings.material ? settings.materialSettings : appearances.global.materialSettings)}
+			materialSettings: {...(settings.material ? settings.materialSettings : appearances.global.materialSettings)},
+			textureRelief: settings.textureRelief ?? appearances.global.textureRelief ?? true,
+			labelRelief: settings.labelRelief ?? appearances.global.labelRelief ?? true
 		};
 		const slotMaterial = appearance.material;
 
@@ -2205,9 +2230,11 @@ export class DiceFactory {
 			if(colorset){
 				let colorsetData = DiceColors.getColorSet(colorset);
 				colorsetData.edge = colorsetData.edge ? colorsetData.edge : "";
-				//save system and systemSettings before we overwrite them
+				//save system, systemSettings and relief before we overwrite them
 				colorsetData.system = appearance.system;
 				colorsetData.systemSettings = appearance.systemSettings;
+				colorsetData.textureRelief = appearance.textureRelief;
+				colorsetData.labelRelief = appearance.labelRelief;
 				appearance = colorsetData;
 			}
 
@@ -2399,6 +2426,8 @@ export class DiceFactory {
 		}
 
 		materialData.isGhost = appearance.isGhost?appearance.isGhost:false;
+		materialData.textureRelief = appearance.textureRelief !== false;
+		materialData.labelRelief = appearance.labelRelief !== false;
 		materialData.emissiveLabels = !!colorsetData.emissiveLabels;
 		materialData.labelComposite = colorsetData.labelComposite || 'source-over';
 		materialData.backgroundComposite = colorsetData.backgroundComposite || 'source-over';
@@ -2420,6 +2449,7 @@ export class DiceFactory {
 				materialData.foreground = base.labelColor || "#FFFFFF";
 				materialData.outline = base.outlineColor || "";
 				materialData.edge = base.edgeColor || "";
+				materialData.textureRelief = materialData.labelRelief = true;
 				materialData.font = (base.font && base.font !== "auto") ? base.font : colorsetData.font;
 				materialData.texture = DiceColors.getTexture(base.texture || "none");
 				if (base.textureComposite && materialData.texture.name) {
@@ -2492,7 +2522,7 @@ export class DiceFactory {
 		appearance.materialSettings = materialData.materialSettings;
 
 		materialData.mesh = this.resolveMesh(diceobj.shape, appearance)?.name;
-		materialData.cacheString = materialData.mesh+appearance.system+materialData.background+materialData.foreground+materialData.outline+materialData.texture.name+(materialData.texture.composite||'')+materialData.edge+materialData.material+materialData.font+materialData.isGhost+materialData.emissiveLabels+materialData.labelComposite+materialData.backgroundComposite+cacheExtra;
+		materialData.cacheString = materialData.mesh+appearance.system+materialData.background+materialData.foreground+materialData.outline+materialData.texture.name+(materialData.texture.composite||'')+materialData.edge+materialData.material+materialData.font+materialData.isGhost+materialData.emissiveLabels+materialData.labelComposite+materialData.backgroundComposite+cacheExtra+(materialData.textureRelief ? "" : "flatTexture")+(materialData.labelRelief ? "" : "flatLabels");
 		return materialData;
 	}
 

@@ -948,14 +948,14 @@ export class DiceColors {
 		return '#' + toHex(r) + toHex(g) + toHex(b);
 	}
 
+	//r, g, b from 0 to 255
+	static luminance(r, g, b) {
+		const linearize = (c) => c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+		return 0.2126 * linearize(r / 255) + 0.7152 * linearize(g / 255) + 0.0722 * linearize(b / 255);
+	}
+
 	static wcagContrastRatio(hex1, hex2) {
-		const luminance = (hex) => {
-			const r = parseInt(hex.slice(1, 3), 16) / 255;
-			const g = parseInt(hex.slice(3, 5), 16) / 255;
-			const b = parseInt(hex.slice(5, 7), 16) / 255;
-			const linearize = (c) => c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
-			return 0.2126 * linearize(r) + 0.7152 * linearize(g) + 0.0722 * linearize(b);
-		};
+		const luminance = (hex) => DiceColors.luminance(parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16));
 		const l1 = luminance(hex1);
 		const l2 = luminance(hex2);
 		const lighter = Math.max(l1, l2);

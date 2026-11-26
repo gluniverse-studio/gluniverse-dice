@@ -61,6 +61,7 @@ The `surface` parameter has the following attributes:
 - **id** is the id of the surface
 - **name** is the name displayed in the list. It can be a localization key
 - **sounds** is the id of a set of impact sounds with `table` sounds
+- **group** (Optional) is the group of the surface in the list, ex: the name of your package. It can be a localization key
 
 ## Lighting environments
 
@@ -76,6 +77,7 @@ The `environment` parameter has the following attributes:
 - **id** is the id of the environment
 - **name** is the name displayed in the list. It can be a localization key
 - **src** is the path of an equirectangular `.hdr` file
+- **group** (Optional) is the group of the environment in the list, ex: the name of your package. It can be a localization key
 
 :::note
 Register your environments directly in the hook, before any `await`. Dice So Nice loads the environment of the player right after the hook, and yours would be registered too late.

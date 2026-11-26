@@ -56,6 +56,8 @@
                 <select data-texture data-dicetype="{{dicetype}}" name="appearance[{{dicetype}}][texture]">
                     {{#if roleMode}}{{selectOptions textureList selected=appearance.texture blank=inheritLabel}}{{else}}{{selectOptions textureList selected=appearance.texture}}{{/if}}
                 </select>
+                <input type="hidden" data-textureRelief name="appearance[{{dicetype}}][textureRelief]" value="{{relief.textureRelief}}" data-dtype="Boolean" />
+                <button type="button" class="icon fa-solid fa-stamp" data-relief="textureRelief" aria-pressed="{{relief.textureRelief}}" data-tooltip="{{localize "DICESONICE.TextureRelief"}}" aria-label="{{localize "DICESONICE.TextureRelief"}}"></button>
             </div>
         </div>
 
@@ -75,6 +77,8 @@
                 <select data-font data-dicetype="{{dicetype}}" name="appearance[{{dicetype}}][font]">
                     {{#if roleMode}}{{selectOptions fontList selected=appearance.font blank=inheritLabel}}{{else}}{{selectOptions fontList selected=appearance.font}}{{/if}}
                 </select>
+                <input type="hidden" data-labelRelief name="appearance[{{dicetype}}][labelRelief]" value="{{relief.labelRelief}}" data-dtype="Boolean" />
+                <button type="button" class="icon fa-solid fa-stamp" data-relief="labelRelief" aria-pressed="{{relief.labelRelief}}" data-tooltip="{{localize "DICESONICE.LabelRelief"}}" aria-label="{{localize "DICESONICE.LabelRelief"}}"></button>
             </div>
         </div>
 
@@ -94,6 +98,7 @@
                 <input type="text" data-diceColor data-dicetype="{{dicetype}}" name="appearance[{{dicetype}}][diceColor]" value="{{appearance.diceColor}}" data-dtype="String" />
                 <input type="color" class="{{inheritCls.diceColor}}" name="appearance[{{dicetype}}][diceColorSelector]" value="{{preview.diceColor}}"
                     data-edit="appearance[{{dicetype}}][diceColor]" data-diceColorSelector />
+                <button type="button" class="icon fa-solid fa-shuffle" data-random data-tooltip="{{localize "DICESONICE.RandomColor"}}" aria-label="{{localize "DICESONICE.RandomColor"}}"></button>
             </div>
         </div>
 
@@ -104,6 +109,7 @@
                     data-dtype="String" />
                 <input type="color" class="{{inheritCls.outlineColor}}" name="appearance[{{dicetype}}][outlineColorSelector]" value="{{preview.outlineColor}}"
                     data-edit="appearance[{{dicetype}}][outlineColor]" data-outlineColorSelector />
+                <button type="button" class="icon fa-solid fa-xmark" data-clear="outlineColor" data-tooltip="{{localize "DICESONICE.NoOutline"}}" aria-label="{{localize "DICESONICE.NoOutline"}}"></button>
             </div>
         </div>
 
@@ -113,6 +119,7 @@
                 <input type="text" data-edgeColor data-dicetype="{{dicetype}}" name="appearance[{{dicetype}}][edgeColor]" value="{{appearance.edgeColor}}" data-dtype="String" />
                 <input type="color" class="{{inheritCls.edgeColor}}" name="appearance[{{dicetype}}][edgeColorSelector]" value="{{preview.edgeColor}}"
                     data-edit="appearance[{{dicetype}}][edgeColor]" data-edgeColorSelector />
+                <button type="button" class="icon fa-solid fa-xmark" data-clear="edgeColor" data-tooltip="{{localize "DICESONICE.SameAsDiceColor"}}" aria-label="{{localize "DICESONICE.SameAsDiceColor"}}"></button>
             </div>
         </div>
     </div>
