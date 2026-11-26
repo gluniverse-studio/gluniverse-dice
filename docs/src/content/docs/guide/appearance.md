@@ -40,10 +40,12 @@ While a list is open, the dice in the preview take the look of the picture under
 
 The **Dice Pack** list has two parts:
 
-- **Customizable dice** - Packs that take your theme and colors. *Standard* comes first, then packs like *Dot (White)* and *Foundry VTT*.
+- **Customizable dice** - Packs that take your theme and colors. *Standard* comes first, then *Rounded*, then packs like *Dot (White)* and *Foundry VTT*.
 - **Designer dice** - Packs that give some or all of their dice a look of their own, with 3D models or a fixed theme, like *Spectrum*.
 
 ![The Dice Pack list](../../../assets/appearance-dice-pack-list.webp)
+
+*Rounded* gives you the *Standard* dice with rounded edges and corners. It has all the die types of *Standard*, and every field works on it the same way. The numbers are a little smaller.
 
 Inside each part, the packs of Dice So Nice! come first, then the packs of each brand under its name. A pack shows its d20, or its die with the most faces if it has no d20. Some packs come with a picture of their own.
 

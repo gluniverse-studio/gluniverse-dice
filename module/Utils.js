@@ -380,7 +380,8 @@ export class Utils {
 
     //keep: the saved choice stays listed even when the role filters it out
     static prepareSystemList(role = null, keep = null) {
-        let systems = game.dice3d.box.dicefactory.systems;
+        const factory = game.dice3d.box.dicefactory;
+        let systems = factory.systems;
         //a package may bundle an older copy of DiceSystem without the role lists
         const listed = role ? [...systems.values()].filter(system => system.id === keep || (system.isAvailableForRole?.(role) ?? true)) : [...systems.values()];
         return listed.sort((systemA, systemB) => {
@@ -389,6 +390,10 @@ export class Utils {
                 return -1;
             } else if (systemB.id === "standard") {
                 return 1;
+            } else if (factory.meshPack(systemA.id) !== factory.meshPack(systemB.id)) {
+                return factory.meshPack(systemA.id) ? -1 : 1;
+            } else if (factory.meshPack(systemA.id) && (systemA.group === "Dice So Nice!") !== (systemB.group === "Dice So Nice!")) {
+                return systemA.group === "Dice So Nice!" ? -1 : 1;
             } else if (systemA.group === systemB.group) {
                 return systemA.name.localeCompare(systemB.name);
             } else if (systemA.group === null) {

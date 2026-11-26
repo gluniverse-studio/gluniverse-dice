@@ -16,7 +16,7 @@ import {
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { DiceScene } from '../engine/DiceScene.js';
 import { DiceShapeLibrary } from '../engine/DiceShapeLibrary.js';
-import { DICE_MODELS } from '../engine/DiceModels.js';
+import { DiceMeshLibrary } from '../engine/DiceMeshLibrary.js';
 import { DiceLibrary } from '../engine/DiceLibrary.js';
 import { DiceColors, TEXTURELIST } from '../engine/DiceColors.js';
 import { DsnSettings } from '../settings/DsnSettings.js';
@@ -478,7 +478,8 @@ export class DiePictures {
 		const normal = faces?.find(face => face.value === faceValue)?.normal;
 		const view = DiePictures.VIEWS[!normal && diceobj.modelFile ? "model" : diceobj.shape] ?? DiePictures.VIEWS.default;
 		const standard = diceobj.modelFile ? this._standardGeometry(factory, diceobj.shape) : null;
-		if (!normal) return { view, standard };
+		const legacy = diceobj.modelFile ? null : this._legacySphere(factory, dicemesh, diceobj.shape, appearance);
+		if (!normal) return { view, standard, legacy };
 		const isD4 = diceobj.shape == "d4";
 		holder.quaternion.setFromUnitVectors(normal, new Vector3(0, isD4 ? -1 : 1, 0));
 		let yaw = MathUtils.degToRad(view.yaw ?? 0);
@@ -505,12 +506,32 @@ export class DiePictures {
 		if (view.tilt) holder.quaternion.premultiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), MathUtils.degToRad(view.tilt)));
 		if (view.lean) holder.quaternion.premultiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), MathUtils.degToRad(view.lean)));
 		baseline?.applyQuaternion(holder.quaternion);
-		return { view, baseline, standard };
+		return { view, baseline, standard, legacy };
+	}
+
+	//a die on another mesh is framed like the legacy die of its shape, so that all the pictures of a shape have the same size
+	_legacySphere(factory, dicemesh, shape, appearance) {
+		const mesh = factory.resolveMesh(shape, appearance);
+		const legacy = this._standardGeometry(factory, shape);
+		if (!legacy || mesh === DiceMeshLibrary.get(shape, "legacy")) return null;
+		const key = `${shape}|${mesh.name}`;
+		if (!this._shapes.has(key)) {
+			const own = factory.loadGeometry(shape, 100, mesh);
+			own.computeBoundingSphere();
+			this._shapes.set(key, own);
+		}
+		const geometry = dicemesh.geometry;
+		if (!geometry.boundingSphere) geometry.computeBoundingSphere();
+		const scale = geometry.boundingSphere.radius / this._shapes.get(key).boundingSphere.radius;
+		const sphere = legacy.boundingSphere.clone();
+		sphere.center.multiplyScalar(scale);
+		sphere.radius *= scale;
+		return { sphere, object: dicemesh };
 	}
 
 	_standardGeometry(factory, shape) {
 		if (!this._shapes.has(shape)) {
-			const geometry = DICE_MODELS[shape] ? factory.loadGeometry(shape, 100) : null;
+			const geometry = DiceMeshLibrary.get(shape, "legacy") ? factory.loadGeometry(shape, 100) : null;
 			geometry?.computeBoundingSphere();
 			this._shapes.set(shape, geometry);
 		}
@@ -558,7 +579,7 @@ export class DiePictures {
 		return up;
 	}
 
-	_frame(camera, holder, { view, baseline, standard }) {
+	_frame(camera, holder, { view, baseline, standard, legacy }) {
 		holder.updateWorldMatrix(true, true);
 		const extent = new Sphere();
 		const sphere = new Sphere();
@@ -572,7 +593,8 @@ export class DiePictures {
 			} else if (!geometry.boundingSphere) geometry.computeBoundingSphere();
 			extent.union(sphere.copy(geometry.boundingSphere).applyMatrix4(object.matrixWorld));
 		});
-		const bounds = standard ? standard.boundingSphere.clone().applyMatrix4(holder.matrixWorld) : extent;
+		const bounds = standard ? standard.boundingSphere.clone().applyMatrix4(holder.matrixWorld)
+			: legacy ? legacy.sphere.clone().applyMatrix4(legacy.object.matrixWorld) : extent;
 		extent.union(bounds);
 		const elevation = MathUtils.degToRad(view.elevation);
 		const distance = bounds.radius * 1.05 / Math.sin(MathUtils.degToRad(view.fov / 2));

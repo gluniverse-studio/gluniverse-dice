@@ -121,6 +121,18 @@ Hooks.once('diceSoNiceReady', (dice3d) => {
 });
 ```
 
+## The mesh of your dice
+
+Each dice shape (d6, d20...) has several meshes. Choose the one your dice are drawn on with `setMesh(name)`:
+
+- `legacy`: the original mesh of each shape in Dice So Nice until v6.5.0. Default.
+- `chamfered`: same shape as legacy, but better memory management and with edge blending. Recommended over legacy.
+- `rounded`: rounded edges and corners.
+
+```javascript
+pack.setMesh('rounded');
+```
+
 ## A picture for the Dice Pack list
 
 Players pick your system in the Dice Pack list of their dice settings. Give it a picture with `setPicture(path)`: players see your dice there at once, even before your 3D models are loaded.

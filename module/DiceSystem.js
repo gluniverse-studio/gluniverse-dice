@@ -55,6 +55,7 @@ export class DiceSystem extends DiceSettings {
         this._animated = false;
         this._impactSounds = null;
         this._picture = null;
+        this._mesh = null;
         this._uniforms = new Map();
 
         this._registeredProcessMaterialCallbacks = [];
@@ -115,6 +116,18 @@ export class DiceSystem extends DiceSettings {
 
     set picture(value) {
         this._picture = value;
+    }
+
+    /**
+     * Name of the mesh the dice of this system are drawn on. See setMesh
+     * @type {string|null}
+     */
+    get mesh() {
+        return this._mesh;
+    }
+
+    set mesh(value) {
+        this._mesh = value;
     }
 
     /**
@@ -206,6 +219,18 @@ export class DiceSystem extends DiceSettings {
      */
     setPicture(path) {
         this._picture = path;
+        return this;
+    }
+
+    /**
+     * Set the mesh the dice of this system are drawn on: "legacy" (the default), "chamfered" or "rounded".
+     * Every shape that has a mesh of this name uses it, the others stay on "legacy". 3D models are not changed.
+     * If this system doesn't have a die type, the Standard die shown instead is drawn on this mesh too.
+     * @param {string} name - name of the mesh, ex: "rounded"
+     * @return {DiceSystem} this system, for chaining
+     */
+    setMesh(name) {
+        this._mesh = name;
         return this;
     }
 

@@ -119,7 +119,8 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
             }
             this.libraryDie.baseAppearance.material = effectiveMaterial;
             this.libraryDie.baseAppearance.font = resolved.font || "auto";
-            this.libraryDie.baseAppearance.system = resolved.system || "standard";
+            //namedSystem first: a pack that doesn't have this die still gives its mesh
+            this.libraryDie.baseAppearance.system = resolved.namedSystem || resolved.system || "standard";
 
             //if preset has emissive maps (Spectrum, Dot), pre-populate faces with glow
             const diceobj = factory.getPresetBySystem(dieType, resolved.system || "standard");
@@ -687,6 +688,7 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
 
     _buildAppearance() {
         const base = this.libraryDie.baseAppearance;
+        const { system, namedSystem, mesh } = game.dice3d.box.dicefactory.namedPack(this.dieType, base.system);
         return {
             colorset: base.colorset || "custom",
             foreground: base.labelColor || "#FFFFFF",
@@ -696,7 +698,9 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
             texture: base.texture || "none",
             material: base.material || "plastic",
             font: base.font || "auto",
-            system: base.system || "standard",
+            system,
+            namedSystem,
+            mesh,
             systemSettings: {},
             libraryDieId: this.libraryDie.id || null
         };

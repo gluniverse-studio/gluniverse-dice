@@ -372,7 +372,9 @@ export class ShowcaseView {
 	//keyed on the look before the random colors of a theme, so a die on Fire is not built again when another die changes
 	_lookKey(type, appearance, preset, diceLibrary, tileSize) {
 		const libraryDie = this.dicefactory.findLibraryDie(appearance, diceLibrary);
-		return JSON.stringify([type, appearance, ShowcaseView._presetId(preset), ShowcaseView._standsIn(preset), libraryDie?.updatedAt ?? null, tileSize]);
+		//namedSystem is left out: it changes nothing in what is built (its mesh does, and stays in the key)
+		const { namedSystem, ...look } = appearance;
+		return JSON.stringify([type, look, ShowcaseView._presetId(preset), ShowcaseView._standsIn(preset), libraryDie?.updatedAt ?? null, tileSize]);
 	}
 
 	async _build(type, appearance, preset, diceLibrary, tileSize) {

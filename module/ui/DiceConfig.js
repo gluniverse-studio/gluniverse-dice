@@ -2211,7 +2211,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             const type = element.dataset.dicetype;
             if (type == "global") return;
             for (const option of element.options) {
-                if (option.value && option.value != "standard" && this.diceFactory.systems.has(option.value) && !this.diceFactory.packDie(type, option.value)?.makes)
+                if (option.value && option.value != "standard" && this.diceFactory.systems.has(option.value) && !this.diceFactory.packDie(type, option.value)?.offered)
                     option.disabled = true;
             }
         });

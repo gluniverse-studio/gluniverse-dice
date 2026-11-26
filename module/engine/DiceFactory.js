@@ -1,8 +1,10 @@
 import {DicePreset, D4_TRIPLET_VALUES} from './DicePreset.js';
 import {BASE_PRESETS_LIST, EXTRA_PRESETS_LIST} from './DiceDefaultPresets.js';
 import {DiceColors, DICE_SCALE, COLORSETS} from './DiceColors.js';
-import {DICE_MODELS} from './DiceModels.js';
 import {DiceShapeLibrary} from './DiceShapeLibrary.js';
+import {DiceLayout} from './DiceLayout.js';
+import {DicePainter} from './DicePainter.js';
+import {DiceMeshLibrary} from './DiceMeshLibrary.js';
 import {DiceMaterial} from '../DiceMaterial.js';
 import {DiceSystem} from '../DiceSystem.js';
 import {DiceLibrary} from './DiceLibrary.js';
@@ -32,7 +34,6 @@ import {
 	CanvasTexture,
 	SRGBColorSpace,
 	DoubleSide,
-	BufferGeometryLoader,
 	Texture,
 	LinearFilter,
 	NoColorSpace
@@ -42,6 +43,8 @@ export class DiceFactory {
 
 	//static: the factory is rebuilt, but the images are only loaded once, by addMaterial
 	static materialImages = new Map();
+
+	static painter = DicePainter;
 
 	static COLOR_FIELDS = ["labelColor", "diceColor", "outlineColor", "edgeColor"];
 	static REACH_FIELDS = ["colorset", "texture", "material", "font", ...DiceFactory.COLOR_FIELDS];
@@ -78,11 +81,12 @@ export class DiceFactory {
 
 		this.systems = new Map();
 		this.roleRegistry = new DiceRoleRegistry();
-		this.systems.set("standard", new DiceSystem("standard", game.i18n.localize("DICESONICE.System.Standard"), "default"));
-		this.systems.set("spectrum", new DiceSystem("spectrum", game.i18n.localize("DICESONICE.System.SpectrumDice"), "default", "Dice So Nice!"));
-		this.systems.set("foundry_vtt", new DiceSystem("foundry_vtt", game.i18n.localize("DICESONICE.System.FoundryVTT"), "default", "Dice So Nice!"));
-		this.systems.set("dot", new DiceSystem("dot", game.i18n.localize("DICESONICE.System.Dot"), "default", "Dice So Nice!"));
-		this.systems.set("dot_b", new DiceSystem("dot_b", game.i18n.localize("DICESONICE.System.DotBlack"), "default", "Dice So Nice!"));
+		this.systems.set("standard", new DiceSystem("standard", game.i18n.localize("DICESONICE.System.Standard"), "default").setMesh("chamfered"));
+		this.systems.set("rounded", new DiceSystem("rounded", game.i18n.localize("DICESONICE.System.Rounded"), "default", "Dice So Nice!").setMesh("rounded"));
+		this.systems.set("spectrum", new DiceSystem("spectrum", game.i18n.localize("DICESONICE.System.SpectrumDice"), "default", "Dice So Nice!").setMesh("chamfered"));
+		this.systems.set("foundry_vtt", new DiceSystem("foundry_vtt", game.i18n.localize("DICESONICE.System.FoundryVTT"), "default", "Dice So Nice!").setMesh("chamfered"));
+		this.systems.set("dot", new DiceSystem("dot", game.i18n.localize("DICESONICE.System.Dot"), "default", "Dice So Nice!").setMesh("chamfered"));
+		this.systems.set("dot_b", new DiceSystem("dot_b", game.i18n.localize("DICESONICE.System.DotBlack"), "default", "Dice So Nice!").setMesh("chamfered"));
 
 		//load all the systems
 		for(let [id, system] of this.systems){
@@ -1006,11 +1010,15 @@ export class DiceFactory {
 		return diceobj;
 	}
 
+	resolveMesh(shape, appearance){
+		return DiceMeshLibrary.get(shape, appearance.mesh ?? this.systems.get(appearance.system)?.mesh) ?? DiceMeshLibrary.get(shape, "legacy");
+	}
+
 	packDie(type, system){
 		const standard = this.getPresetBySystem(type, "standard");
 		if(!standard)
 			return null;
-		const preset = system != "standard" && this.systems.get(system)?.dice.has(type) ? this.getPresetBySystem(type, system) : standard;
+		const preset = this.getPresetBySystem(type, this.namedPack(type, system).system);
 		const makes = system != "standard" && preset.system == system;
 		const drawn = preset.modelFile && preset.failed ? standard : preset;
 		const fields = new Set(drawn.modelFile ? [] : DiceFactory.REACH_FIELDS);
@@ -1023,7 +1031,13 @@ export class DiceFactory {
 		}
 		if(drawn.font)
 			fields.delete("font");
-		return {preset, makes, fixed: makes && !!(preset.modelFile || preset.colorset), fields};
+		const offered = makes || (this.meshPack(system) && !drawn.modelFile && !!DiceMeshLibrary.get(drawn.shape, this.systems.get(system).mesh));
+		return {preset, makes, fixed: makes && !!(preset.modelFile || preset.colorset), fields, offered};
+	}
+
+	meshPack(system){
+		const pack = this.systems.get(system);
+		return !!pack?.mesh && !pack.dice.size;
 	}
 
 	lookFields(type, {system = "standard", libraryDieId = null, own = null} = {}){
@@ -1086,10 +1100,12 @@ export class DiceFactory {
 		//their own mesh, and a registered shape has no standard geometry to build
 		let geom = null;
 		if(!diceobj.modelFile){
-			geom = this.geometries[diceobj.shape+scopedScale];
+			const mesh = this.resolveMesh(diceobj.shape, appearance);
+			const geometryKey = diceobj.shape+mesh?.name+scopedScale;
+			geom = this.geometries[geometryKey];
 			if(!geom) {
-				geom = await this.createGeometry(diceobj.shape, diceobj.scale, scopedScale);
-				this.geometries[diceobj.shape+scopedScale] = geom;
+				geom = await this.createGeometry(diceobj.shape, diceobj.scale, scopedScale, mesh);
+				this.geometries[geometryKey] = geom;
 			}
 			if (!geom) return null;
 		}
@@ -1261,6 +1277,9 @@ export class DiceFactory {
 		//If the texture is an array of texture (for random face texture), we look at the first element to determine the faces material and the edge texture
 		let dice_texture = Array.isArray(materialData.texture) ? materialData.texture[0] : materialData.texture;
 
+		const isHeritedFromShape = ["d3","d5","d7"].includes(diceobj.type) || (diceobj.type == "df"&&diceobj.shape == "d6");
+		const layout = DiceMeshLibrary.get(diceobj.shape, materialData.mesh).layout(labels.length, diceobj.values.length, isHeritedFromShape, tileSize ?? 256);
+
 		var mat;
 		let materialSelected = this.material_options[materialData.material] ? this.material_options[materialData.material] : this.material_options["plastic"];
 		if(!this.realisticLighting){
@@ -1289,10 +1308,10 @@ export class DiceFactory {
 			if(materialSelected.scopedOptions.envMap)
 				mat.envMap = scopedTextureCache.textureCube;
 			if(materialSelected.scopedOptions.roughnessMap)
-				mat.roughnessMap = scopedTextureCache[materialSelected.scopedOptions.roughnessMap];
+				mat.roughnessMap = DicePainter.materialMap(scopedTextureCache, materialSelected.scopedOptions.roughnessMap, layout);
 			if(materialSelected.scopedOptions.metalnessMap)
-				mat.metalnessMap = scopedTextureCache[materialSelected.scopedOptions.metalnessMap];
-			const materialNormalTex = scopedTextureCache[materialSelected.scopedOptions.normalMap];
+				mat.metalnessMap = DicePainter.materialMap(scopedTextureCache, materialSelected.scopedOptions.metalnessMap, layout);
+			const materialNormalTex = DicePainter.materialMap(scopedTextureCache, materialSelected.scopedOptions.normalMap, layout);
 			if(materialNormalTex) {
 				mat.normalMap = materialNormalTex;
 				mat.userData.hasMaterialNormalMap = true;
@@ -1324,21 +1343,12 @@ export class DiceFactory {
 
 		let canvasEmissive = document.createElement("canvas");
 		let contextEmissive = canvasEmissive.getContext("2d");
-		
-		let labelsTotal = labels.length;
-		let isHeritedFromShape = ["d3","d5","d7"].includes(diceobj.type) || (diceobj.type == "df"&&diceobj.shape == "d6");
-		if(isHeritedFromShape){
-			labelsTotal = labelsTotal*2 -2;
-			if(diceobj.shape == "d2" || diceobj.shape == "d10")
-				labelsTotal += 1;
-		}
 
-		let texturesPerLine = Math.ceil(Math.sqrt(labelsTotal));
-		//the uvs of the dice models are fractions of this canvas: another tile size must be 256 divided by a power of two, so the canvas is divided by the same number
-		let sizeTexture = tileSize ?? 256;
-		let ts = this.calc_texture_size(Math.sqrt(labelsTotal)*sizeTexture, true);
-		
-		canvas.width = canvas.height = canvasBump.width = canvasBump.height = canvasEmissive.width = canvasEmissive.height = ts;
+		if(layout.smooth)
+			mat.flatShading = false;
+
+		canvas.width = canvasBump.width = canvasEmissive.width = layout.width;
+		canvas.height = canvasBump.height = canvasEmissive.height = layout.height;
 		//on d4 the editor stores overrides keyed by the click-reported die value, and the
 		//glTF atlas UV maps tile N-1 onto the physical face whose click reports value N.
 		//so shapeFace doubles as the lookup key directly - no faceValues translation needed.
@@ -1380,54 +1390,36 @@ export class DiceFactory {
 			return { faceMaterialData, faceFont, faceLabels };
 		};
 
-		let x = 0;
-		let y = 0;
-		let texturesOnThisLine = 0;
-		let shapeFace = 0; // 1-based shape face counter
-		const edgeOffset = labels.length - diceobj.values.length;
-		for (var i = 0; i < labels.length; ++i) {
-			if(texturesOnThisLine == texturesPerLine){
-				y += sizeTexture;
-				x = 0;
-				texturesOnThisLine = 0;
-			}
-
-			if(i < edgeOffset)//edge
-			{
+		let rank = 0;
+		const plan = layout.packed ? DicePainter.plan(materialData.mesh + diceobj.shape + layout.tileSize, layout) : null;
+		const faces = layout.faces.map((face, i) => ({ ...face, ...plan?.faces[i], shapeFace: face.edge ? 0 : ++rank }));
+		for (const face of faces) {
+			let look;
+			if (face.edge) {
 				//if the texture is fully opaque, we do not use it for edge
-				let texture = {name:"none"};
-				if(dice_texture.composite != "source-over")
-					texture = dice_texture;
-				this.createTextMaterial(context, contextBump, contextEmissive, x, y, sizeTexture, diceobj, labels, font, i, texture, materialData);
+				look = { faceMaterialData: materialData, faceFont: font, faceLabels: labels, texture: dice_texture.composite != "source-over" ? dice_texture : {name:"none"} };
+			} else {
+				look = resolveOverride(face.label, face.shapeFace);
+				look.texture = look.faceMaterialData.texture || materialData.texture;
 			}
-			else
-			{
-				shapeFace++;
-				const { faceMaterialData, faceFont, faceLabels } = resolveOverride(i, shapeFace);
-				let faceTexture = faceMaterialData.texture || materialData.texture;
-				this.createTextMaterial(context, contextBump, contextEmissive, x, y, sizeTexture, diceobj, faceLabels, faceFont, i, faceTexture, faceMaterialData);
-			}
-			texturesOnThisLine++;
-			x += sizeTexture;
+			const data = look.faceMaterialData;
+			look.backcolor = face.label > 0 ? data.background : data.edge != "" ? data.edge : data.background;
+			look.drawn = look.faceLabels[face.label] !== undefined;
+			if (look.drawn && Array.isArray(look.texture))
+				look.texture = look.texture[Math.floor(Math.random() * look.texture.length)];
+			face.look = look;
 		}
 
-		//inherited shapes: draw repeated face tiles with per-face overrides
-		if(isHeritedFromShape){
-			let startI = 2;
-			if(diceobj.shape == "d2" || diceobj.shape == "d10")
-				startI = 1;
-			for(i=startI;i<labels.length;i++){
-				if(texturesOnThisLine == texturesPerLine){
-					y += sizeTexture;
-					x = 0;
-					texturesOnThisLine = 0;
-				}
-				shapeFace++;
-				const { faceMaterialData, faceFont, faceLabels } = resolveOverride(i, shapeFace);
-				let faceTexture = faceMaterialData.texture || materialData.texture;
-				this.createTextMaterial(context, contextBump, contextEmissive, x, y, sizeTexture, diceobj, faceLabels, faceFont, i, faceTexture, faceMaterialData);
-				texturesOnThisLine++;
-				x += sizeTexture;
+		const labelsOf = face => this.createTextMaterial(context, contextBump, contextEmissive, layout, face, diceobj, face.look.faceLabels, face.look.faceFont, face.look.faceMaterialData);
+		const backgroundOf = face => this._paintBackground(context, contextBump, contextEmissive, face, diceobj, face.look.faceLabels);
+		if (layout.packed) {
+			DicePainter.paint([context, contextBump, contextEmissive], layout, plan, faces, { colour: materialData.background, background: backgroundOf, labels: labelsOf });
+		} else {
+			//on legacy, each tile is fully drawn before the next one: what an image draws past its tile stays under the tiles drawn after it. Changing the order changes the look of existing dice
+			for (const face of faces.filter(face => face.look.drawn)) {
+				this._paintTile(context, contextBump, contextEmissive, face);
+				backgroundOf(face);
+				labelsOf(face);
 			}
 		}
 
@@ -1524,30 +1516,13 @@ export class DiceFactory {
 						ctxGlow.fillStyle = "#000000";
 						ctxGlow.fillRect(0, 0, canvasGlow.width, canvasGlow.height);
 
-						//replay tile layout to match shape face indices to tile positions
-						let gx = 0, gy = 0, gCount = 0, gShapeFace = 0;
-						for(let gi = 0; gi < labels.length; gi++) {
-							if(gCount == texturesPerLine) { gy += sizeTexture; gx = 0; gCount = 0; }
-							if(gi >= edgeOffset) {
-								gShapeFace++;
-								if(glowFaces.has(String(gShapeFace))) {
-									ctxGlow.drawImage(canvasEmissive, gx, gy, sizeTexture, sizeTexture, gx, gy, sizeTexture, sizeTexture);
-								}
-							}
-							gCount++;
-							gx += sizeTexture;
-						}
-						if(isHeritedFromShape) {
-							let startI = 2;
-							if(diceobj.shape == "d2" || diceobj.shape == "d10") startI = 1;
-							for(let gi = startI; gi < labels.length; gi++) {
-								if(gCount == texturesPerLine) { gy += sizeTexture; gx = 0; gCount = 0; }
-								gShapeFace++;
-								if(glowFaces.has(String(gShapeFace))) {
-									ctxGlow.drawImage(canvasEmissive, gx, gy, sizeTexture, sizeTexture, gx, gy, sizeTexture, sizeTexture);
-								}
-								gCount++;
-								gx += sizeTexture;
+						//the frames of a packed layout overlap, so we copy the islands
+						for(const face of faces) {
+							if(face.shapeFace && glowFaces.has(String(face.shapeFace))) {
+								ctxGlow.save();
+								DiceLayout.clip(ctxGlow, layout.packed ? face.fill : face.island);
+								ctxGlow.drawImage(canvasEmissive, 0, 0);
+								ctxGlow.restore();
 							}
 						}
 
@@ -1576,7 +1551,9 @@ export class DiceFactory {
 					const packedTex = scopedTextureCache[materialSelected.scopedOptions.metalnessMap];
 					if(packedTex?.image) {
 						const frame = scopedTextureCache._atlasFrames?.[materialSelected.scopedOptions.metalnessMap];
-						if (frame) {
+						if (layout.packed) {
+							DicePainter.fillMaterialMap(mCtx, scopedTextureCache, materialSelected.scopedOptions.metalnessMap, layout);
+						} else if (frame) {
 							mCtx.drawImage(packedTex.image, frame.x, frame.y, frame.w, frame.h, 0, 0, metalnessCanvas.width, metalnessCanvas.height);
 						} else {
 							mCtx.drawImage(packedTex.image, 0, 0, metalnessCanvas.width, metalnessCanvas.height);
@@ -1665,20 +1642,86 @@ export class DiceFactory {
 		ctx.drawImage(this._compositeOffscreen, 0, 0, dw, dh, dx, dy, dw, dh);
 	}
 
-	createTextMaterial(context, contextBump, contextEmissive, x, y, ts, diceobj, labels, font, index, texture, materialData) {
+	_paintTile(context, contextBump, contextEmissive, face) {
+		const { texture, backcolor } = face.look;
+		const contexts = [context, contextBump, contextEmissive];
+		for (const ctx of contexts) {
+			ctx.save();
+			DiceLayout.clip(ctx, face.island);
+		}
+		context.fillStyle = backcolor;
+		context.fillRect(...face.frame);
+		contextBump.fillStyle = "#FFFFFF";
+		contextBump.fillRect(...face.frame);
+		contextEmissive.fillStyle = "#000000";
+		contextEmissive.fillRect(...face.frame);
+		if (DicePainter.textured(texture)) {
+			DicePainter.texture(context, texture, face, false);
+			if (texture.bump != '')
+				DicePainter.picture(contextBump, texture.bump, face, false);
+		}
+		for (const ctx of contexts)
+			ctx.restore();
+	}
+
+	_paintBackground(context, contextBump, contextEmissive, face, diceobj, labels) {
+		const d4 = diceobj.shape == 'd4';
+		const edgeOffset = (d4 ? labels.length : diceobj.labels.length) - diceobj.values.length;
+		if (face.label < edgeOffset)
+			return;
+		const faceIndex = face.label - edgeOffset;
+		const of = list => d4 ? list[0]?.[0]?.[faceIndex] : list[0]?.[faceIndex];
+		const bkgBump = of(diceobj.bumps);
+		const bkgLabel = of(diceobj.labels);
+		const bkgEmissive = of(diceobj.emissiveMaps);
+		const [x, y, w, h] = face.frame;
+		const contexts = [context, contextBump, contextEmissive];
+		for (const ctx of contexts) {
+			ctx.save();
+			DiceLayout.clip(ctx, face.island);
+		}
+		if (bkgBump && bkgBump.source instanceof HTMLImageElement) {
+			contextBump.drawImage(bkgBump.source, bkgBump.frame.x, bkgBump.frame.y, bkgBump.frame.w, bkgBump.frame.h, x, y, w, h);
+		}
+		const pictured = bkgLabel && bkgLabel.source instanceof HTMLImageElement;
+		if (pictured) {
+			this.applyCompositeDrawImage(context, bkgLabel.source, bkgLabel.frame, x, y, w, h, face.look.faceMaterialData.backgroundComposite, face.look.backcolor);
+		}
+		if (bkgEmissive && bkgEmissive.source instanceof HTMLImageElement) {
+			contextEmissive.drawImage(bkgEmissive.source, bkgEmissive.frame.x, bkgEmissive.frame.y, bkgEmissive.frame.w, bkgEmissive.frame.h, x, y, w, h);
+		}
+		for (const ctx of contexts)
+			ctx.restore();
+		return pictured;
+	}
+
+	createTextMaterial(context, contextBump, contextEmissive, layout, face, diceobj, labels, font, materialData) {
+		const index = face.label;
 		if (labels[index] === undefined) return null;
 
+		const contexts = [context, contextBump, contextEmissive];
+		const ts = layout.tileSize;
+		const [x, y, w, h] = layout.packed ? [0, 0, ts, ts] : face.frame;
+		//canvas shadows ignore the transform: we scale the offset and the blur manually
+		let shadowScale = [1, 1];
+		if (layout.packed) {
+			const [fx, fy, fw, fh] = face.frame;
+			const f = layout.labelFactor;
+			shadowScale = [fw / ts * f, fh / ts * f];
+			for (const ctx of contexts) {
+				ctx.save();
+				DiceLayout.clip(ctx, face.island);
+				ctx.transform(shadowScale[0], 0, 0, shadowScale[1], fx + fw * (1 - f) / 2, fy + fh * (1 - f) / 2);
+			}
+		}
 		const FA_PRO_FAMILY = '"Font Awesome 7 Pro"';
-		const tileScale = ts / 256;
+		const tileScale = h / 256;
 		const buildFontStr = (size, type) => (type === FA_PRO_FAMILY ? '900 ' : '') + size + 'pt ' + type;
 
 		let forecolor = materialData.foreground;
 		let outlinecolor = materialData.outline;
-		let backcolor = index > 0 ? materialData.background : materialData.edge != "" ? materialData.edge:materialData.background;
+		let backcolor = face.look.backcolor;
 
-		if(Array.isArray(texture))
-			texture = texture[Math.floor(Math.random() * texture.length)];
-		
 		let text = labels[index];
 		let bump = diceobj.bumps[index];
 		if (diceobj.shape == 'd4') {
@@ -1689,42 +1732,6 @@ export class DiceFactory {
 			: diceobj.emissiveMaps[index];
 		let isTexture = false;
 		let margin = 1.0;
-
-		// create color
-		context.fillStyle = backcolor;
-		context.fillRect(x, y, ts, ts);
-
-		contextBump.fillStyle = "#FFFFFF";
-		contextBump.fillRect(x, y, ts, ts);
-
-		contextEmissive.fillStyle = "#000000";
-		contextEmissive.fillRect(x, y, ts, ts);
-
-		//context.rect(x, y, ts, ts);
-		//context.stroke();
-
-		//create underlying texture
-		if (texture.name != '' && texture.name != 'none') {
-			context.save();
-			context.beginPath();
-			context.rect(x,y,ts,ts);
-			context.clip();
-			if (texture.composite === 'hueshift') {
-				const hsl = DiceColors.hexToHSL(backcolor);
-				const saturate = 0.5 + hsl.s * 1.5;
-				const brightness = 0.5 + hsl.l;
-				context.filter = `hue-rotate(${hsl.h}deg) saturate(${saturate}) brightness(${brightness})`;
-				context.globalCompositeOperation = 'source-over';
-			} else {
-				context.globalCompositeOperation = texture.composite || 'source-over';
-			}
-			context.drawImage(texture.texture.source, texture.texture.frame.x, texture.texture.frame.y, texture.texture.frame.w, texture.texture.frame.h, x, y, ts, ts);
-			context.restore();
-			
-			if (texture.bump != '') {
-				contextBump.drawImage(texture.bump.source, texture.bump.frame.x, texture.bump.frame.y, texture.bump.frame.w, texture.bump.frame.h, x, y, ts, ts);
-			}
-		}
 
 		// create text
 		context.globalCompositeOperation = 'source-over';
@@ -1740,24 +1747,6 @@ export class DiceFactory {
 		if (diceobj.shape !== 'd4') {
 			if(materialData.isGhost && labels[index] != "")
 				text = "?";
-			
-			//apply background textures (faces only; edge tiles are at index < edgeOffset)
-			const edgeOffset = diceobj.labels.length - diceobj.values.length;
-			if (index >= edgeOffset) {
-				const faceIndex = index - edgeOffset;
-				const bkgBump = diceobj.bumps[0]?.[faceIndex];
-				const bkgLabel = diceobj.labels[0]?.[faceIndex];
-				const bkgEmissive = diceobj.emissiveMaps[0]?.[faceIndex];
-				if (bkgBump && bkgBump.source instanceof HTMLImageElement) {
-					contextBump.drawImage(bkgBump.source, bkgBump.frame.x, bkgBump.frame.y, bkgBump.frame.w, bkgBump.frame.h, x, y, ts, ts);
-				}
-				if (bkgLabel && bkgLabel.source instanceof HTMLImageElement) {
-					this.applyCompositeDrawImage(context, bkgLabel.source, bkgLabel.frame, x, y, ts, ts, materialData.backgroundComposite, backcolor);
-				}
-				if (bkgEmissive && bkgEmissive.source instanceof HTMLImageElement) {
-					contextEmissive.drawImage(bkgEmissive.source, bkgEmissive.frame.x, bkgEmissive.frame.y, bkgEmissive.frame.w, bkgEmissive.frame.h, x, y, ts, ts);
-				}
-			}
 
 			//custom texture face
 			if(text.source instanceof HTMLImageElement){
@@ -1772,31 +1761,30 @@ export class DiceFactory {
 					const scale = (materialData.labelImageScale ?? 100) / 100;
 					const flip = materialData.labelImageFlip || false;
 					const vpos = (materialData.labelImagePosition ?? 50) / 100;
-					const drawSize = ts * scale;
-					const dx = x + (ts - drawSize) / 2;
+					const drawWidth = w * scale;
+					const drawHeight = h * scale;
+					const dx = x + (w - drawWidth) / 2;
 					//vpos 0=shifted up, 0.5=centered, 1=shifted down
-					const maxOffset = ts / 2;
-					const dy = y + (ts - drawSize) / 2 + (vpos - 0.5) * 2 * maxOffset;
+					const maxOffset = h / 2;
+					const dy = y + (h - drawHeight) / 2 + (vpos - 0.5) * 2 * maxOffset;
 					const drawImg = (ctx, src, compositeMode, compositeColor) => {
 						ctx.save();
-						ctx.beginPath();
-						ctx.rect(x, y, ts, ts);
-						ctx.clip();
+						DiceLayout.clip(ctx, face.island);
 						if(flip) {
-							ctx.translate(0, y + ts);
+							ctx.translate(0, y + h);
 							ctx.scale(1, -1);
 							if (compositeMode) {
-								this.applyCompositeDrawImage(ctx, src.source, src.frame, dx, y + ts - dy - drawSize, drawSize, drawSize, compositeMode, compositeColor);
+								this.applyCompositeDrawImage(ctx, src.source, src.frame, dx, y + h - dy - drawHeight, drawWidth, drawHeight, compositeMode, compositeColor);
 							} else {
 								ctx.drawImage(src.source, src.frame.x, src.frame.y, src.frame.w, src.frame.h,
-									dx, y + ts - dy - drawSize, drawSize, drawSize);
+									dx, y + h - dy - drawHeight, drawWidth, drawHeight);
 							}
 						} else {
 							if (compositeMode) {
-								this.applyCompositeDrawImage(ctx, src.source, src.frame, dx, dy, drawSize, drawSize, compositeMode, compositeColor);
+								this.applyCompositeDrawImage(ctx, src.source, src.frame, dx, dy, drawWidth, drawHeight, compositeMode, compositeColor);
 							} else {
 								ctx.drawImage(src.source, src.frame.x, src.frame.y, src.frame.w, src.frame.h,
-									dx, dy, drawSize, drawSize);
+									dx, dy, drawWidth, drawHeight);
 							}
 						}
 						ctx.restore();
@@ -1806,74 +1794,44 @@ export class DiceFactory {
 					if(emissive) drawImg(contextEmissive, emissive);
 				} else if (diceobj.labelScale) {
 					//preset-level opt-in scaling for custom presets registered via addDicePreset
-					const textureSize = ts * diceobj.labelScale;
-					const dx = x + ts/2 - textureSize/2;
-					const dy = y + ts/2 - textureSize/2;
-					this.applyCompositeDrawImage(context, text.source, text.frame, dx, dy, textureSize, textureSize, materialData.labelComposite, forecolor);
+					const textureWidth = w * diceobj.labelScale;
+					const textureHeight = h * diceobj.labelScale;
+					const dx = x + w/2 - textureWidth/2;
+					const dy = y + h/2 - textureHeight/2;
+					this.applyCompositeDrawImage(context, text.source, text.frame, dx, dy, textureWidth, textureHeight, materialData.labelComposite, forecolor);
 					if(bump)
-						contextBump.drawImage(bump.source, bump.frame.x, bump.frame.y, bump.frame.w, bump.frame.h, dx, dy, textureSize, textureSize);
+						contextBump.drawImage(bump.source, bump.frame.x, bump.frame.y, bump.frame.w, bump.frame.h, dx, dy, textureWidth, textureHeight);
 					if(emissive)
-						contextEmissive.drawImage(emissive.source, emissive.frame.x, emissive.frame.y, emissive.frame.w, emissive.frame.h, dx, dy, textureSize, textureSize);
+						contextEmissive.drawImage(emissive.source, emissive.frame.x, emissive.frame.y, emissive.frame.w, emissive.frame.h, dx, dy, textureWidth, textureHeight);
 				} else {
-					this.applyCompositeDrawImage(context, text.source, text.frame, x, y, ts, ts, materialData.labelComposite, forecolor);
+					this.applyCompositeDrawImage(context, text.source, text.frame, x, y, w, h, materialData.labelComposite, forecolor);
 					if(bump)
-						contextBump.drawImage(bump.source, bump.frame.x, bump.frame.y, bump.frame.w, bump.frame.h,x,y,ts,ts);
+						contextBump.drawImage(bump.source, bump.frame.x, bump.frame.y, bump.frame.w, bump.frame.h,x,y,w,h);
 					if(emissive)
-						contextEmissive.drawImage(emissive.source, emissive.frame.x, emissive.frame.y, emissive.frame.w, emissive.frame.h,x,y,ts,ts);
+						contextEmissive.drawImage(emissive.source, emissive.frame.x, emissive.frame.y, emissive.frame.w, emissive.frame.h,x,y,w,h);
 				}
 			}
 			else{
 				//clip text to face tile so it doesn't bleed into neighbours
 				context.save();
-				context.beginPath();
-				context.rect(x, y, ts, ts);
-				context.clip();
+				DiceLayout.clip(context, face.island);
 				contextBump.save();
-				contextBump.beginPath();
-				contextBump.rect(x, y, ts, ts);
-				contextBump.clip();
+				DiceLayout.clip(contextBump, face.island);
 				contextEmissive.save();
-				contextEmissive.beginPath();
-				contextEmissive.rect(x, y, ts, ts);
-				contextEmissive.clip();
+				DiceLayout.clip(contextEmissive, face.island);
 
 				//faux-engraved look: shadow only affects fillText/strokeText on the bump canvas
 				contextBump.shadowColor = "#000000";
-				contextBump.shadowOffsetX = tileScale;
-				contextBump.shadowOffsetY = tileScale;
-				contextBump.shadowBlur = 3 * tileScale;
+				contextBump.shadowOffsetX = tileScale * shadowScale[0];
+				contextBump.shadowOffsetY = tileScale * shadowScale[1];
+				contextBump.shadowBlur = 3 * tileScale * (shadowScale[0] + shadowScale[1]) / 2;
 
-				let fontsize = ts / (1 + 2 * margin);
-				let textstarty = (ts / 2);
-				let textstartx = (ts / 2);
+				let fontsize = h / (1 + 2 * margin);
+				let textstarty = h * layout.metrics.textY;
+				let textstartx = (w / 2);
 
 				if(font.scale)
 					fontsize *= font.scale;
-
-				//Needed for every fonts
-				switch(diceobj.shape){
-					case 'd10':
-						textstarty = textstartx*1.3;
-						break
-					case 'd14':
-						textstarty = textstartx*1.4;
-						break
-					case 'd16':
-						textstarty = textstartx*1.4;
-						break
-					case 'd8':
-						textstarty = textstarty*1.1;
-						break;
-					case 'd12':
-						textstarty = textstarty*1.08;
-						break;
-					case 'd20':
-						textstarty = textstartx*1.2;
-						break;
-					case 'd6':
-						textstarty = textstarty*1.1;
-						break;
-				}
 
 				let fontStr = buildFontStr(fontsize, font.type);
 				context.font = fontStr;
@@ -1905,9 +1863,7 @@ export class DiceFactory {
 					lineHeight = textMetrics.lineHeight;
 					if(textlines[0]!=""){
 						textstarty -= (lineHeight * textlines.length) / 2;
-						//On a D12, we add a little padding because it looks better to human eyes even tho it's not really the center anymore
-						if(diceobj.shape == "d12")
-							textstarty = textstarty *1.08;
+						textstarty = textstarty * layout.metrics.multilineY;
 					}
 					else
 						textlines.shift();
@@ -1960,9 +1916,9 @@ export class DiceFactory {
 
 		} else {
 
-			var hw = (ts / 2);
-			var hh = (ts / 2);
-			const baseFontSize = (ts / 128 * 24);
+			var hw = (w / 2);
+			var hh = (h / 2);
+			const baseFontSize = (h / 128 * 24);
 			let fontsize = baseFontSize;
 			if(font.scale)
 				fontsize *= font.scale;
@@ -1989,59 +1945,23 @@ export class DiceFactory {
 				return !!materialData.baseEmissive;
 			};
 
-			//clip d4 face tile so vertex labels and backgrounds don't bleed into neighbours
+			//clip d4 face tile so vertex labels don't bleed into neighbours
 			context.save();
-			context.beginPath();
-			context.rect(x, y, ts, ts);
-			context.clip();
+			DiceLayout.clip(context, face.island);
 			contextBump.save();
-			contextBump.beginPath();
-			contextBump.rect(x, y, ts, ts);
-			contextBump.clip();
+			DiceLayout.clip(contextBump, face.island);
 			contextEmissive.save();
-			contextEmissive.beginPath();
-			contextEmissive.rect(x, y, ts, ts);
-			contextEmissive.clip();
-
-			//d4 background draw: same edgeOffset convention as non-d4, but derived from the
-			//row structure (labels is diceobj.labels[0], a 6-slot row: [bgArr, placeholder, t1..t4])
-			const d4EdgeOffset = labels.length - diceobj.values.length;
-			if (index >= d4EdgeOffset) {
-				const faceIndex = index - d4EdgeOffset;
-				const bkgBump = diceobj.bumps[0]?.[0]?.[faceIndex];
-				const bkgLabel = diceobj.labels[0]?.[0]?.[faceIndex];
-				const bkgEmissive = diceobj.emissiveMaps[0]?.[0]?.[faceIndex];
-				if (bkgBump && bkgBump.source instanceof HTMLImageElement) {
-					contextBump.drawImage(bkgBump.source, bkgBump.frame.x, bkgBump.frame.y, bkgBump.frame.w, bkgBump.frame.h,x,y,ts,ts);
-				}
-				if (bkgLabel && bkgLabel.source instanceof HTMLImageElement) {
-					this.applyCompositeDrawImage(context, bkgLabel.source, bkgLabel.frame, x, y, ts, ts, materialData.backgroundComposite, backcolor);
-				}
-				if (bkgEmissive && bkgEmissive.source instanceof HTMLImageElement) {
-					contextEmissive.drawImage(bkgEmissive.source, bkgEmissive.frame.x, bkgEmissive.frame.y, bkgEmissive.frame.w, bkgEmissive.frame.h,x,y,ts,ts);
-				}
-			}
+			DiceLayout.clip(contextEmissive, face.island);
 
 			//draw the numbers
-			let wShift = 1;
-			let hShift = 1;
+			const { corners, cornerOffset } = layout.metrics;
 			if (index > 0) {
 				for (let i=0;i<text.length;i++) {
 					if(materialData.isGhost)
 						text[i] = "?";
-					switch(i){
-						case 0:
-							hShift = 1.13;
-							break;
-						case 1:
-							hShift=0.87;
-							wShift=1.13;
-							break;
-						case 2:
-							wShift = 0.87;
-					}
+					const [wShift, hShift] = corners[Math.min(i, corners.length - 1)];
 					let destX = hw*wShift+x;
-					let destY = (hh - ts * 0.3)*hShift+y;
+					let destY = (hh - h * cornerOffset)*hShift+y;
 
 					//d4 per-vertex override lookup: font, image options, glow gating.
 					//overrides are keyed by the value the vertex originally shows, so every
@@ -2067,7 +1987,7 @@ export class DiceFactory {
 					//custom texture face
 					if(text[i].source instanceof HTMLImageElement){
 						isTexture = true;
-						let baseTextureSize = 60 / (text[i].frame.w / ts);
+						let baseTextureSize = 60 / (text[i].frame.w / h);
 						if (diceobj.labelScale) {
 							baseTextureSize = 120 * diceobj.labelScale * tileScale;
 						}
@@ -2081,7 +2001,7 @@ export class DiceFactory {
 							if (vertexOv.labelImageFlip) flipImg = true;
 							if (vertexOv.labelImagePosition !== undefined) {
 								//0 = pulled toward vertex, 0.5 = default, 1 = pushed toward face center
-								vOffset = ((vertexOv.labelImagePosition ?? 50) / 100 - 0.5) * (ts / 2);
+								vOffset = ((vertexOv.labelImagePosition ?? 50) / 100 - 0.5) * (h / 2);
 							}
 						}
 						const textureSize = baseTextureSize * scaleFactor;
@@ -2172,6 +2092,16 @@ export class DiceFactory {
 			contextBump.restore();
 			contextEmissive.restore();
 		}
+		if (layout.packed) {
+			for (const ctx of contexts)
+				ctx.restore();
+		}
+	}
+
+	namedPack(type, system){
+		const namedSystem = this.systems.has(system) ? system : "standard";
+		const pack = this.systems.get(namedSystem);
+		return {namedSystem, system: pack.dice.has(type) ? namedSystem : "standard", mesh: pack.mesh ?? "legacy"};
 	}
 
 	getAppearanceForDice(appearances, dicetype, dicenotation = null, roleContext = null){
@@ -2212,17 +2142,12 @@ export class DiceFactory {
 		};
 		const slotMaterial = appearance.material;
 
+		const pack = this.namedPack(dicetype, appearance.system);
+		let named = pack.namedSystem;
+
 		//Merge with the default systemSettings to aply default values
-		if(!this.systems.has(appearance.system))
-			appearance.system = "standard";
-
-		const system = this.systems.get(appearance.system);
-		const defaultSystemSettings = system.getDefaultSettings();
-		foundry.utils.mergeObject(appearance.systemSettings, defaultSystemSettings, { overwrite: false });
-
-		//Check if this dice exists for this system. If not, it means it is the one from global
-		if(!system || !system.dice.has(dicetype))
-			appearance.system = "standard";
+		foundry.utils.mergeObject(appearance.systemSettings, this.systems.get(named).getDefaultSettings(), { overwrite: false });
+		appearance.system = pack.system;
 
 		if(appearance.colorset == "custom"){
 			appearance.outline = settings.outlineColor ? settings.outlineColor:"";
@@ -2291,6 +2216,8 @@ export class DiceFactory {
 				const previousSystem = appearance.system;
 				const previousMaterial = appearance.material;
 				foundry.utils.mergeObject(appearance, dicenotation.options.appearance,{applyOperators:true});
+				if(this.systems.has(dicenotation.options.appearance.system))
+					named = dicenotation.options.appearance.system;
 				//same thing if the roll appearance changed the material
 				if(appearance.material !== previousMaterial && !dicenotation.options.appearance.materialSettings)
 					appearance.materialSettings = {};
@@ -2325,6 +2252,8 @@ export class DiceFactory {
 		if(!suppressLibraryDie && settings.libraryDieOwner){
 			appearance.libraryDieOwner = settings.libraryDieOwner;
 		}
+		appearance.namedSystem = named;
+		appearance.mesh = this.namedPack(dicetype, named).mesh;
 		return appearance;
 	}
 
@@ -2562,7 +2491,8 @@ export class DiceFactory {
 		}
 		appearance.materialSettings = materialData.materialSettings;
 
-		materialData.cacheString = appearance.system+materialData.background+materialData.foreground+materialData.outline+materialData.texture.name+(materialData.texture.composite||'')+materialData.edge+materialData.material+materialData.font+materialData.isGhost+materialData.emissiveLabels+materialData.labelComposite+materialData.backgroundComposite+cacheExtra;
+		materialData.mesh = this.resolveMesh(diceobj.shape, appearance)?.name;
+		materialData.cacheString = materialData.mesh+appearance.system+materialData.background+materialData.foreground+materialData.outline+materialData.texture.name+(materialData.texture.composite||'')+materialData.edge+materialData.material+materialData.font+materialData.isGhost+materialData.emissiveLabels+materialData.labelComposite+materialData.backgroundComposite+cacheExtra;
 		return materialData;
 	}
 
@@ -2576,30 +2506,14 @@ export class DiceFactory {
 		return Array.isArray(diceLibrary) ? diceLibrary.find(d => d.id === appearance.libraryDieId) ?? null : null;
 	}
 
-	calc_texture_size(approx, ceil = false) {
-		let size = 0;
-		if(!ceil)
-			size = Math.pow(2, Math.floor(Math.log(approx) / Math.log(2)));
-		else
-			size = Math.pow(2, Math.ceil(Math.log(approx) / Math.log(2)));
-		return size;
-	}
-
-	async createGeometry(type, typeScale, scopedScale) {
-		const geometryTypes = [
-			'd2', 'd4', 'd6', 'd8', 'd10', 'd12', 'd14', 'd16', 'd20', 'd24', 'd30'
-		];
-	
-		if (!geometryTypes.includes(type)) {
+	async createGeometry(type, typeScale, scopedScale, mesh = DiceMeshLibrary.get(type, "legacy")) {
+		if (!mesh)
 			throw new Error(`Invalid geometry type: ${type}`);
-		}
-	
-		return this.loadGeometry(type, scopedScale);
+		return this.loadGeometry(type, scopedScale, mesh);
 	}
 	
-	loadGeometry(type, scopedScale) {
-		const loader = new BufferGeometryLoader();
-		const bufferGeometry = loader.parse(DICE_MODELS[type]);
+	loadGeometry(type, scopedScale, mesh = DiceMeshLibrary.get(type, "legacy")) {
+		const bufferGeometry = mesh.geometry();
 		//raw vertices are ~100 units per edge, normalize to unit then scale
 		const k = scopedScale / 100;
 		bufferGeometry.scale(k, k, k);
