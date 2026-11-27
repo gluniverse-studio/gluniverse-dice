@@ -11,6 +11,7 @@ import {
 	Layers,
 	Mesh,
 	MeshBasicMaterial,
+	NeutralToneMapping,
 	PCFShadowMap,
 	PerspectiveCamera,
 	PlaneGeometry,
@@ -189,8 +190,9 @@ export class DiceScene {
 					preserveDrawingBuffer: preserveDrawingBuffer,
 					logarithmicDepthBuffer: true
 				});
-				if (this.dicefactory.realisticLighting)
-					this.renderer.toneMappingExposure = this.toneMappingExposureDefault;
+				if (!this.dicefactory.realisticLighting)
+					this.renderer.toneMapping = NeutralToneMapping;
+				this.renderer.toneMappingExposure = this.toneMappingExposureDefault;
 				const capabilities = this.renderer.capabilities;
 				this.anisotropy = capabilities.getMaxAnisotropy() < 16 ? capabilities.getMaxAnisotropy() : 16;
 				await this.loadContextScopedTextures(cacheKey);
