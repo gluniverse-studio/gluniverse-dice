@@ -42,6 +42,7 @@ export class ThrowEngine {
 		this.detectedCollides = [];
 		this.replayHits = [];
 		this.hitCursor = 0;
+		this._betweenSteps = [0, 0, 0, 1];
 		this.meshById = null;
 		this.throwDice = null;
 		this.framerate = (1 / 60);
@@ -405,6 +406,26 @@ export class ThrowEngine {
 
 		while (this.hitCursor < this.replayHits.length && this.replayHits[this.hitCursor].step <= this.iteration)
 			this.playHit(this.replayHits[this.hitCursor++]);
+	}
+
+	//part: how far the dice are on their way to the next step, from 0 to 1
+	drawBetweenSteps(part) {
+		const at = this.iteration + part * this.speed;
+		const from = Math.floor(at);
+		if (from >= this.iterationsNeeded) return;
+		const t = at - from;
+		for (const child of this.diceScene.scene.children) {
+			const dicemesh = child.children && child.children.length ? child.children[0] : null;
+			const sim = dicemesh?.sim;
+			if (!sim || dicemesh.userData?.constrained) continue;
+			if (sim.dead && sim.dead <= from + 1) continue;
+			const positions = sim.stepPositions;
+			const a = from * 3, b = a + 3;
+			if (!positions[a] || !positions[b]) continue;
+			child.position.set(positions[a] + (positions[b] - positions[a]) * t, positions[a + 1] + (positions[b + 1] - positions[a + 1]) * t, positions[a + 2] + (positions[b + 2] - positions[a + 2]) * t);
+			Quaternion.slerpFlat(this._betweenSteps, 0, sim.stepQuaternions, from * 4, sim.stepQuaternions, from * 4 + 4, t);
+			child.quaternion.fromArray(this._betweenSteps);
+		}
 	}
 
 	fastForwardPlayback() {

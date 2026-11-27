@@ -21,6 +21,8 @@ export class DiceBox {
 	//in ms: the physics only says once per frame whether a die moves
 	static MOVING_TIME = 250;
 	static QUIET_POLL = 100;
+	//the dice on the table and the dice held before a throw play faster than real time
+	static LIVE_SPEED = 1.5;
 
 	constructor(element_container, dice_factory, config) {
 		this.container = element_container;
@@ -33,6 +35,7 @@ export class DiceBox {
 		this.isVisible = false;
 		this._preparingThrow = false;
 		this.last_time = 0;
+		this.last_frame = 0;
 		this.allowInteractivity = false;
 
 		//outline pass state for persistent dice selection (owned by DiceBox, not PersistentDiceManager)
@@ -352,6 +355,7 @@ export class DiceBox {
 	//a loop that was stopped starts its frame events with a delta of 0, not the time the board was idle
 	_addLoop() {
 		if (!Utils.removeTicker(this.animateThrow)) {
+			this.last_frame = 0;
 			this._lastDiceFrame = 0;
 			if (this.tabletopObjects) this.tabletopObjects._lastFrame = 0;
 			this.throwWatch?.measurePage();
@@ -414,6 +418,9 @@ export class DiceBox {
 		let time = (new Date()).getTime();
 		this.last_time = this.last_time || time - (this.throwEngine.framerate * 1000);
 		let time_diff = (time - this.last_time) / 1000;
+		//time_diff starts at the last step played, not at the last frame: on a screen above 60hz the same time would be counted several times
+		let live_diff = DiceBox.LIVE_SPEED * (time - (this.last_frame || time - (this.throwEngine.framerate * 1000))) / 1000;
+		this.last_frame = time;
 
 		let neededSteps = Math.floor(time_diff / this.throwEngine.framerate);
 
@@ -428,8 +435,8 @@ export class DiceBox {
 				this.throwEngine.addDiceToScene();
 			}
 
-			if (this.inputHandler) this.inputHandler.updatePreRoll(time_diff);
-			this.persistentDiceManager.updateRemoteAnimations(time_diff);
+			if (this.inputHandler) this.inputHandler.updatePreRoll(live_diff);
+			this.persistentDiceManager.updateRemoteAnimations(live_diff);
 
 			const anyPersistentThrowPlaying = this.persistentDiceList.some(d => d.persistentThrow);
 
@@ -440,7 +447,7 @@ export class DiceBox {
 					this.throwEngine.updateThrowPlayback(neededSteps);
 			} else if (!this.throwEngine.rolling && !anyPersistentThrowPlaying) {
 				this.physicsWorker.exec('playStep', {
-					time_diff: time_diff,
+					time_diff: live_diff,
 					hitEvents: DiceEvents.hitsWanted()
 				}).then((result) => {
 					if (!result || !result.ids)
@@ -472,6 +479,8 @@ export class DiceBox {
 					}
 				});
 			}
+			if (this.throwEngine.rolling)
+				this.throwEngine.drawBetweenSteps(time_diff / this.throwEngine.framerate - neededSteps);
 		}
 
 
@@ -504,7 +513,7 @@ export class DiceBox {
 			}
 		}
 
-		if (this.isVisible && (this.allowInteractivity || this.diceScene.animatedDiceDetected || neededSteps || DiceSFXManager.renderQueue.length || this.persistentDiceList.length > 0 || this.fadingDice.length > 0)) {
+		if (this.isVisible && (this.allowInteractivity || this.diceScene.animatedDiceDetected || neededSteps || this.throwEngine.rolling || DiceSFXManager.renderQueue.length || this.persistentDiceList.length > 0 || this.fadingDice.length > 0)) {
 			DiceSFXManager.renderSFX();
 			if (this.dicefactory.realisticLighting) {
 				const lights = DiceScene.LIGHTS.realistic;

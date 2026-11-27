@@ -225,6 +225,7 @@ class PhysicsWorker {
         body.type = Body.DYNAMIC;
         body.position.set(vectordata.pos.x * METERS_TO_LEGACY, vectordata.pos.y * METERS_TO_LEGACY, vectordata.pos.z * METERS_TO_LEGACY);
         body.quaternion.setFromAxisAngle(new Vec3(vectordata.axis.x, vectordata.axis.y, vectordata.axis.z), vectordata.axis.a * Math.PI * 2);
+        this.forgetPreviousStep(body);
         body.angularVelocity.set(vectordata.angle.x, vectordata.angle.y, vectordata.angle.z);
         body.velocity.set(vectordata.velocity.x * METERS_TO_LEGACY, vectordata.velocity.y * METERS_TO_LEGACY, vectordata.velocity.z * METERS_TO_LEGACY);
         body.linearDamping = 0.1;
@@ -305,6 +306,7 @@ class PhysicsWorker {
         const dice = this.diceList.get(id);
         if (!dice) return;
         dice.position.set(position.x * METERS_TO_LEGACY, position.y * METERS_TO_LEGACY, position.z * METERS_TO_LEGACY);
+        this.forgetPreviousStep(dice);
         dice.velocity.set(0, 0, 0);
         dice.angularVelocity.set(0, 0, 0);
     }
@@ -315,9 +317,18 @@ class PhysicsWorker {
             const dice = this.diceList.get(id);
             if (!dice) continue;
             dice.position.set(position.x * METERS_TO_LEGACY, position.y * METERS_TO_LEGACY, position.z * METERS_TO_LEGACY);
+            this.forgetPreviousStep(dice);
             dice.velocity.set(0, 0, 0);
             dice.angularVelocity.set(0, 0, 0);
         }
+    }
+
+    //for a body moved with position.set: without this, playStep gives it on its way from the old position
+    forgetPreviousStep(body) {
+        body.previousPosition.copy(body.position);
+        body.previousQuaternion.copy(body.quaternion);
+        body.interpolatedPosition.copy(body.position);
+        body.interpolatedQuaternion.copy(body.quaternion);
     }
 
     setCollisionResponse({ ids, enabled }) {
@@ -854,9 +865,13 @@ class PhysicsWorker {
             for(const [id, dice] of this.diceList){
                 if(!dice.dead){
                     ids.push(id);
-                    quaternions.set([dice.quaternion.x, dice.quaternion.y, dice.quaternion.z,dice.quaternion.w], ids.length*4-4);
+                    //cannon keeps where a moving body is between its last two steps, we need it when a frame is between them
+                    const moving = dice.type === Body.DYNAMIC && dice.sleepState !== Body.SLEEPING;
+                    const quaternion = moving ? dice.interpolatedQuaternion : dice.quaternion;
+                    const position = moving ? dice.interpolatedPosition : dice.position;
+                    quaternions.set([quaternion.x, quaternion.y, quaternion.z, quaternion.w], ids.length*4-4);
 
-                    positions.set([dice.position.x * LEGACY_TO_METERS, dice.position.y * LEGACY_TO_METERS, dice.position.z * LEGACY_TO_METERS], ids.length*3-3);
+                    positions.set([position.x * LEGACY_TO_METERS, position.y * LEGACY_TO_METERS, position.z * LEGACY_TO_METERS], ids.length*3-3);
                     if (dice.mass > 0 && dice.sleepState !== Body.SLEEPING) diceMoving = true;
                 }
             }
