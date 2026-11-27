@@ -404,7 +404,7 @@ export class PersistentDiceManager {
 		}
 
 		//remote move: lerp toward latest target then feed to constraint solver
-		const REMOTE_LERP_FACTOR = 0.2;
+		const follow = 1 - Math.pow(0.8, timeDiff / 0.025);
 		const constraintUpdates = {};
 		for (const dicemesh of this.persistentDiceList) {
 			const target = dicemesh.userData?.remoteMoveTarget;
@@ -417,8 +417,8 @@ export class PersistentDiceManager {
 				lerped.x = target.x;
 				lerped.z = target.z;
 			} else {
-				lerped.x += dx * REMOTE_LERP_FACTOR;
-				lerped.z += dz * REMOTE_LERP_FACTOR;
+				lerped.x += dx * follow;
+				lerped.z += dz * follow;
 			}
 			constraintUpdates[dicemesh.id] = { x: lerped.x, y: GRAB_LIFT_PERSISTENT, z: lerped.z };
 		}
