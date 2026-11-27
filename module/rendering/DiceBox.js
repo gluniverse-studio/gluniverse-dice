@@ -6,12 +6,12 @@ import { InputHandler } from '../interaction/InputHandler.js';
 import { PersistentDiceManager } from '../interaction/PersistentDiceManager.js';
 import { SoundManager } from '../engine/SoundManager.js';
 import { ThrowEngine } from '../engine/ThrowEngine.js';
+import { BlobShadows } from '../engine/BlobShadows.js';
 import { Utils } from '../Utils.js';
 import { OutlinePass } from 'three/examples/jsm/postprocessing/OutlinePass.js';
 import Stats from 'stats-gl';
 
 import {
-	PCFShadowMap,
 	Vector2
 } from 'three';
 
@@ -64,6 +64,9 @@ export class DiceBox {
 		this.ready = null;
 
 		this.tabletopObjects = null;
+
+		this.throwWatch = null;
+		this._throwFrames = null;
 	}
 
 	//getters delegating to DiceScene
@@ -121,7 +124,7 @@ export class DiceBox {
 
 	//getters for SFX duck-typing contract (SFX subclasses access box.volume, box.shadows, box.muteSoundSecretRolls)
 	get volume() { return this.soundManager.volume; }
-	get shadows() { return this.dicefactory.shadows; }
+	get shadows() { return !!this.light?.castShadow; }
 	get muteSoundSecretRolls() { return this.soundManager.muteSoundSecretRolls; }
 
 	initialize() {
@@ -284,10 +287,11 @@ export class DiceBox {
 				this.throwEngine.speed = parseInt(globalAnimationSpeed, 10);
 		}
 
-		this.light.castShadow = this.dicefactory.shadows;
-		this.desk.receiveShadow = this.dicefactory.shadows;
-		this.renderer.shadowMap.enabled = this.dicefactory.shadows;
-		this.renderer.shadowMap.type = PCFShadowMap;
+		this.diceScene.updateRenderSettings();
+		if (this.throwEngine) {
+			for (const dicemesh of [...this.throwEngine.diceList, ...this.throwEngine.deadDiceList, ...this.persistentDiceList])
+				dicemesh.castShadow = dicemesh.receiveShadow = this.light.castShadow;
+		}
 
 		await this.dicefactory.preloadPresets(true, null, config.appearance);
 
@@ -350,6 +354,7 @@ export class DiceBox {
 		if (!Utils.removeTicker(this.animateThrow)) {
 			this._lastDiceFrame = 0;
 			if (this.tabletopObjects) this.tabletopObjects._lastFrame = 0;
+			this.throwWatch?.measurePage();
 		}
 		canvas.app.ticker.add(this.animateThrow, this);
 	}
@@ -415,6 +420,9 @@ export class DiceBox {
 		if(this.stats)
 			this.stats.update();
 
+		if (this._throwFrames && !this._preparingThrow && this.throwEngine.rolling)
+			this._throwFrames.push(canvas.app.ticker.elapsedMS);
+
 		if (!this._preparingThrow) {
 			if(this.throwEngine.iteration == 0) {
 				this.throwEngine.addDiceToScene();
@@ -478,6 +486,7 @@ export class DiceBox {
 				for (const [opacity, material] of entry.materials) {
 					material.opacity = opacity * (1 - t);
 				}
+				entry.fade = t;
 
 				if (t >= 1) {
 					DiceEvents.despawn(entry.mesh);
@@ -542,6 +551,10 @@ export class DiceBox {
 						await this.physicsWorker.exec("setBodyPositions", { updates: bodyUpdates });
 					}
 					this.throwEngine.rolling = false;
+					if (this._throwFrames) {
+						this._throwFrames = null;
+						this.throwWatch.landed(new Set([...this.throwEngine.diceList, ...this.throwEngine.deadDiceList, ...this.persistentDiceList]).size, this.throwEngine.speed);
+					}
 					this.throwEngine.callback(this.throwEngine.throws);
 					//a package can set the animated flag of a die during the throw, ex: in a result event
 					this.diceScene.animatedDiceDetected = await this.throwEngine.checkForAnimatedDice();
@@ -550,6 +563,7 @@ export class DiceBox {
 				}).catch(err => {
 					//in case of an unexpected failing sfx or worker call, we make sure to unstuck the queue
 					console.error("[Dice So Nice] throw completion failed", err);
+					this._throwFrames = null;
 					if (!this.throwEngine.rolling) return;
 					this.throwEngine.rolling = false;
 					this.throwEngine.callback(this.throwEngine.throws);
@@ -563,6 +577,7 @@ export class DiceBox {
 		if (this.throwEngine.rolling) return;
 		this.isVisible = true;
 		this._preparingThrow = true;
+		this._throwFrames = this.throwWatch?.watch() ?? null;
 		if (this.inputHandler) this.inputHandler.clearPendingThrowDice();
 		await this.throwEngine.startUnifiedBatch(throws, persistentThrowData, callback);
 		this._preparingThrow = false;
@@ -593,6 +608,11 @@ export class DiceBox {
 		if (!this.keepsCanvas) {
 			this.isVisible = false;
 		}
+	}
+
+	hasEphemeralDice() {
+		if (!this.throwEngine) return false;
+		return this.rolling || this._preparingThrow || this.fadingDice.length > 0 || [...this.throwEngine.diceList, ...this.throwEngine.deadDiceList].some(d => !d.userData?.persistent);
 	}
 
 	fadeOutEphemeral(duration) {
@@ -655,6 +675,7 @@ export class DiceBox {
 	renderScene() {
 		if (this.renderer) {
 			const now = performance.now();
+			this.lastRenderAt = now;
 			if (now - this._lastStatsCacheTime > 1000) {
 				this.cachedRendererStats = {
 					calls: this.renderer.info.render.calls,
@@ -669,7 +690,23 @@ export class DiceBox {
 		else if (this.tabletopObjects) this.tabletopObjects._lastFrame = 0;
 		if (this.throwEngine && DiceEvents.framesWanted()) this._fireDiceFrame();
 		else this._lastDiceFrame = 0;
+		this._placeSpots();
 		this.diceScene.renderScene();
+	}
+
+	_placeSpots() {
+		const spots = this.diceScene.blobShadows;
+		const engine = this.throwEngine;
+		if (!spots || (!spots.count && !engine?.diceList.length && !engine?.deadDiceList.length && !this.persistentDiceList.length && !this.fadingDice.length)) return;
+		spots.begin(this.scene.children.length);
+		for (const container of this.scene.children) {
+			const dicemesh = container.children[0];
+			if (!dicemesh?.die?.onBoard || !container.visible || !dicemesh.visible) continue;
+			const radius = BlobShadows.radiusOf(dicemesh);
+			const fading = this.fadingDice.length ? this.fadingDice.find(entry => entry.mesh === dicemesh) : null;
+			spots.place(container.position.x, container.position.z, radius, container.position.y - BlobShadows.REST * radius, 1 - (fading?.fade ?? 0), BlobShadows.scaleOf(dicemesh));
+		}
+		spots.end();
 	}
 
 	_fireDiceFrame() {
@@ -704,8 +741,11 @@ export class DiceBox {
 		for (const mesh of this.persistentDiceList) this.persistentDiceManager._forwardPendingBind(mesh);
 		for (const mesh of [...this.throwEngine.diceList, ...this.throwEngine.deadDiceList, ...this.persistentDiceList, ...this.fadingDice.map(entry => entry.mesh)])
 			DiceEvents.despawn(mesh);
+		//no _afterShow, its hide timer would act on the new board
+		DiceSFXManager.clearQueue(false);
 		this.diceScene.clearScene();
 		if (this.stats) this.stats.dom.remove();
+		this._throwFrames = null;
 
 		Utils.removeTicker(this.animateThrow);
 	}

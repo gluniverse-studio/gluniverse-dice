@@ -61,6 +61,13 @@ Hooks.once('init', () => {
         config: false
     });
 
+    game.settings.register("dice-so-nice", "autoQuality", {
+        scope: "client",
+        default: {},
+        type: Object,
+        config: false
+    });
+
     game.settings.register("dice-so-nice", "formatVersion", {
         scope: "world",
         type: String,

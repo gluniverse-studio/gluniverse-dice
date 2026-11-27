@@ -99,16 +99,15 @@ export class BoardDie {
 		return [...(this._own ?? [])].map(([own, look]) => [look, own]);
 	}
 
-	//two effects on one value of a die both start from what it was before the first one, and only the last one to end puts it back
-	_holdValues(name, read) {
-		const held = (this._held ??= {})[name] ??= { values: read(), count: 0 };
-		held.count++;
-		return held.values;
+	_holdValues(name, effect, read) {
+		const held = this._held ??= {};
+		held[name]?.effect.destroy();
+		held[name] = { effect, values: read() };
+		return held[name].values;
 	}
 
-	_releaseValues(name) {
-		const held = this._held[name];
-		if (--held.count > 0) return false;
+	_releaseValues(name, effect) {
+		if (this._held?.[name]?.effect !== effect) return false;
 		delete this._held[name];
 		return true;
 	}
@@ -125,6 +124,7 @@ export class BoardDie {
 
 	_end() {
 		this._ended = true;
+		for (const { effect } of Object.values(this._held ?? {})) effect.destroy();
 		if (!this._own) return;
 		this._mesh.traverse(object => {
 			if (this._own.has(object.material)) object.material = this._own.get(object.material);

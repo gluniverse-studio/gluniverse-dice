@@ -18,6 +18,7 @@ Hooks.once('diceSoNiceInit', (dice3d) => {
 - `setQuality` takes `'low'`, `'medium'` or `'high'`, an object with some settings to change, or `null` to go back to the player's settings.
 - Called later in the game, it waits until the dice that are rolling have finished.
 - If your module changes the quality on its own, for example when the game runs slowly, check `getQuality().temporary`: it turns false when the player saves a quality of their own, and your module should then leave it alone.
+- When `getQuality().automatic` is true, the player selected Automatic: Dice So Nice already lowers the quality when their dice are not smooth.
 
 ## Full documentation
 

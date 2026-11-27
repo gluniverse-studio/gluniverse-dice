@@ -517,7 +517,8 @@ export class DiceFactory {
 		this.aa = config.antialiasing;
 		this.glow = config.glow;
 		this.useHighDPI = config.useHighDPI;
-		this.shadows = config.shadowQuality != "none";
+		this.blobShadows = config.shadowQuality == "low";
+		this.shadows = config.shadowQuality != "none" && !this.blobShadows;
 		this.shadowQuality = config.shadowQuality;
 		this.advancedGlass = !!config.advancedGlass;
 		this.ambiance = config.ambiance;

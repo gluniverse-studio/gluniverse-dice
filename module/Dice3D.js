@@ -23,6 +23,7 @@ import { RollDuration } from './throw/RollDuration.js';
 import { RollRules } from './throw/RollRules.js';
 import { LEGACY_TO_METERS } from './engine/SceneConstants.js';
 import { DiePictures } from './rendering/DiePictures.js';
+import { AutoQuality } from './rendering/AutoQuality.js';
 /**
  * Main class to handle 3D Dice animations.
  */
@@ -380,6 +381,12 @@ export class Dice3D {
         this.pendingThrows.pipeline = this.pipeline;
         this.pendingThrows.persistent = this.persistent;
         this.pictures = new DiePictures({ startup: this._startup, quality: { get: () => this.getQuality(), set: quality => this.setQuality(quality) } });
+        this.autoQuality = new AutoQuality({
+            queue: this.queue,
+            rebuild: () => this._rebuildForQuality(),
+            packageQuality: () => !!this._qualityOverride,
+            settingsOpen: () => !!this.dice3dRenderers.showcase?.domElement.isConnected
+        });
 
         /**
          * The element of the 3D layer, #dice-box-canvas. It is the same element when the dice box is rebuilt
@@ -570,6 +577,7 @@ export class Dice3D {
         this.pipeline.attach(this.box, this.DiceFactory);
         this.pendingThrows.attach(this.box);
         this.pictures.attach(this.box);
+        this.autoQuality.attach(this.box);
         this.tabletopObjects.attach(this.box);
     }
 
@@ -1052,29 +1060,36 @@ export class Dice3D {
                 if (key in quality) this._qualityOverride[key] = quality[key];
             }
         }
+        await this._rebuildForQuality();
+    }
+
+    _rebuildForQuality() {
         if (!this.box?.ready) return;
         const changed = () => DsnSettings.qualityChanged(this._withQuality(DsnSettings.CONFIG()), this.box.config);
-        if (changed()) await this._rebuildBox(changed);
+        if (changed()) return this._rebuildBox(changed);
     }
 
     /**
      * Get the display quality of this client
-     * @returns {Object} `{ imageQuality, bumpMapping, shadowQuality, glow, antialiasing, useHighDPI, advancedGlass, persistentDiceOutlines, temporary }`.
-     *   imageQuality is the Image Quality of the player's settings. While a quality of setQuality is used, it is "low", "medium" or "high" when the values are the ones of that preset, "custom" otherwise.
+     * @returns {Object} `{ imageQuality, bumpMapping, shadowQuality, glow, antialiasing, useHighDPI, advancedGlass, persistentDiceOutlines, temporary, automatic }`.
+     *   imageQuality is the Image Quality of the player's settings, or the one used on this computer when the player selected Automatic. While a quality of setQuality is used, it is "low", "medium" or "high" when the values are the ones of that preset, "custom" otherwise.
      *   temporary is true while a quality of setQuality is used
+     *   automatic is true when the player selected Automatic
      */
     getQuality() {
         const config = this.box?.config ?? this._withQuality(DsnSettings.CONFIG());
         const quality = {};
         for (const key of DsnSettings.QUALITY_KEYS) quality[key] = config[key];
         let imageQuality = config.imageQuality;
-        if (this._qualityOverride) {
-            imageQuality = ["low", "medium", "high"].find(name => {
+        if (this._qualityOverride || imageQuality === "auto") {
+            imageQuality = DsnSettings.AUTO_LEVELS.find(name => {
                 const preset = DsnSettings.qualityPreset(name);
                 return DsnSettings.QUALITY_KEYS.every(key => preset[key] === quality[key]);
-            }) ?? "custom";
+            });
         }
-        return { imageQuality, ...quality, temporary: !!this._qualityOverride };
+        //not a preset: high without uhd
+        if (!imageQuality) imageQuality = this._qualityOverride ? "custom" : DsnSettings.autoStartQuality().imageQuality;
+        return { imageQuality, ...quality, temporary: !!this._qualityOverride, automatic: DsnSettings.CONFIG().imageQuality === "auto" };
     }
 
     /**

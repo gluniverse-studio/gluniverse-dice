@@ -277,6 +277,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             fontList: Utils.prepareFontList("DICESONICE.FontTheme"),
             colorsetList: Utils.prepareColorsetList(),
             imageQualityList: Utils.localize({
+                "auto": "DICESONICE.Automatic",
                 "low": "DICESONICE.Low",
                 "medium": "DICESONICE.Medium",
                 "high": "DICESONICE.High",
@@ -341,6 +342,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             })).filter(group => group.entries.length),
             disabled: !!this.reset
         } : null;
+        data.autoQualityHint = DiceConfig._autoQualityHint(DsnSettings.autoQuality());
 
         //remove MSAA if not supported
         if (game.canvas.app.renderer.context.webGLVersion < 2) {
@@ -1119,7 +1121,12 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                     let hdbsTemplate = Handlebars.compile(dialogContent.content);
                     sfxLine.querySelector(".sfx-hidden [data-sfx-hidden-options]").innerHTML = hdbsTemplate(dialogContent.data);
                 } else if (target.matches("[data-imageQuality]")) {
-                    const quality = DsnSettings.qualityPreset(target.value) ?? DsnSettings.qualityPreset("high");
+                    //selecting automatic again starts it over on this computer: the stored level is removed on save
+                    this._autoQualityPicked = target.value === "auto";
+                    const quality = target.value === "auto" ? DsnSettings.autoStartQuality() : DsnSettings.qualityPreset(target.value) ?? DsnSettings.qualityPreset("high");
+                    const hint = this.element.querySelector("[data-auto-quality-hint]");
+                    hint.hidden = target.value !== "auto";
+                    if (target.value === "auto") hint.textContent = DiceConfig._autoQualityHint(quality);
                     this.element.querySelector("[data-bumpMapping]").checked = quality.bumpMapping;
                     this.element.querySelector("[data-shadowQuality]").value = quality.shadowQuality;
                     this.element.querySelector("[data-glow]").checked = quality.glow;
@@ -1129,6 +1136,8 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                     this.element.querySelector("[data-advancedGlass]").checked = quality.advancedGlass;
                 } else if (target.matches("[data-bumpMapping],[data-shadowQuality],[data-glow],[data-antialiasing],[data-useHighDPI],[data-persistentDiceOutlines],[data-advancedGlass]")) {
                     this.element.querySelector("[data-imageQuality]").value = "custom";
+                    this.element.querySelector("[data-auto-quality-hint]").hidden = true;
+                    this._autoQualityPicked = false;
                 }
                 if (target.matches("[data-imageQuality],[data-bumpMapping],[data-shadowQuality],[data-glow],[data-antialiasing],[data-useHighDPI],[data-advancedGlass]"))
                     this._previewStale = true;
@@ -2351,6 +2360,10 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         view.raise(lifted);
     }
 
+    static _autoQualityHint(quality) {
+        return game.i18n.format("DICESONICE.imageQualityAutoHint", { level: DsnSettings.autoQualityLabel(quality) });
+    }
+
     //"userId:dieId" => {libraryDieId, libraryDieOwner}
     static _parseLibraryDieValue(val) {
         if (!val) return {};
@@ -2945,6 +2958,8 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             if (!(key in formData)) settings[key] = currentSettings[key];
 
         await game.user.setFlag('dice-so-nice', 'settings', settings);
+        if (this._autoQualityPicked && settings.imageQuality === "auto")
+            await game.settings.set("dice-so-nice", "autoQuality", {});
         if (withAppearance) await game.user.setFlag("dice-so-nice", "appearance", appearance);
         await game.user.setFlag("dice-so-nice", "sfxList", sfxLine ?? []);
         //an object flag is merged: without the appearance part, saved.appearance stays as it is

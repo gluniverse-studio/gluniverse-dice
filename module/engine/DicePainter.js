@@ -284,7 +284,10 @@ export class DicePainter {
     static fillMaterialMap(ctx, scopedTextureCache, key, layout) {
         const span = this._span(layout);
         const picture = this._tiledMap(scopedTextureCache, key).image;
-        const pattern = ctx.createPattern(picture, "repeat");
+        //a pattern made from a cpu canvas is slow to fill (about 30 ms for a d20), so we make it from a gpu copy
+        const copy = this._canvas(picture.width, picture.height);
+        copy.drawImage(picture, 0, 0);
+        const pattern = ctx.createPattern(copy.canvas, "repeat");
         pattern.setTransform(new DOMMatrix().scale(span / picture.width, span / picture.height));
         ctx.fillStyle = pattern;
         ctx.fillRect(0, 0, layout.width, layout.height);

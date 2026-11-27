@@ -7,40 +7,7 @@ import { DiceSFXManager } from '../sfx/DiceSFXManager.js';
 export class DsnSettings {
 
     static get DEFAULT_OPTIONS() {
-        const quality = {};
-        switch (game.settings.get("core", "performanceMode")) {
-            case 0:
-                quality.bumpMapping = false;
-                quality.shadowQuality = "low";
-                quality.glow = false;
-                quality.antialiasing = "none";
-                quality.useHighDPI = false;
-                quality.imageQuality = "low";
-                quality.persistentDiceOutlines = false;
-                quality.advancedGlass = false;
-                break;
-            case 1:
-                quality.bumpMapping = true;
-                quality.shadowQuality = "low";
-                quality.glow = false;
-                quality.antialiasing = "none";
-                quality.useHighDPI = false;
-                quality.imageQuality = "medium";
-                quality.persistentDiceOutlines = false;
-                quality.advancedGlass = false;
-                break;
-            case 2:
-            case 3:
-                quality.bumpMapping = true;
-                quality.shadowQuality = "high";
-                quality.glow = true;
-                quality.antialiasing = game.canvas.app.renderer.context.webGLVersion === 2 ? "msaa" : "smaa";
-                quality.useHighDPI = true;
-                quality.imageQuality = "high";
-                quality.persistentDiceOutlines = true;
-                quality.advancedGlass = true;
-                break;
-        }
+        const quality = DsnSettings.performanceQuality();
         return {
             visibility: "all",
             protectPersistent: false,
@@ -51,7 +18,7 @@ export class DsnSettings {
             autoscale: true,
             scale: 75,
             speed: 1,
-            imageQuality: quality.imageQuality,
+            imageQuality: "auto",
             shadowQuality: quality.shadowQuality,
             bumpMapping: quality.bumpMapping,
             sounds: true,
@@ -78,6 +45,63 @@ export class DsnSettings {
     }
 
     static QUALITY_KEYS = ["bumpMapping", "shadowQuality", "glow", "antialiasing", "useHighDPI", "advancedGlass", "persistentDiceOutlines"];
+
+    static AUTO_LEVELS = ["low", "medium", "high"];
+
+    static performanceQuality(mode = game.settings.get("core", "performanceMode")) {
+        const level = ["low", "medium", "high", "high"][mode];
+        return level ? { imageQuality: level, ...DsnSettings.qualityPreset(level) } : {};
+    }
+
+    static autoStartQuality() {
+        return DsnSettings.performanceQuality(DsnSettings.softwareRenderer() ? 0 : undefined);
+    }
+
+    static autoQuality() {
+        const start = DsnSettings.autoStartQuality();
+        const { level, gpu, uhd } = game.settings.get("dice-so-nice", "autoQuality") ?? {};
+        const levels = DsnSettings.AUTO_LEVELS;
+        const lowered = levels.indexOf(start.imageQuality) - levels.indexOf(level);
+        if (gpu !== DsnSettings.rendererInfo() || !levels.includes(level) || lowered < 0)
+            return start;
+        if (lowered > 0)
+            return { imageQuality: level, ...DsnSettings.qualityPreset(level) };
+        return uhd === false ? { ...start, useHighDPI: false } : start;
+    }
+
+    static autoQualityLabel(quality = DsnSettings.autoQuality()) {
+        if (quality.imageQuality === "high" && !quality.useHighDPI)
+            return game.i18n.localize("DICESONICE.HighWithoutUHD");
+        return DsnSettings.qualityLabel(quality.imageQuality);
+    }
+
+    //quality values saved without an Image Quality are not automatic, the defaults of the performance mode stay under them
+    static _resolveAutoQuality(config, saved) {
+        if (config.imageQuality !== "auto") return config;
+        if (!("imageQuality" in saved) && DsnSettings.QUALITY_KEYS.some(key => key in saved))
+            return { ...config, imageQuality: DsnSettings.performanceQuality().imageQuality };
+        return { ...config, ...DsnSettings.autoQuality(), imageQuality: "auto" };
+    }
+
+    static rendererInfo() {
+        if (DsnSettings._rendererInfo !== undefined) return DsnSettings._rendererInfo;
+        const gl = game.canvas?.app?.renderer?.gl;
+        if (!gl) return "";
+        try {
+            DsnSettings._rendererInfo = foundry.applications.sidebar.apps.SupportDetails.getWebGLRendererInfo(gl) ?? "";
+        } catch (e) {
+            DsnSettings._rendererInfo = "";
+        }
+        return DsnSettings._rendererInfo;
+    }
+
+    static softwareRenderer() {
+        return /swiftshader|llvmpipe|softpipe|software|basic render/i.test(DsnSettings.rendererInfo());
+    }
+
+    static qualityLabel(level) {
+        return game.i18n.localize(`DICESONICE.${level.capitalize()}`);
+    }
 
     static qualityChanged(a, b) {
         return DsnSettings.QUALITY_KEYS.some(key => key in a && a[key] != b[key]);
@@ -179,7 +203,7 @@ export class DsnSettings {
         let options = foundry.utils.mergeObject(DsnSettings.DEFAULT_OPTIONS, { appearance: DsnSettings.DEFAULT_APPEARANCE(user) }, { applyOperators: true });
         foundry.utils.mergeObject(options.appearance, DsnSettings.PACKAGE_APPEARANCE(user), { applyOperators: true });
         options.specialEffects = DsnSettings.DEFAULT_SFX();
-        return options;
+        return DsnSettings._resolveAutoQuality(options, {});
     }
 
     //did the player save their own look and their own sfx lines? what is not saved comes from the package defaults
@@ -210,7 +234,7 @@ export class DsnSettings {
         let config = foundry.utils.mergeObject(DsnSettings.DEFAULT_OPTIONS, userSettings, { applyOperators: true });
         delete config.appearance;
         delete config.sfxLine;
-        return config;
+        return DsnSettings._resolveAutoQuality(config, userSettings);
     }
 
     static APPEARANCE(user = game.user, actor = null) {

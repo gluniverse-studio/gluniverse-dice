@@ -26,7 +26,7 @@ export class PlayAnimationBright extends DiceSFX {
         this.material = die.isolateMaterial();
         if(!this.material)
             return false;
-        this.start = die._holdValues("emissive", () => ({ emissive: this.material.emissive.clone(), emissiveMap: this.material.emissiveMap }));
+        this.start = die._holdValues("emissive", this, () => ({ emissive: this.material.emissive.clone(), emissiveMap: this.material.emissiveMap }));
         this.timer = new Timer();
         foundry.audio.AudioHelper.play({
             src: PlayAnimationBright.sound,
@@ -52,7 +52,7 @@ export class PlayAnimationBright extends DiceSFX {
     }
 
     destroy(){
-        if(!this.destroyed && this.dicemesh.die._releaseValues("emissive")){
+        if(!this.destroyed && this.dicemesh.die._releaseValues("emissive", this)){
             this.material.emissive.copy(this.start.emissive);
             this.material.emissiveMap = this.start.emissiveMap;
         }

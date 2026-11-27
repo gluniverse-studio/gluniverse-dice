@@ -35,6 +35,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { LEGACY_TO_METERS, BARRIERS_SCALE } from './SceneConstants.js';
 import { ShaderUtils } from './ShaderUtils.js';
+import { BlobShadows } from './BlobShadows.js';
 
 //shared rendering foundation: scene, renderer, camera, lighting, shadow plane, display
 export class DiceScene {
@@ -141,6 +142,7 @@ export class DiceScene {
 		this.light_amb = null;
 		this.light_rect = null;
 		this.desk = null;
+		this.blobShadows = null;
 		this.scene = null;
 		this.anisotropy = null;
 
@@ -365,9 +367,7 @@ export class DiceScene {
 		this.light.shadow.camera.far = maxwidth * 5;
 		this.light.shadow.camera.fov = 50;
 		this.light.shadow.bias = -0.00005;
-		const shadowMapSize = Math.min({ high: 4096, medium: 2048, low: 1024 }[this.dicefactory.shadowQuality] || 1024, this.config.maxShadowMapSize ?? Infinity);
-		this.light.shadow.mapSize.width = shadowMapSize;
-		this.light.shadow.mapSize.height = shadowMapSize;
+		this._setShadowMapSize();
 
 		const halfWidth  = this.display.containerWidth  / 2;
 		const halfHeight = this.display.containerHeight / 2;
@@ -390,6 +390,7 @@ export class DiceScene {
 		this.desk.rotation.x = -Math.PI / 2;
 		this.desk.position.set(0, 0, 0);
 		this.scene.add(this.desk);
+		this._updateBlobShadows();
 
 		this.renderScene();
 	}
@@ -431,6 +432,8 @@ export class DiceScene {
 		this.desk.material.dispose();
 		this.desk.geometry.dispose();
 		this.light.shadow.map?.dispose();
+		this.blobShadows?.dispose();
+		this.blobShadows = null;
 		this._disposeBloomPipeline();
 	}
 
@@ -476,6 +479,30 @@ export class DiceScene {
 		this.renderer.shadowMap.type = PCFShadowMap;
 		this.light.castShadow = this.dicefactory.shadows;
 		this.desk.receiveShadow = this.dicefactory.shadows;
+		this._setShadowMapSize();
+		this._updateBlobShadows();
+	}
+
+	//three.js keeps the map it made at the first size: a new size needs a new map
+	_setShadowMapSize() {
+		const size = Math.min({ high: 4096, medium: 2048 }[this.dicefactory.shadowQuality] || 1024, this.config.maxShadowMapSize ?? Infinity);
+		const shadow = this.light.shadow;
+		if (shadow.mapSize.width === size) return;
+		shadow.mapSize.set(size, size);
+		shadow.map?.dispose();
+		shadow.map = null;
+	}
+
+	_updateBlobShadows() {
+		const wanted = this.dicefactory.blobShadows;
+		if (wanted && !this.blobShadows) this.blobShadows = new BlobShadows(this.scene);
+		if (!wanted && this.blobShadows) {
+			this.blobShadows.dispose();
+			this.blobShadows = null;
+		}
+		this.blobShadows?.setLight(this.light);
+		//with the spots under the dice, the desk would only draw transparent pixels over the whole screen
+		this.desk.visible = !wanted;
 	}
 
 	//set up bloom, gamma correction, and AA post-processing pipeline
@@ -572,9 +599,13 @@ export class DiceScene {
 				}
 			});
 			if (hasEmissive) {
+				const spots = this.blobShadows?.mesh;
+				const shown = spots?.visible;
+				if (spots) spots.visible = false;
 				this.scene.traverseVisible(this._darkenNonBloomed.bind(this));
 				this.bloomComposer.render();
 				this.scene.traverseVisible(this._restoreMaterial.bind(this));
+				if (spots) spots.visible = shown;
 				this.blendingPass.enabled = true;
 			} else {
 				this.blendingPass.enabled = false;

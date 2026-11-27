@@ -53,17 +53,7 @@ export class RollableAreaConfig extends HandlebarsApplicationMixin(ApplicationV2
             <div class="info">${game.i18n.localize("DICESONICE.RollableAreaText")}</div>
         </div>`;
 
-        let rollingArea = DsnSettings.CONFIG().rollingArea;
-        if(!rollingArea) {
-            const diceBox = document.getElementById("dice-box-canvas");
-            const diceBoxRect = diceBox.getBoundingClientRect();
-            rollingArea = {
-                top: diceBoxRect.top,
-                left: diceBoxRect.left,
-                width: diceBox.offsetWidth,
-                height: diceBox.offsetHeight
-            }
-        }
+        const rollingArea = DsnSettings.CONFIG().rollingArea || game.dice3d._canvasRect();
         document.body.append(this.area);
         Object.assign(this.area.style, {
             top: rollingArea.top + "px",

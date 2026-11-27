@@ -58,7 +58,7 @@ myLabel.style.top = `${y - 80}px`;
 
 `setModel(model)` takes the path of a glTF file (`.glb` or `.gltf`, Draco compression is supported) or a three.js object you built. The origin of your model is put on the table, at the position of the object.
 
-The meshes of a file cast and receive shadows when the player has shadows on. For your own meshes, set `castShadow` and `receiveShadow`.
+The meshes of a file cast and receive shadows when the player's **Shadows Quality** is Medium or High. At Low, the dice only get a soft spot under them and tabletop objects get no shadow. For your own meshes, set `castShadow` and `receiveShadow`.
 
 To build a model with code, import three.js from the `libs` folder of Dice So Nice:
 

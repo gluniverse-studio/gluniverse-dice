@@ -5,6 +5,8 @@ description: API for changing the display quality of a client while the game run
 
 Players choose the quality of their 3D dice in the **Display** tab of the settings. Your package can change it for the session, for example to lower it on a slow computer, or to raise it while recording a video. Nothing is saved: the settings of the player stay as they are.
 
+Players can also select **Automatic**, the default: Dice So Nice then lowers the quality of a computer when the dice are not smooth. A quality you set with `setQuality` is used instead, and Dice So Nice does not lower it.
+
 ## Changing the quality
 
 ```js
@@ -46,11 +48,12 @@ Your quality ends on reload, or when the player saves a quality change in the Di
 
 ```js
 const quality = game.dice3d.getQuality();
-// { imageQuality: 'high', bumpMapping: true, shadowQuality: 'high', ..., temporary: false }
+// { imageQuality: 'high', bumpMapping: true, shadowQuality: 'high', ..., temporary: false, automatic: true }
 ```
 
 It returns the settings above, and:
-- **imageQuality** is the **Image Quality** of the player's settings. With a quality set by `setQuality`, it is `"low"`, `"medium"` or `"high"` when the settings are the ones of that preset, `"custom"` otherwise
+- **imageQuality** is the **Image Quality** of the player's settings, or the one used on this computer when the player selected Automatic. With a quality set by `setQuality`, it is `"low"`, `"medium"` or `"high"` when the settings are the ones of that preset, `"custom"` otherwise
 - **temporary** is true while a quality set with `setQuality` is used
+- **automatic** is true when the player selected Automatic
 
 When `temporary` turns false after your change, the player chose their own quality.

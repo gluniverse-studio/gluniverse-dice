@@ -16,6 +16,7 @@ import {
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { DiceScene } from '../engine/DiceScene.js';
 import { DiceShapeLibrary } from '../engine/DiceShapeLibrary.js';
+import { DicePreset } from '../engine/DicePreset.js';
 import { DiceMeshLibrary } from '../engine/DiceMeshLibrary.js';
 import { DiceLibrary } from '../engine/DiceLibrary.js';
 import { DiceColors, TEXTURELIST } from '../engine/DiceColors.js';
@@ -65,7 +66,6 @@ export class DiePictures {
 		this._canvas = null;
 		this._download = Promise.resolve();
 		this._shapes = new Map();
-		this._measured = new WeakSet();
 	}
 
 	attach(box) {
@@ -586,11 +586,8 @@ export class DiePictures {
 		holder.traverse(object => {
 			if (!object.isMesh || !object.geometry?.isBufferGeometry) return;
 			const geometry = object.geometry;
-			//the glTF loader gives the sphere around the box of the mesh: 1.7 times too big on a d8
-			if (!standard && !this._measured.has(geometry)) {
-				geometry.computeBoundingSphere();
-				this._measured.add(geometry);
-			} else if (!geometry.boundingSphere) geometry.computeBoundingSphere();
+			if (!standard) DicePreset.boundingSphere(geometry);
+			else if (!geometry.boundingSphere) geometry.computeBoundingSphere();
 			extent.union(sphere.copy(geometry.boundingSphere).applyMatrix4(object.matrixWorld));
 		});
 		const bounds = standard ? standard.boundingSphere.clone().applyMatrix4(holder.matrixWorld)

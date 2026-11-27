@@ -2,6 +2,7 @@ import { Mesh, Group, PlaneGeometry, ShadowMaterial, Box3, Sphere, Vector3, Quat
 import { LEGACY_TO_METERS } from '../engine/SceneConstants.js';
 import { DsnSettings } from '../settings/DsnSettings.js';
 import { DiceScene } from '../engine/DiceScene.js';
+import { BlobShadows } from '../engine/BlobShadows.js';
 
 //showcase grid layout, drag orbit, idle float, lift under the pointer and die raycasting. With reduced motion it draws only when something moves
 export class ShowcaseView {
@@ -199,14 +200,14 @@ export class ShowcaseView {
 		const display = this.diceScene.display;
 		if (this.pane) this.diceScene.scene.remove(this.pane);
 		if (this.diceScene.desk) this.diceScene.scene.remove(this.diceScene.desk);
-		if (this.dicefactory.shadows) {
+		if (this.diceScene.light.castShadow) {
 
 			let shadowplane = new ShadowMaterial();
 			shadowplane.opacity = 0.5;
 			shadowplane.depthWrite = false;
 
 			this.pane = new Mesh(new PlaneGeometry(display.containerWidth * 2, display.containerHeight * 2, 1, 1), shadowplane);
-			this.pane.receiveShadow = this.dicefactory.shadows;
+			this.pane.receiveShadow = true;
 			this.pane.rotation.x = -Math.PI / 2;
 			this.pane.position.set(0, -0.001, 0);
 			this.diceScene.scene.add(this.pane);
@@ -387,13 +388,13 @@ export class ShowcaseView {
 			object.scale.setScalar(dicemesh.userData.modelScale);
 			object.add(dicemesh);
 		}
-		object.castShadow = factory.shadows;
+		object.castShadow = this.diceScene.light.castShadow;
 		object.userData = type;
 		dicemesh.userData = type;
 		this._pending.add(object);
 		//cap oversized custom models at their base size in the showcase
 		const modifier = factory.getPresetBySystem(type, appearance.system)?.scaleModifier || 1;
-		return { object, unit: object.scale.clone(), normalize: modifier > 1 ? 1 / modifier : 1 };
+		return { object, spotScale: BlobShadows.scaleOf(dicemesh), unit: object.scale.clone(), normalize: modifier > 1 ? 1 / modifier : 1 };
 	}
 
 	watchModel(preset) {
@@ -485,6 +486,7 @@ export class ShowcaseView {
 		entry.base = object.position.clone();
 		entry.offset = sphere.center.sub(object.position);
 		entry.radius = sphere.radius;
+		entry.spot = BlobShadows.measure(object);
 		entry.toCamera = this.diceScene.camera.position.clone().sub(object.position).multiplyScalar(ShowcaseView.LIFT);
 		entry.float = ShowcaseView.FLOAT * scale * LEGACY_TO_METERS;
 		this._pose(entry);
@@ -671,6 +673,7 @@ export class ShowcaseView {
 				this._drawRequested = false;
 				this._lastDraw = now;
 				if (floats) this._float(now);
+				this._placeSpots();
 				this.diceScene.renderScene();
 				if (floats) for (const entry of this._entries()) this._pose(entry);
 				if (this._fadeIn) {
@@ -684,6 +687,18 @@ export class ShowcaseView {
 
 	_entries() {
 		return this._open ? [...this._layout, this._open] : this._layout;
+	}
+
+	_placeSpots() {
+		const spots = this.diceScene.blobShadows;
+		if (!spots) return;
+		const entries = this._entries();
+		spots.begin(entries.length);
+		for (const entry of entries) {
+			const position = entry.object.position;
+			spots.place(position.x + entry.offset.x, position.z + entry.offset.z, entry.spot, position.y - entry.base.y, 1, entry.spotScale);
+		}
+		spots.end();
 	}
 
 	_floats() {

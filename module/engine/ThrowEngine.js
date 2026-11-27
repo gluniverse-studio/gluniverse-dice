@@ -244,8 +244,9 @@ export class ThrowEngine {
 		if (!dicemesh) return null;
 		dicemesh.die = new BoardDie(dicemesh);
 
-		dicemesh.castShadow = this.dicefactory.shadows;
-		dicemesh.receiveShadow = this.dicefactory.shadows;
+		//the light of the board, not the factory: the settings window sets the quality of its preview on the same factory
+		dicemesh.castShadow = this.diceScene.light.castShadow;
+		dicemesh.receiveShadow = this.diceScene.light.castShadow;
 		dicemesh.userData.system = appearance.system;
 		//3d models have no materialData
 		const shownMaterial = dicemesh.material?.userData?.materialData?.material ?? appearance.material;

@@ -10,6 +10,17 @@ export const D4_TRIPLET_VALUES = [[2,4,3],[1,3,4],[2,1,4],[1,2,3]];
 
 export class DicePreset {
 
+	static _measured = new WeakSet();
+
+	//the glTF loader gives the sphere around the box of the mesh: 1.7 times too big on a d8
+	static boundingSphere(geometry) {
+		if (!DicePreset._measured.has(geometry)) {
+			geometry.computeBoundingSphere();
+			DicePreset._measured.add(geometry);
+		}
+		return geometry.boundingSphere;
+	}
+
 	constructor(type, shape = '') {
 
 		shape = shape || type;

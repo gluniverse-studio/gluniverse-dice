@@ -8,6 +8,7 @@ import { DiceScene } from '../engine/DiceScene.js';
 import { LEGACY_TO_METERS } from '../engine/SceneConstants.js';
 import { DsnSettings } from '../settings/DsnSettings.js';
 import { DiceShapeLibrary } from '../engine/DiceShapeLibrary.js';
+import { BlobShadows } from '../engine/BlobShadows.js';
 
 //wraps a DiceScene with manual mesh rotation + face raycasting
 export class DiceEditorPreview {
@@ -169,6 +170,12 @@ export class DiceEditorPreview {
     }
 
     _animate() {
+        const spots = this.diceScene.blobShadows;
+        if (spots) {
+            spots.begin(1);
+            if (this.dieMesh) spots.place(0, 0, this._spotRadius, 0, 1, BlobShadows.scaleOf(this.dieMesh));
+            spots.end();
+        }
         this.diceScene.renderScene();
     }
 
@@ -190,6 +197,7 @@ export class DiceEditorPreview {
 
         this.dieMesh = mesh;
         this.dieMesh.scale.multiplyScalar(1.7);
+        this._spotRadius = BlobShadows.measure(this.dieMesh);
         this.diceScene.scene.add(this.dieMesh);
 
         const diceobj = this.diceFactory.getPresetBySystem(dieType, appearance.system || "standard");

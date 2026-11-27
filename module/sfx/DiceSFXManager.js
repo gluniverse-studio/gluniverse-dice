@@ -42,7 +42,6 @@ export const DiceSFXManager = {
     EXTRA_TRIGGER_RESULTS : {},
     //lines players without a saved setup start with, in registration order
     DEFAULT_LINES : [],
-    UNIQUE : ["PlayAnimationBright", "PlayAnimationDark"],
     renderQueue : [],
     starting : [],
     garbageCollector : [],
@@ -91,17 +90,11 @@ export const DiceSFXManager = {
             await sfx._initPromise;
         }
     },
-    isRunning : function(id, dicemesh){
-        return DiceSFXManager.renderQueue.some(instance => instance.dicemesh === dicemesh && instance.constructor.id === id)
-            || DiceSFXManager.starting.some(entry => entry.dicemesh === dicemesh && entry.id === id);
-    },
     playSFX : async function(sfx, box, dicemesh, hit = null){
         let id = sfx.specialEffect;
         const moment = sfx.moment ?? "result";
         return new Promise(async (resolve)=>{
-            if(moment !== "result" && DiceSFXManager.UNIQUE.includes(id) && DiceSFXManager.isRunning(id, dicemesh))
-                return resolve();
-            const starting = { id, dicemesh, draws: typeof (DiceSFXManager.SFX_CLASS[id] ?? DiceSFXManager.SFX_MODE_CLASS[id])?.prototype?.render === "function" };
+            const starting = { draws: typeof (DiceSFXManager.SFX_CLASS[id] ?? DiceSFXManager.SFX_MODE_CLASS[id])?.prototype?.render === "function" };
             DiceSFXManager.starting.push(starting);
             const started = () => DiceSFXManager.starting.splice(DiceSFXManager.starting.indexOf(starting), 1);
             const options = Object.assign({}, sfx.options);
@@ -170,19 +163,19 @@ export const DiceSFXManager = {
         if(DiceSFXManager.renderQueue.length == 0 && !game.dice3d.box?.rolling)
             game.dice3d._afterShow();
     },
-    clearQueue : function(){
-        let queue = [...DiceSFXManager.renderQueue];
-        for(let i =0;i<queue.length;i++){
-            let sfxInstance = queue[i];
+    clearQueue : function(afterShow = true){
+        const queue = DiceSFXManager.renderQueue.splice(0);
+        for(const sfxInstance of queue){
             if(typeof sfxInstance.destroy === 'function')
                 sfxInstance.destroy();
-                DiceSFXManager.endSFX(sfxInstance);
         }
         //For animations that do not have a render loop but still require some cleaning
         for(let i = 0;i<DiceSFXManager.garbageCollector.length;i++){
             DiceSFXManager.garbageCollector[i].destroy();
         }
         DiceSFXManager.garbageCollector = [];
+        if(afterShow && queue.length && !game.dice3d.box?.rolling)
+            game.dice3d._afterShow();
     },
     registerSFXModeClass : function(sfxClass){
         DiceSFXManager.SFX_MODE_CLASS[sfxClass.id] = sfxClass;
