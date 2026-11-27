@@ -1055,7 +1055,7 @@ export class DiceColors {
 		const colorset = COLORSETS[colorsetname];
 		if (!colorset || colorsetname == "custom" || colorset.emissiveLabels || colorset.textureComposite
 			|| ![undefined, "source-over"].includes(colorset.labelComposite) || ![undefined, "source-over"].includes(colorset.backgroundComposite)
-			|| !foundry.utils.objectsEqual(colorset.fontScale ?? DICE_SCALE, DICE_SCALE))
+			|| !foundry.utils.equals(colorset.fontScale ?? DICE_SCALE, DICE_SCALE))
 			return null;
 		const copy = {};
 		const colors = { labelColor: colorset.foreground, diceColor: colorset.background, outlineColor: colorset.outline, edgeColor: colorset.edge };

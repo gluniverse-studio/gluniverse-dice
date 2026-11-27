@@ -1,5 +1,4 @@
 import {
-	ACESFilmicToneMapping,
 	Timer,
 	Color,
 	CubeTextureLoader,
@@ -75,11 +74,17 @@ export class DiceScene {
 				vUv = uv;
 				gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );
 			}`,
+		//three.js only tone maps a material drawn to the screen, and the dice are drawn in the target of the composer
+		//so we do it here
 		fragmentShader: /* glsl */`
 			uniform sampler2D tDiffuse;
 			varying vec2 vUv;
+			#ifndef TONE_MAPPING
+			#include <tonemapping_pars_fragment>
+			#endif
 			void main() {
 				vec4 tex = texture2D( tDiffuse, vUv );
+				tex.rgb = NeutralToneMapping( tex.rgb );
 				gl_FragColor = sRGBTransferOETF( tex );
 				gl_FragColor.a = max( gl_FragColor.a, max( gl_FragColor.r, max( gl_FragColor.g, gl_FragColor.b ) ) );
 			}`
@@ -184,10 +189,8 @@ export class DiceScene {
 					preserveDrawingBuffer: preserveDrawingBuffer,
 					logarithmicDepthBuffer: true
 				});
-				if (this.dicefactory.realisticLighting) {
-					this.renderer.toneMapping = ACESFilmicToneMapping;
+				if (this.dicefactory.realisticLighting)
 					this.renderer.toneMappingExposure = this.toneMappingExposureDefault;
-				}
 				const capabilities = this.renderer.capabilities;
 				this.anisotropy = capabilities.getMaxAnisotropy() < 16 ? capabilities.getMaxAnisotropy() : 16;
 				await this.loadContextScopedTextures(cacheKey);
@@ -556,9 +559,13 @@ export class DiceScene {
 					uniform sampler2D baseTexture;
 					uniform sampler2D bloomTexture;
 					varying vec2 vUv;
+					const float GLOW_CUT = 0.02;
 					void main() {
 						vec4 base_color = texture2D(baseTexture, vUv);
 						vec4 bloom_color = texture2D(bloomTexture, vUv);
+
+						float glow = max(bloom_color.r, max(bloom_color.g, bloom_color.b));
+						bloom_color.rgb *= glow * (1.0 + GLOW_CUT) / (glow + GLOW_CUT);
 
 						float lum = 0.21 * bloom_color.r + 0.71 * bloom_color.g + 0.07 * bloom_color.b;
 						gl_FragColor = vec4(base_color.rgb + bloom_color.rgb, max(base_color.a, lum));

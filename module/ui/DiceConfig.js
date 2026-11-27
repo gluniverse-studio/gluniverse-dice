@@ -1889,8 +1889,8 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             if (DiceConfig.COLOR_FIELDS.includes(field)) return custom && (slot[field] ?? "").toLowerCase() != (global[field] ?? "").toLowerCase();
             return (slot[field] ?? "") != (global[field] ?? "");
         }) || DiceConfig.RELIEF_FIELDS.some(field => ((slot[field] ?? global[field]) !== false) != (global[field] !== false))
-            || !foundry.utils.objectsEqual(slot.systemSettings ?? {}, global.systemSettings ?? {})
-            || !foundry.utils.objectsEqual(slot.materialSettings ?? {}, global.materialSettings ?? {});
+            || !foundry.utils.equals(slot.systemSettings ?? {}, global.systemSettings ?? {})
+            || !foundry.utils.equals(slot.materialSettings ?? {}, global.materialSettings ?? {});
     }
 
     //a custom die term with a default die of the gamemaster keeps its entry, or the next load writes that die back
