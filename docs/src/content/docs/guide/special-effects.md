@@ -250,7 +250,7 @@ if (pos) {
 
 | Effect | Description |
 |--------|-------------|
-| **Bright** | A flash of bright light radiating from the die |
+| **White Glow** | The numbers of the die light up in white, with a glow around them |
 | **Dark** | A dark aura emanating from the die |
 | **Impact** | A shockwave ripple expanding from the die |
 | **Outline** | A glowing outline effect around the die |
@@ -262,8 +262,8 @@ if (pos) {
 <details>
 <summary>Animation previews</summary>
 
-**Bright**
-![Bright effect](../../../assets/wiki/bright.gif)
+**White Glow**
+![White Glow effect](../../../assets/wiki/bright.gif)
 
 **Impact**
 ![Impact effect](../../../assets/wiki/impact.gif)

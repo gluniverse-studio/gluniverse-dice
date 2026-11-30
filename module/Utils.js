@@ -1,6 +1,7 @@
 import { TEXTURELIST, COLORSETS } from './engine/DiceColors.js';
 import { DiceLibrary } from './engine/DiceLibrary.js';
 import { DiceMaterial } from './DiceMaterial.js';
+import { DiceLabelInk } from './DiceLabelInk.js';
 import { SoundManager } from './engine/SoundManager.js';
 import { DiceScene } from './engine/DiceScene.js';
 import { DsnSettings } from './settings/DsnSettings.js';
@@ -32,7 +33,14 @@ export class Utils {
         return removed;
     }
 
-    static DATA_FORMAT_VERSION = "6.4";
+    static hasTicker(fn) {
+        for (let listener = canvas.app.ticker._head.next; listener; listener = listener.next) {
+            if (listener.fn === fn) return true;
+        }
+        return false;
+    }
+
+    static DATA_FORMAT_VERSION = "6.5";
     static RELOAD_REQUIRED_IF_MODIFIED = ["canvasZIndex", "rollingArea", "ambiance", "visibility"];
 
     /**
@@ -72,6 +80,8 @@ export class Utils {
             if (game.user.isGM) {
                 if (!game.settings.get("dice-so-nice", "rolesMigrated"))
                     await Utils.migrateDamageTypeMap();
+                //players can make library dice on a world no Gamemaster has loaded yet
+                await Utils.migrateLibraryGlow();
                 await game.settings.set("dice-so-nice", "formatVersion", Utils.DATA_FORMAT_VERSION);
             }
             return true;
@@ -207,10 +217,30 @@ export class Utils {
             migrated = true;
         }
 
+        if(Utils.isVersionLessThan(formatversion, "6.5")) {
+            await Utils.migrateLibraryGlow();
+            migrated = true;
+        }
+
         await game.settings.set("dice-so-nice", "formatVersion", Utils.DATA_FORMAT_VERSION);
         if (migrated)
             ui.notifications.info(game.i18n.format("DICESONICE.migrateMessage", { version: Utils.DATA_FORMAT_VERSION }));
         return true;
+    }
+
+    //only what changes is written, once and whole: a pass cut short, or a second Gamemaster at the same time, finds each flag as it was or converted
+    static async migrateLibraryGlow() {
+        const world = foundry.utils.deepClone(DiceLibrary.getWorldLibrary());
+        if (DiceLibrary.glowToInkAll(world)) await game.settings.set("dice-so-nice", "worldDiceLibrary", world);
+        for (const user of game.users) {
+            const write = (key, value) => user.setFlag("dice-so-nice", key, foundry.data.operators.ForcedReplacement.create(value));
+            const library = foundry.utils.deepClone(user.getFlag("dice-so-nice", "diceLibrary"));
+            if (DiceLibrary.glowToInkAll(library)) await write("diceLibrary", library);
+            const saves = foundry.utils.deepClone(user.getFlag("dice-so-nice", "saves"));
+            if (saves && Object.values(saves).map(save => DiceLibrary.glowToInkAll(save?.diceLibrary)).some(Boolean)) await write("saves", saves);
+            const persistent = foundry.utils.deepClone(user.getFlag("dice-so-nice", "persistentDice"));
+            if (Array.isArray(persistent) && persistent.map(record => DiceLibrary.glowToInkAll(record?.diceLibrary)).some(Boolean)) await write("persistentDice", persistent);
+        }
     }
 
     static async migrateDamageTypeMap() {
@@ -344,6 +374,10 @@ export class Utils {
 
     static prepareMaterialList(autoLabel = "DICESONICE.MaterialAuto") {
         return { "auto": game.i18n.localize(autoLabel), ...Utils._localizeList(DiceMaterial.materials) };
+    };
+
+    static prepareLabelInkList() {
+        return { "auto": game.i18n.localize("DICESONICE.InkTheme"), ...Utils._localizeList(DiceLabelInk.inks) };
     };
 
     static prepareSurfaceList() {
@@ -547,6 +581,10 @@ export class Utils {
             if (settings.material && settings.material !== "auto" && !DiceMaterial.materials.has(settings.material)) {
                 settings.material = "auto";
                 delete settings.materialSettings;
+            }
+
+            if (settings.labelInk && settings.labelInk !== "auto" && !DiceLabelInk.inks.has(settings.labelInk)) {
+                settings.labelInk = "auto";
             }
 
             if (settings.libraryDieId) {

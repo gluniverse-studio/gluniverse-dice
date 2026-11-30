@@ -21,12 +21,18 @@ export class PlayAnimationBright extends DiceSFX {
         const die = this.dicemesh.die;
         if(!die || (!this.dicemesh.material && !this.dicemesh.userData.glow))
             return false;
-        if(!die._material()?.emissiveMap)
+        //a 3D model has no field of its numbers: White Glow lights its emissive map
+        const model = !!die._material()?.userData.uniforms?.dsnModelScale;
+        if(model && !die._material().emissiveMap)
             return false;
         this.material = die.isolateMaterial();
         if(!this.material)
             return false;
-        this.start = die._holdValues("emissive", this, () => ({ emissive: this.material.emissive.clone(), emissiveMap: this.material.emissiveMap }));
+        if(!model)
+            this.bright = (this.material.userData.uniforms ??= {}).diceBright ??= { value: 0 };
+        this.start = die._holdValues("emissive", this, () => this.bright ? { bright: this.bright.value, glow: this.material.userData.glow } : { emissive: this.material.emissive.clone() });
+        if(this.bright)
+            this.material.userData.glow = true;
         this.timer = new Timer();
         foundry.audio.AudioHelper.play({
             src: PlayAnimationBright.sound,
@@ -39,22 +45,31 @@ export class PlayAnimationBright extends DiceSFX {
         if(!this.renderReady)
             return;
         this.timer.update();
-        let x = 1-((PlayAnimationBright.duration - this.timer.getElapsed())/PlayAnimationBright.duration);
-        if(x>1){
+        const t = this.timer.getElapsed();
+        if(t > PlayAnimationBright.duration){
             this.destroy();
         } else {
-            let val = (Math.sin(2 * Math.PI * (x - 1/4)) + 1) / 2;
-            //full emissive map so bright SFX lights all labels
-            this.material.emissiveMap = this.material.userData.emissiveMapFull ?? this.start.emissiveMap;
-            this.material.emissive.copy(this.start.emissive);
-            this.material.emissive.lerp(PlayAnimationBright.brightColor, val);
+            const val = (Math.sin(2 * Math.PI * (t / PlayAnimationBright.duration - 1/4)) + 1) / 2;
+            if(this.bright) {
+                this.bright.value = val;
+            } else {
+                this.material.emissive.copy(this.start.emissive);
+                this.material.emissive.lerp(PlayAnimationBright.brightColor, val);
+            }
         }
     }
 
     destroy(){
         if(!this.destroyed && this.dicemesh.die._releaseValues("emissive", this)){
-            this.material.emissive.copy(this.start.emissive);
-            this.material.emissiveMap = this.start.emissiveMap;
+            if(this.bright) {
+                this.bright.value = this.start.bright;
+                if(this.start.glow === undefined)
+                    delete this.material.userData.glow;
+                else
+                    this.material.userData.glow = this.start.glow;
+            } else {
+                this.material.emissive.copy(this.start.emissive);
+            }
         }
         this.destroyed = true;
     }

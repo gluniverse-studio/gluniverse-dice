@@ -2,6 +2,7 @@ import { Mesh, MeshStandardMaterial, PlaneGeometry } from 'three';
 import { DiceSFX } from './DiceSFX.js';
 import { DiceSFXManager } from './DiceSFXManager.js';
 import { LEGACY_TO_METERS } from '../engine/SceneConstants.js';
+import { ShaderUtils } from '../engine/ShaderUtils.js';
 
 export class PlayAnimationImpact extends DiceSFX {
     static id = "PlayAnimationImpact";
@@ -29,6 +30,7 @@ export class PlayAnimationImpact extends DiceSFX {
             transparent: true,
             opacity: 2
         });
+        ShaderUtils.addObjectBloom(material);
         PlayAnimationImpact.planeImpact = new Mesh(geometry, material);
     }
 

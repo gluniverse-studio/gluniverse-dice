@@ -18,20 +18,26 @@ Under the preview, **Download new themes and 3D models** opens the list of [add-
 While no die is open, the title over the fields reads **All dice**. These fields apply to all your dice:
 
 - **Dice Pack** - The faces of your dice, and for some packs their whole look. "Standard" uses text labels on every face. Some game systems pick a pack for all players, to show their own dice. See [Dice Packs](#dice-packs).
-- **Theme** - Select a color theme. Themes change all color settings at once and can include multiple random colors selected each roll. A theme may also come with its own texture, material and font.
+- **Theme** - Select a color theme. Themes change all color settings at once and can include multiple random colors selected each roll. A theme may also come with its own texture, material, ink and font.
 - **Texture** - Select a texture for the dice. **Theme's texture** uses the texture of the theme, if any. The stamp button next to it, **Texture relief**, turns the relief of the texture on (lit) or off.
 - **Material** - Select a material (plastic, metal, glass, wood, chrome, stone, velvet, resin, frosted, pristine, iridescent). Game systems and modules can add [their own materials](#custom-materials). **Theme's material** uses the material of the theme or of the texture.
+- **Ink** - Select an ink for the numbers. **Theme's ink** uses the ink of the theme, if any. Game systems and modules can add their own inks.
+  - **Paint** - Painted numbers.
+  - **Metal** - Metal numbers, in the **Label Color**.
+  - **Holographic** - The color of the numbers changes with the view angle.
+  - **Glowing** - The numbers glow in their color, like on the *Thunder* theme.
+- **Outline Width** - The width of the outline around the numbers. At 0%, the numbers have no outline.
 - **Font** - Select a font for the dice labels. **Theme's font** uses the font of the theme. Dice So Nice! uses Foundry VTT's font system, so any font added via Foundry's Font Manager will be available here. The stamp button next to it, **Numbers relief**, turns the relief of the numbers on (lit) or off.
 
-The relief only shows with **Realistic Lighting**, in the [Display](/foundryvtt-dice-so-nice/guide/performance/#rendering-settings) tab.
+The relief and the **Glowing** ink only show with **Realistic Lighting**, in the [Display](/foundryvtt-dice-so-nice/guide/performance/#rendering-settings) tab.
 
 ## Picture Lists
 
-**Dice Pack**, **Theme**, **Texture**, **Material** and **Font** show a small picture of the current choice. Click one to open its list of pictures. The list opens over the fields, so the preview stays in view.
+**Dice Pack**, **Theme**, **Texture**, **Material**, **Ink** and **Font** show a small picture of the current choice. Click one to open its list of pictures. The list opens over the fields, so the preview stays in view.
 
 - Themes come in groups, each shown on a die. Hover a theme to see its id.
 - Textures, materials and fonts are shown on a plain light grey die.
-- **Theme's texture**, **Theme's material** and **Theme's font** show a palette sign, since what you get depends on the theme.
+- **Theme's texture**, **Theme's material**, **Theme's ink** and **Theme's font** show a palette sign, since what you get depends on the theme.
 - **- Custom -** shows a die in your own colors.
 
 Long lists have a **Filter** box. With the keyboard, Tab moves from picture to picture and Enter picks one. Escape, a click outside the list, or Tab out of it closes the list without a change.
@@ -55,9 +61,9 @@ A pack with 3D models that are not loaded yet shows a plain die with an eye butt
 
 With a die open, the packs that do not have that die are greyed out.
 
-Under a **Designer dice** pack, the fields below **Dice Pack** may change only some of your dice. On **All dice**, while the pointer or the keyboard is on a field, or while its list is open, the dice that field changes come a little closer. When the fields change none of the dice in the preview, they are all greyed out and hatched.
+Under a **Designer dice** pack, the fields below **Dice Pack** may change only some of your dice. On **All dice**, while the pointer or the keyboard is on a field, or while its list is open, the dice that field changes come a little closer. When the fields change none of the dice in the preview, they are all disabled.
 
-A field that changes none of your dice is greyed out, like **Font** under *Foundry VTT*.
+A field that changes none of your dice is disabled, like **Font** under *Foundry VTT*.
 
 ## Color Pickers
 
@@ -68,9 +74,9 @@ Four color fields let you fine-tune the dice appearance:
 - **Outline Color** - The color of the outline around each label. The **×** next to it, **No outline**, removes the outline.
 - **Edge Color** - The color of the dice edges (bevels). The **×** next to it, **Same as the dice color**, gives the edges the **Dice Color**.
 
-On a theme with one color per field, like *Blood Moon* or *Black*, the color fields show the colors of the theme and you can change them. Your first change turns **Theme** into **- Custom -** and keeps the rest of the theme: its other colors, and its texture, material and font in the fields still on **Theme's texture**, **Theme's material** and **Theme's font**. A texture, material or font you picked yourself stays. **Theme** and the fields that changed flash for a moment.
+On a theme with one color per field, like *Blood Moon* or *Black*, the color fields show the colors of the theme and you can change them. Your first change turns **Theme** into **- Custom -** and keeps the rest of the theme: its other colors, and its texture, material, ink and font in the fields still on **Theme's texture**, **Theme's material**, **Theme's ink** and **Theme's font**. A texture, material, ink or font you picked yourself stays. **Theme** and the fields that changed flash for a moment.
 
-Themes with several colors, glowing numbers or blends, like *Fire* or *Rainbow*, keep their color fields greyed out. Pick **- Custom -** to set your own colors.
+Themes with several colors or blends, like *Fire* or *Rainbow*, keep their color fields disabled. Pick **- Custom -** to set your own colors.
 
 ## Undo
 

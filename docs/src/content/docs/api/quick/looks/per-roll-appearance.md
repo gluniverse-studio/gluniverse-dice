@@ -17,7 +17,7 @@ r2.dice[1].options.appearance = { colorset: 'ice' };
 r2.toMessage();
 ```
 
-An `appearance` can also set single fields: `foreground`, `background`, `outline`, `edge`, `texture`, `material`, `font`, `system`.
+An `appearance` can also set single fields: `foreground`, `background`, `outline`, `outlineWidth`, `edge`, `texture`, `material`, `labelInk`, `font`, `system`.
 
 ## Next steps
 

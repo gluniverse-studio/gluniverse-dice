@@ -780,6 +780,11 @@ Hooks.on("collapseSidebar", (sidebar, collapsed) => {
     }, { once: true });
 });
 
+//on each change of darkness or colors, and on each step of a darkness animated by foundry
+Hooks.on("initializeCanvasEnvironment", () => game.dice3d?.box?.followSceneLight());
+//canvas.scene is still the old scene here, and a blank canvas fires nothing after
+Hooks.on("canvasTearDown", () => game.dice3d?.box?.followSceneLight(false));
+
 //needed for interface scale changes
 Hooks.on("clientSettingChanged", (key) => {
     if (key === "core.uiConfig" && game.dice3d?.box) game.dice3d.resizePlayArea();

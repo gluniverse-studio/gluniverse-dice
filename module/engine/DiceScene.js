@@ -51,6 +51,7 @@ export class DiceScene {
 
 	//static: the board, the showcase and the editor use the same environment. Never reset, which works because changing the ambiance requires a reload (Utils.RELOAD_REQUIRED_IF_MODIFIED)
 	static _environment = null;
+	static _loadedEnvironment = null;
 
 	//unknown id: it may come from a package, wait for the diceSoNiceReady hook (see the note on Dice3D._readyHook)
 	static async _resolveEnvironment(id) {
@@ -59,10 +60,18 @@ export class DiceScene {
 		return DiceScene.environments.get(id) ?? DiceScene.environments.get(DiceScene.DEFAULT_ENVIRONMENT);
 	}
 
+	//metal only reflects the environment and the hemisphere light only lights the rest
+	//a map that gives more light to metal gives more to plastic too, so its hemisphere light is lower
+	static AMBIENT_INTENSITY = { "foyer_1k": 0.9, "warm_restaurant_night_1k": 0.9, "shanghai_bund_1k": 0.9 };
+
 	static LIGHTS = {
-		realistic: { ambient: 0xf0f0f0, ground: 0x080820, spotlight: 0xffd7a0, ambientIntensity: 1.5, intensity: 0.1 },
+		realistic: { ambient: 0xf0f0f0, ground: 0x080820, spotlight: 0xffd7a0, get ambientIntensity() { return DiceScene.AMBIENT_INTENSITY[DiceScene._loadedEnvironment] ?? 1.5; }, intensity: 0.1 },
 		basic: { ambient: 0xffffff, ground: 0x080820, spotlight: 0xffffff, ambientIntensity: 7.0, intensity: 0.2 }
 	};
+
+	//Immersive Darkness: how far the light of the dice goes from white to the color of the scene, and the light left at full darkness
+	static TINT_STRENGTH = 0.5;
+	static DARKNESS_FLOOR = 0.6;
 
 	static GAMMA_SHADER = {
 		name: 'GammaCorrectionWithAlphaFixShader',
@@ -94,6 +103,8 @@ export class DiceScene {
 	static _rendererQuality(factory) {
 		return `${factory.realisticLighting}|${factory.advancedGlass}|${factory.useHighDPI}`;
 	}
+
+	static _offscreenScenes = {};
 
 	static needsFrames(object) {
 		let needed = false;
@@ -154,8 +165,14 @@ export class DiceScene {
 
 		this.toneMappingExposureDefault = 1.0;
 
+		this.lightSet = null;
+		this.sceneLight = null;
+		this.environmentLight = new Color(1, 1, 1);
+
 		//set by consumers to delegate the actual render call (e.g. bloom pipeline)
 		this.compositorRender = null;
+
+		this.glowHidden = new Set();
 
 		//set by consumers when animated dice are present (skips mixer updates when false)
 		this.animatedDiceDetected = false;
@@ -166,9 +183,10 @@ export class DiceScene {
 			this.scene = new Scene();
 			const cacheKey = this.config.rendererCacheKey;
 
-			//antialias and tone mapping are only set when a renderer is made (below): a cached renderer made at another quality is replaced, unless it is in the page
+			//antialias and tone mapping are only set when a renderer is made (below): a cached renderer made at another quality is replaced, unless it is in use
 			const cached = game.dice3d.dice3dRenderers[cacheKey];
-			if (cached && !cached.domElement.isConnected && cached.scopedTextureCache?.quality !== DiceScene._rendererQuality(this.dicefactory)) {
+			const inUse = cached?.domElement.isConnected || DiceScene._offscreenScenes[cacheKey] > 0;
+			if (cached && !inUse && cached.scopedTextureCache?.quality !== DiceScene._rendererQuality(this.dicefactory)) {
 				cached.forceContextLoss();
 				cached.dispose();
 				game.dice3d.dice3dRenderers[cacheKey] = null;
@@ -203,15 +221,29 @@ export class DiceScene {
 
 			this.attach();
 			this.setScene(this.config.dimensions);
+			if (this.config.offscreen) {
+				DiceScene._offscreenScenes[cacheKey] = (DiceScene._offscreenScenes[cacheKey] ?? 0) + 1;
+				this._holding = true;
+			}
 
 			resolve();
 		});
 	}
 
-	attach() {
+	release() {
+		if (!this._holding) return;
+		this._holding = false;
+		DiceScene._offscreenScenes[this.config.rendererCacheKey]--;
+	}
+
+	pixelRatio() {
 		const pixelRatio = this.dicefactory.useHighDPI ? window.devicePixelRatio : 1;
-		this.renderer.setPixelRatio(Math.min(pixelRatio, this.config.maxPixelRatio ?? Infinity));
-		this.container.appendChild(this.renderer.domElement);
+		return Math.min(pixelRatio, this.config.maxPixelRatio ?? Infinity);
+	}
+
+	attach() {
+		this.renderer.setPixelRatio(this.pixelRatio());
+		if (!this.config.offscreen) this.container.appendChild(this.renderer.domElement);
 		this.renderer.shadowMap.enabled = this.dicefactory.shadows;
 		this.renderer.shadowMap.type = PCFShadowMap;
 		this.renderer.setClearColor(0x000000, 0.0);
@@ -228,8 +260,10 @@ export class DiceScene {
 					this.pmremGenerator.compileEquirectangularShader();
 
 					const environment = await (DiceScene._environment ??= DiceScene._resolveEnvironment(this.dicefactory.ambiance));
+					let loaded = environment.id;
 					const texture = await this._loadHDR(environment.src)
-						.catch(() => this._loadHDR(DiceScene.environments.get(DiceScene.DEFAULT_ENVIRONMENT).src));
+						.catch(() => this._loadHDR(DiceScene.environments.get(loaded = DiceScene.DEFAULT_ENVIRONMENT).src));
+					DiceScene._loadedEnvironment = loaded;
 					this.renderer.scopedTextureCache.textureCube = this.pmremGenerator.fromEquirectangular(texture).texture;
 					this.renderer.scopedTextureCache.textureCube.colorSpace = SRGBColorSpace;
 					this.scene.environment = this.renderer.scopedTextureCache.textureCube;
@@ -357,7 +391,8 @@ export class DiceScene {
 		if (this.light_amb) this.scene.remove(this.light_amb);
 		if (this.light_rect) this.scene.remove(this.light_rect);
 
-		const lights = this.dicefactory.realisticLighting ? DiceScene.LIGHTS.realistic : DiceScene.LIGHTS.basic;
+		//the settings window changes the quality of the shared factory for its preview, so the board keeps the set it was built with
+		const lights = this.lightSet = this.dicefactory.realisticLighting ? DiceScene.LIGHTS.realistic : DiceScene.LIGHTS.basic;
 
 		this.light_amb = new HemisphereLight(lights.ambient, lights.ground, lights.ambientIntensity);
 		this.scene.add(this.light_amb);
@@ -382,6 +417,7 @@ export class DiceScene {
 		this.light.shadow.camera.top    =  halfHeight * margin;
 		this.light.shadow.camera.bottom = -halfHeight * margin;
 		this.scene.add(this.light);
+		this._applySceneLight();
 
 		if (this.desk)
 			this.scene.remove(this.desk);
@@ -398,6 +434,29 @@ export class DiceScene {
 		this._updateBlobShadows();
 
 		this.renderScene();
+	}
+
+	setSceneLight(sceneLight) {
+		this.sceneLight = sceneLight;
+		if (this.light) this._applySceneLight();
+	}
+
+	_applySceneLight() {
+		const lights = this.lightSet;
+		const tint = this.environmentLight.setRGB(1, 1, 1);
+		let level = 1;
+		if (this.sceneLight) {
+			const { color, darkness } = this.sceneLight;
+			const peak = Math.max(color.r, color.g, color.b);
+			if (peak > 0) tint.setRGB(...[color.r, color.g, color.b].map(value => 1 + (value / peak - 1) * DiceScene.TINT_STRENGTH));
+			level = 1 - darkness * (1 - DiceScene.DARKNESS_FLOOR);
+		}
+		this.light.color.set(lights.spotlight).multiply(tint);
+		this.light.intensity = lights.intensity * level;
+		this.light_amb.color.set(lights.ambient).multiply(tint);
+		this.light_amb.groundColor.set(lights.ground).multiply(tint);
+		this.light_amb.intensity = lights.ambientIntensity * level;
+		tint.multiplyScalar(level);
 	}
 
 	renderScene() {
@@ -422,12 +481,17 @@ export class DiceScene {
 		//update time uniform
 		game.dice3d.uniforms.time.value = performance.now() / 1000;
 
+		//the uniform is shared by every view and only the board has a scene light, so we set it for its draw only
+		const environment = this.sceneLight ? game.dice3d.uniforms.environmentLight.value : null;
+		environment?.copy(this.environmentLight);
+
 		//delegate to compositor if set, otherwise direct render
 		if (this.compositorRender) {
 			this.compositorRender();
 		} else {
 			this.renderer.render(this.scene, this.camera);
 		}
+		environment?.setRGB(1, 1, 1);
 	}
 
 	clearScene() {
@@ -608,13 +672,12 @@ export class DiceScene {
 				}
 			});
 			if (hasEmissive) {
-				const spots = this.blobShadows?.mesh;
-				const shown = spots?.visible;
-				if (spots) spots.visible = false;
+				const hidden = [this.blobShadows?.mesh, ...this.glowHidden].filter(object => object?.visible);
+				for (const object of hidden) object.visible = false;
 				this.scene.traverseVisible(this._darkenNonBloomed.bind(this));
 				this.bloomComposer.render();
 				this.scene.traverseVisible(this._restoreMaterial.bind(this));
-				if (spots) spots.visible = shown;
+				for (const object of hidden) object.visible = true;
 				this.blendingPass.enabled = true;
 			} else {
 				this.blendingPass.enabled = false;

@@ -12,6 +12,8 @@ import { OutlinePass } from 'three/examples/jsm/postprocessing/OutlinePass.js';
 import Stats from 'stats-gl';
 
 import {
+	Color,
+	SRGBColorSpace,
 	Vector2
 } from 'three';
 
@@ -153,6 +155,7 @@ export class DiceBox {
 				autoscale: this.config.autoscale
 			});
 			await this.diceScene.initialize();
+			this.followSceneLight();
 
 			// disable auto-reset so stats accumulate across bloom passes per frame
 			if (this.renderer) this.renderer.info.autoReset = false;
@@ -303,6 +306,39 @@ export class DiceBox {
 		this.scene.traverse(object => {
 			if (object.type === 'Mesh') object.material.needsUpdate = true;
 		});
+		this.followSceneLight();
+	}
+
+	followSceneLight(onScene = true) {
+		if (!this.diceScene) return;
+		const light = this._sceneLight(onScene);
+		const held = this.diceScene.sceneLight;
+		const changed = light ? !held || light.darkness !== held.darkness || !light.color.equals(held.color) : !!held;
+		this.diceScene.setSceneLight(light);
+		//the dice left on the board after a throw are not drawn by the loop
+		//not through this.renderScene: its frame events would get the idle time as delta
+		if (changed && this.initialized && this.isVisible && !Utils.hasTicker(this.animateThrow)) {
+			this.renderer.info.reset();
+			this.diceScene.renderScene();
+		}
+	}
+
+	_sceneLight(onScene) {
+		const environment = canvas.environment;
+		if (!onScene || !this.immersiveDarkness || !canvas.scene || !environment?.colors.ambientDaylight) return null;
+		const darkness = environment.darknessLevel ?? 0;
+		const day = environment.colors.ambientDaylight.rgb;
+		const night = environment.colors.ambientDarkness.rgb;
+		const color = new Color().setRGB(...day.map((value, i) => value + (night[i] - value) * darkness), SRGBColorSpace);
+		const { base, dark, cycle } = canvas.scene.environment;
+		const darkHue = cycle && dark.intensity > 0;
+		if (base.intensity > 0 || darkHue) {
+			const hue = new Color().setHSL(base.intensity > 0 ? base.hue : dark.hue, 1, 0.5, SRGBColorSpace);
+			if (base.intensity > 0 && darkHue) hue.lerp(new Color().setHSL(dark.hue, 1, 0.5, SRGBColorSpace), darkness);
+			const strength = cycle ? base.intensity ** 2 + (dark.intensity ** 2 - base.intensity ** 2) * darkness : base.intensity ** 2;
+			color.multiply(new Color(1, 1, 1).lerp(hue, strength));
+		}
+		return { darkness, color };
 	}
 
 	updateBoundaries(dimensions) {
@@ -515,17 +551,6 @@ export class DiceBox {
 
 		if (this.isVisible && (this.allowInteractivity || this.diceScene.animatedDiceDetected || neededSteps || this.throwEngine.rolling || DiceSFXManager.renderQueue.length || this.persistentDiceList.length > 0 || this.fadingDice.length > 0)) {
 			DiceSFXManager.renderSFX();
-			if (this.dicefactory.realisticLighting) {
-				const lights = DiceScene.LIGHTS.realistic;
-				let factor = 1;
-				if (this.immersiveDarkness) {
-					let darknessLevel = canvas.darknessLevel || 0;
-					factor = 1.0 - darknessLevel * 0.95;
-				}
-				this.diceScene.light.intensity = lights.intensity * factor;
-				this.diceScene.light_amb.intensity = lights.ambientIntensity * factor;
-			}
-
 			this.renderScene();
 		}
 

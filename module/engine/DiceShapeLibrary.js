@@ -5,6 +5,8 @@ export class DiceShapeLibrary {
 
     static shapes = new Map();
     static builtins = new Set();
+    //the corners of the d4, in the order of the values whose labels they carry: 1, 2, 3, 4
+    static D4_CORNERS = [[1, 1, 1], [1, -1, -1], [-1, -1, 1], [-1, 1, -1]];
 
     static register(name, definition, { builtin = false } = {}) {
         if (this.shapes.has(name))

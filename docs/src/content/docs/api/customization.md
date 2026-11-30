@@ -20,9 +20,10 @@ Before diving into the API, here is how the customization layers fit together:
 
 - **DicePreset** (faces) - Defines what appears on each face of a die: text labels, images, or icons. A preset is tied to a die type (d6, d20, etc.) and a System.
 - **Texture** - A background image drawn on each face behind the label. Textures can use different canvas blending modes.
-- **ColorSet** (theme) - A named color scheme that bundles foreground, background, outline, and edge colors together with a default texture, material, and font. Players select these as "Themes" in the settings.
+- **ColorSet** (theme) - A named color scheme that bundles foreground, background, outline, and edge colors together with a default texture, material, ink, and font. Players select these as "Themes" in the settings.
 - **System** - A named collection of DicePresets. When a player selects a system, all its presets activate at once. Systems can also include custom shaders, event listeners, and settings UI.
 - **Material** - The rendering style of the dice surface (plastic, metal, glass, wood, chrome, stone, velvet, resin, frosted, pristine, iridescent). You can also [add your own](/foundryvtt-dice-so-nice/api/materials/).
+- **Ink** - The finish of the numbers (paint, metal, holographic, glowing). You can also [add your own](/foundryvtt-dice-so-nice/api/inks/).
 
 A typical integration registers a System, adds DicePresets to it for each die type, and optionally provides matching ColorSets and Textures.
 
@@ -64,6 +65,8 @@ The `data` parameter has the following attributes:
 - (Optional) **colorset** is the name of a colorset (either a custom one or from the DsN colorset list)
 - (Optional) **font** is the name of the font family. This can be a Webfont too. (ex: Arial, monospace, etc). This setting overwrites the colorset font setting
 - (Optional) **fontScale** is the scale of the font size (default: 1). This setting overwrite the colorset fontScale setting
+- (Optional) **outlineWidth** is the width of the label outline, as a multiple of the default width: `2` is twice as wide, `0` draws no outline. This setting overwrites the outline width of the colorset and of the player
+- (Optional) **labelInk** is the id of the [ink](/foundryvtt-dice-so-nice/api/inks/) of the labels. This setting overwrites the ink of the colorset and of the player
 - (Optional) **bumpMaps** is an array of bumpMap textures that should follow the exact same order as labels
 - (Optional) **values** is an object with the min and max value on the die
 - (Optional) **valueMap** maps each result to the face that shows it (`{ result: face }`, faces counted from 1 in label order), for dice whose values aren't a simple range
@@ -275,11 +278,13 @@ The `colorset` parameter has the following attributes:
 - **foreground** Colors of the labels
 - **background** Colors of the dice
 - **outline** Colors of the label outline. Can be 'none'.
+- **outlineWidth** (Optional) Width of the label outline, as a multiple of the default width. `2` is twice as wide, `0` draws no outline. Default: `1`
 - **edge** Colors of the edges. Can be 'none'.
 - **texture** An array of ID, or a single ID of the texture to use if "Theme's texture" is selected in the settings.
 If it is a custom texture, make sure to call this function after the Promise from "addTexture" is resolved.
 - **material** ID of the material to use if "Theme's material" is selected in the settings.
 Supported values are **plastic**, **metal**, **glass**, **wood**, **chrome**, **stone**, **velvet**, **resin**, **frosted**, **pristine** and **iridescent**, or the id of a [custom material](/foundryvtt-dice-so-nice/api/materials/)
+- **labelInk** (Optional) ID of the [ink](/foundryvtt-dice-so-nice/api/inks/) of the labels: **paint**, **metal**, **holographic**, **glowing**, or the id of a custom ink. Players who set an ink of their own use theirs instead
 - **font** is the name of the font family. This can be a Webfont too. (ex: Arial, monospace, etc)
 - **fontScale** is an object with per-die-type font scale values. Default scales when omitted:
 
@@ -429,9 +434,11 @@ r.dice[0].options.appearance = {
     foreground: '#FFFFFF',
     background: '#FF0000',
     outline: '#000000',
+    outlineWidth: 2,
     edge: '#000000',
     texture: 'fire',
     material: 'metal',
+    labelInk: 'metal',
     font: 'Arial Black',
     system: 'standard'
 };
@@ -452,7 +459,7 @@ You can get a picture of a die in any look, for example to show the themes of yo
 const url = await game.dice3d.renderDieImage('d20', { global: { colorset: 'fire' } }, { size: 128 });
 ```
 
-The `appearance` parameter has the shape of a player appearance: a `global` part and optional parts per die type, with the same fields (`colorset`, `labelColor`, `diceColor`, `outlineColor`, `edgeColor`, `texture`, `material`, `font`, `system`, `textureRelief`, `labelRelief`...). The fields you omit come from the global look of the player.
+The `appearance` parameter has the shape of a player appearance: a `global` part and optional parts per die type, with the same fields (`colorset`, `labelColor`, `diceColor`, `outlineColor`, `outlineWidth`, `edgeColor`, `texture`, `material`, `labelInk`, `font`, `system`, `textureRelief`, `labelRelief`...). The fields you omit come from the global look of the player.
 
 To show a die of a Dice Library as the Dice Library window does, give its id and its owner (the id of a user, or `"world"` for the world library), with its dice system and the `custom` colorset:
 

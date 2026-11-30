@@ -1,4 +1,4 @@
-<div class="tab tabAppearance" data-tab="{{dicetype}}" data-group="dsn-dice">
+<div class="tab tabAppearance dsn-appearance" data-tab="{{dicetype}}" data-group="dsn-dice">
     <div class="dsn-appearance-title">
         {{#if isPerDie}}
         <span class="dsn-appearance-name">{{dieLabel}}</span>
@@ -72,13 +72,22 @@
         </div>
 
         <div class="form-group">
-            <label>{{localize "DICESONICE.font"}}</label>
+            <label>{{localize "DICESONICE.diceColor"}}</label>
             <div class="form-fields">
-                <select data-font data-dicetype="{{dicetype}}" name="appearance[{{dicetype}}][font]">
-                    {{#if roleMode}}{{selectOptions fontList selected=appearance.font blank=inheritLabel}}{{else}}{{selectOptions fontList selected=appearance.font}}{{/if}}
-                </select>
-                <input type="hidden" data-labelRelief name="appearance[{{dicetype}}][labelRelief]" value="{{relief.labelRelief}}" data-dtype="Boolean" />
-                <button type="button" class="icon fa-solid fa-stamp" data-relief="labelRelief" aria-pressed="{{relief.labelRelief}}" data-tooltip="{{localize "DICESONICE.LabelRelief"}}" aria-label="{{localize "DICESONICE.LabelRelief"}}"></button>
+                <input type="text" data-diceColor data-dicetype="{{dicetype}}" name="appearance[{{dicetype}}][diceColor]" value="{{appearance.diceColor}}" data-dtype="String" />
+                <input type="color" class="{{inheritCls.diceColor}}" name="appearance[{{dicetype}}][diceColorSelector]" value="{{preview.diceColor}}"
+                    data-edit="appearance[{{dicetype}}][diceColor]" data-diceColorSelector />
+                <button type="button" class="icon fa-solid fa-shuffle" data-random data-tooltip="{{localize "DICESONICE.RandomColor"}}" aria-label="{{localize "DICESONICE.RandomColor"}}"></button>
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label>{{localize "DICESONICE.edgeColor"}}</label>
+            <div class="form-fields">
+                <input type="text" data-edgeColor data-dicetype="{{dicetype}}" name="appearance[{{dicetype}}][edgeColor]" value="{{appearance.edgeColor}}" data-dtype="String" />
+                <input type="color" class="{{inheritCls.edgeColor}}" name="appearance[{{dicetype}}][edgeColorSelector]" value="{{preview.edgeColor}}"
+                    data-edit="appearance[{{dicetype}}][edgeColor]" data-edgeColorSelector />
+                <button type="button" class="icon fa-solid fa-xmark" data-clear="edgeColor" data-tooltip="{{localize "DICESONICE.SameAsDiceColor"}}" aria-label="{{localize "DICESONICE.SameAsDiceColor"}}"></button>
             </div>
         </div>
 
@@ -93,12 +102,11 @@
         </div>
 
         <div class="form-group">
-            <label>{{localize "DICESONICE.diceColor"}}</label>
+            <label>{{localize "DICESONICE.ink"}}</label>
             <div class="form-fields">
-                <input type="text" data-diceColor data-dicetype="{{dicetype}}" name="appearance[{{dicetype}}][diceColor]" value="{{appearance.diceColor}}" data-dtype="String" />
-                <input type="color" class="{{inheritCls.diceColor}}" name="appearance[{{dicetype}}][diceColorSelector]" value="{{preview.diceColor}}"
-                    data-edit="appearance[{{dicetype}}][diceColor]" data-diceColorSelector />
-                <button type="button" class="icon fa-solid fa-shuffle" data-random data-tooltip="{{localize "DICESONICE.RandomColor"}}" aria-label="{{localize "DICESONICE.RandomColor"}}"></button>
+                <select data-labelInk data-dicetype="{{dicetype}}" name="appearance[{{dicetype}}][labelInk]">
+                    {{#if roleMode}}{{selectOptions labelInkList selected=appearance.labelInk blank=inheritLabel}}{{else}}{{selectOptions labelInkList selected=appearance.labelInk}}{{/if}}
+                </select>
             </div>
         </div>
 
@@ -114,12 +122,21 @@
         </div>
 
         <div class="form-group">
-            <label>{{localize "DICESONICE.edgeColor"}}</label>
+            <label>{{localize "DICESONICE.outlineWidth"}}</label>
             <div class="form-fields">
-                <input type="text" data-edgeColor data-dicetype="{{dicetype}}" name="appearance[{{dicetype}}][edgeColor]" value="{{appearance.edgeColor}}" data-dtype="String" />
-                <input type="color" class="{{inheritCls.edgeColor}}" name="appearance[{{dicetype}}][edgeColorSelector]" value="{{preview.edgeColor}}"
-                    data-edit="appearance[{{dicetype}}][edgeColor]" data-edgeColorSelector />
-                <button type="button" class="icon fa-solid fa-xmark" data-clear="edgeColor" data-tooltip="{{localize "DICESONICE.SameAsDiceColor"}}" aria-label="{{localize "DICESONICE.SameAsDiceColor"}}"></button>
+                <input type="range" class="{{inheritCls.outlineWidth}}" data-outlineWidth data-dicetype="{{dicetype}}" name="appearance[{{dicetype}}][outlineWidth]" value="{{outlineWidth}}" min="0" max="3" step="0.1" data-dtype="Number" />
+                <span class="range-value">{{outlineWidthPercent}}%</span>
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label>{{localize "DICESONICE.font"}}</label>
+            <div class="form-fields">
+                <select data-font data-dicetype="{{dicetype}}" name="appearance[{{dicetype}}][font]">
+                    {{#if roleMode}}{{selectOptions fontList selected=appearance.font blank=inheritLabel}}{{else}}{{selectOptions fontList selected=appearance.font}}{{/if}}
+                </select>
+                <input type="hidden" data-labelRelief name="appearance[{{dicetype}}][labelRelief]" value="{{relief.labelRelief}}" data-dtype="Boolean" />
+                <button type="button" class="icon fa-solid fa-stamp" data-relief="labelRelief" aria-pressed="{{relief.labelRelief}}" data-tooltip="{{localize "DICESONICE.LabelRelief"}}" aria-label="{{localize "DICESONICE.LabelRelief"}}"></button>
             </div>
         </div>
     </div>

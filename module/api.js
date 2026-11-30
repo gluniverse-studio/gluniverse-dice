@@ -1,5 +1,6 @@
 import { DiceSystem } from './DiceSystem.js';
 import { DiceMaterial } from './DiceMaterial.js';
+import { DiceLabelInk } from './DiceLabelInk.js';
 import { DiceSFX } from './sfx/DiceSFX.js';
 import { TabletopObject } from './TabletopObject.js';
 
@@ -7,6 +8,7 @@ import { TabletopObject } from './TabletopObject.js';
 export {
   DiceSystem,
   DiceMaterial,
+  DiceLabelInk,
   DiceSFX,
   TabletopObject
 };

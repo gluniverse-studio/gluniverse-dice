@@ -30,6 +30,8 @@ export class DiePictures {
 	static TILE_SIZE = 112;
 	static TILE_DIE = "d20";
 	static NEUTRAL_LOOK = { system: "standard", colorset: "custom", labelColor: "#1e1e1e", diceColor: "#d2d2d2", outlineColor: "", edgeColor: "", texture: "none", material: "plastic", font: "auto" };
+	//gold numbers on a dark die, where the inks differ the most
+	static INK_LOOK = { ...DiePictures.NEUTRAL_LOOK, labelColor: "#d4af37", diceColor: "#1c1c1c", outlineColor: "none" };
 	static PACK_SIZE = 128;
 	static DROPPED = Symbol("dropped");
 	//in degrees: the die turns by yaw around the vertical, tips toward the camera by tilt, then leans to the side by lean
@@ -45,6 +47,15 @@ export class DiePictures {
 		d24: { elevation: 15, fov: 25, yaw: 30, tilt: 55 },
 		d30: { elevation: 15, fov: 25, yaw: 30, tilt: 55 }
 	};
+
+	static tileLook(field, value) {
+		if (field == "labelInk") return { ...DiePictures.INK_LOOK, labelInk: value };
+		return { ...DiePictures.NEUTRAL_LOOK, material: field == "texture" ? "auto" : "plastic", [field]: value };
+	}
+
+	static blendLook(mode, texture, diceColor) {
+		return { ...DiePictures.NEUTRAL_LOOK, material: "auto", texture, diceColor, textureComposite: mode };
+	}
 
 	static _yield() {
 		return new Promise(resolve => setTimeout(resolve));
@@ -335,6 +346,8 @@ export class DiePictures {
 				job.value = Math.max(...factory.get(job.dieType).values);
 				job.appearance = factory.getAppearanceForDice({ global: job.look }, job.dieType);
 				job.appearance.firstVariant = true;
+				//a look's blend mode is not kept by getAppearanceForDice
+				if (job.look.textureComposite) job.appearance.textureComposite = job.look.textureComposite;
 			}
 			const asked = factory.getPresetBySystem(job.dieType, job.appearance.system);
 			if (job.models && asked?.modelFile && !asked.modelLoaded) {
@@ -425,7 +438,17 @@ export class DiePictures {
 		} finally {
 			renderer.setRenderTarget(target);
 		}
-		await compiled;
+		//three's compileAsync never settles when one of its materials is disposed meanwhile (a disposeCachedMaterials of every type, as a Save of the editor does): the render compiles it again
+		const materials = new Set();
+		gpu.scene.traverse(object => [object.material].flat().forEach(material => material && materials.add(material)));
+		let disposed;
+		const waited = new Promise(resolve => disposed = resolve);
+		for (const material of materials) material.addEventListener("dispose", disposed);
+		try {
+			await Promise.race([compiled, waited]);
+		} finally {
+			for (const material of materials) material.removeEventListener("dispose", disposed);
+		}
 	}
 
 	_render(renderer, gpu, size) {

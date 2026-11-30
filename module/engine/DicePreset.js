@@ -49,6 +49,8 @@ export class DicePreset {
 		this.modelFile = null;
 		this.internalAdd = false;
 		this.atlas = null;
+		this.outlineWidth = null;
+		this.labelInk = null;
 
 		//todo : check if this is useful
 		this.appearance = {

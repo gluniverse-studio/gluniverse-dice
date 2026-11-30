@@ -145,7 +145,8 @@ export class BoardDie {
 		} finally {
 			look.userData = userData;
 		}
-		material.userData = { ...userData };
+		//the fields that are not enumerable too (the label field at Low)
+		material.userData = Object.defineProperties({}, Object.getOwnPropertyDescriptors(userData));
 		if (userData.uniforms) {
 			material.userData.uniforms = {};
 			for (const [name, uniform] of Object.entries(userData.uniforms))

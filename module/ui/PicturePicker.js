@@ -29,16 +29,20 @@ export class PicturePicker {
 	static _fill(square, picture) {
 		if (picture?.url) square.replaceChildren(PicturePicker._image(picture.url));
 		else if (picture?.sign) square.replaceChildren(PicturePicker._element("i", `dsn-picker-sign ${picture.sign}`));
+		else if (picture?.text) square.replaceChildren(PicturePicker._element("span", "dsn-picker-text", picture.text));
 		else square.replaceChildren();
 	}
 
-	//picture(entry): { url }, { draw(signal) } that resolves to a url or null, { sign } with the classes of an icon, or null for a name only
-	//entries(): [{ value, label, group, part, disabled }], the options of the select by default. a part is a title over the groups that follow
+	//picture(entry): { url }, { draw(signal) } that resolves to a url or null, { sign } with the classes of an icon, { text } drawn as text, or null for a name only
+	//entries(): [{ value, label, group, part, disabled, keywords }], the options of the select by default. a part is a title over the groups that follow,
+	//keywords are more words the filter finds the entry by (data-keywords on an option)
 	//extra(entry): { icon, label, run(entry) }, a button over the tile. area(): the rect the open list covers
 	//hover(value): the value of the tile the pointer or the focus rests on, null for none, also when the list closes without a pick
-	constructor(select, { picture = () => null, entries = null, tooltip = null, area = null, extra = null, hover = null, onOpen = null, onClose = null } = {}) {
+	//compact: small tiles with no name under the picture, the label in their tooltip. keepFilter: the words of the filter stay for the next open. footer: the html of a line under the list
+	//shown(): { label, picture } for a closed list that shows something no entry is ("Inherit: Arial", "Mixed"), null to show the entry of the select's value
+	constructor(select, { picture = () => null, entries = null, tooltip = null, area = null, extra = null, hover = null, onOpen = null, onClose = null, compact = false, keepFilter = false, footer = null, shown = null } = {}) {
 		this.select = select;
-		this.options = { picture, entries, tooltip, area, extra, hover, onOpen, onClose };
+		this.options = { picture, entries, tooltip, area, extra, hover, onOpen, onClose, compact, keepFilter, footer, shown };
 		this.panel = null;
 		this._rest = null;
 		this._items = new Map();
@@ -73,7 +77,7 @@ export class PicturePicker {
 		for (const node of select.children) {
 			const group = node.tagName === "OPTGROUP" ? node.label : null;
 			for (const option of group === null ? [node] : node.children)
-				entries.push({ value: option.value, label: option.textContent.trim(), group, disabled: option.disabled || node.disabled });
+				entries.push({ value: option.value, label: option.textContent.trim(), group, disabled: option.disabled || node.disabled, keywords: option.dataset.keywords });
 		}
 		return entries;
 	}
@@ -91,12 +95,14 @@ export class PicturePicker {
 		button.disabled = this.select.disabled;
 		button.ariaDisabled = this.select.getAttribute("aria-disabled") === "true" ? "true" : null;
 		if (this.greyed) this.close();
-		const entry = this.entries().find(entry => entry.value === this.select.value) ?? null;
-		button.querySelector(".dsn-picker-value").textContent = entry?.label ?? "";
+		const shown = this.options.shown?.() ?? null;
+		const entry = shown ? null : this.entries().find(entry => entry.value === this.select.value) ?? null;
+		button.querySelector(".dsn-picker-value").textContent = shown?.label ?? entry?.label ?? "";
 		const square = button.querySelector(".dsn-picker-picture");
-		const same = !!entry && entry.value === this._shown;
-		this._shown = entry?.value;
-		const picture = entry ? this.options.picture(entry) : null;
+		const key = shown ? `shown:${shown.label}` : entry?.value;
+		const same = key !== undefined && key === this._shown;
+		this._shown = key;
+		const picture = shown ? shown.picture : entry ? this.options.picture(entry) : null;
 		const previous = this._buttonJob;
 		this._buttonJob = null;
 		if (picture?.draw && !picture.url) {
@@ -117,6 +123,8 @@ export class PicturePicker {
 		if (this.panel || this.greyed) return;
 		const panel = this.panel = PicturePicker._element("div", "dsn-picker-panel");
 		panel.tabIndex = -1;
+		if (this.options.compact) panel.classList.add("dsn-picker-compact");
+		this._words = new Map();
 		const entries = this.entries();
 		const top = PicturePicker._element("div", "dsn-picker-top");
 		const head = PicturePicker._element("button", "dsn-picker-head");
@@ -132,6 +140,7 @@ export class PicturePicker {
 			filter.autocomplete = "off";
 			filter.placeholder = game.i18n.localize("DICESONICE.Filter");
 			filter.setAttribute("aria-label", filter.placeholder);
+			if (this.options.keepFilter) filter.value = this._kept ?? "";
 			top.append(filter);
 		}
 		const list = this.list = PicturePicker._element("div", "dsn-picker-list");
@@ -166,6 +175,12 @@ export class PicturePicker {
 			grid.append(this._tile(entry));
 		}
 		panel.append(top, list);
+		if (this.options.footer) {
+			const footer = PicturePicker._element("div", "dsn-picker-footer");
+			footer.innerHTML = this.options.footer;
+			panel.append(footer);
+		}
+		if (this.filter?.value) this._applyFilter();
 		this.button.after(panel);
 		this.button.setAttribute("aria-expanded", "true");
 		this._place();
@@ -218,6 +233,7 @@ export class PicturePicker {
 		for (const item of this._items.values()) item.job?.abort();
 		this._items.clear();
 		document.removeEventListener("pointerdown", this._outside, true);
+		if (this.options.keepFilter && this.filter) this._kept = this.filter.value;
 		this.button.setAttribute("aria-expanded", "false");
 		//the tooltip of a tile would stay
 		game.tooltip.deactivate();
@@ -256,7 +272,7 @@ export class PicturePicker {
 		tile.disabled = !!entry.disabled;
 		tile.dataset.value = entry.value;
 		tile.ariaCurrent = entry.value === this.select.value ? "true" : null;
-		const tooltip = this.options.tooltip?.(entry);
+		const tooltip = this.options.tooltip?.(entry) ?? (this.options.compact ? entry.label : null);
 		if (tooltip) tile.dataset.tooltip = tooltip;
 		const picture = this.options.picture(entry);
 		if (picture) {
@@ -265,7 +281,9 @@ export class PicturePicker {
 			else PicturePicker._fill(square, picture);
 			tile.append(square);
 		}
-		tile.append(PicturePicker._element("span", "dsn-picker-name", entry.label));
+		if (this.options.compact) tile.setAttribute("aria-label", entry.label);
+		else tile.append(PicturePicker._element("span", "dsn-picker-name", entry.label));
+		this._words.set(cell, [entry.label, entry.value, entry.keywords].flat().filter(Boolean).join("\n").toLowerCase());
 		cell.append(tile);
 		const extra = this.options.extra?.(entry);
 		if (extra) {
@@ -367,9 +385,7 @@ export class PicturePicker {
 		for (const section of this.list.querySelectorAll(".dsn-picker-group")) {
 			let shown = 0;
 			for (const cell of section.querySelectorAll(".dsn-picker-cell")) {
-				const tile = cell.firstElementChild;
-				const text = `${tile.querySelector(".dsn-picker-name").textContent}\n${tile.dataset.value}`.toLowerCase();
-				cell.hidden = !text.includes(query);
+				cell.hidden = !this._words.get(cell).includes(query);
 				if (!cell.hidden) shown++;
 			}
 			section.hidden = !shown;

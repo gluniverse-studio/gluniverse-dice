@@ -16,15 +16,19 @@ The Dice Library is your personal collection of custom dice. Each die you create
 
 From the Dice Library dialog, you can:
 
-- **View** all custom dice you have created for the selected die type, each with a picture.
-- **Create** a new custom die, which opens the [Dice Editor](/foundryvtt-dice-so-nice/guide/dice-editor/).
-- **Edit** an existing die to modify its properties in the Dice Editor.
-- **Duplicate** a die to create a variant based on an existing design.
+- **View** all custom dice you have created, each with a picture.
+- **Create New** to make a new custom die in the [Dice Editor](/foundryvtt-dice-so-nice/guide/dice-editor/).
+- **Edit** a die to change it in the Dice Editor.
+- **Duplicate** a die to make a variant of it.
 - **Delete** dice you no longer need.
 
 ## Using Custom Dice
 
 Once a custom die is saved to your library, it appears in the **Library Custom Die** list of its die type, in the Appearance tab. Select it to use your custom die for all rolls of that type.
+
+When you open the library from the book button of a die, the dice of that type also have a **Use for D20** button (or **Use for D6**, and so on). It selects the die for you in the Appearance tab.
+
+![Use for D20 in the library opened from the book button of the D20](../../../assets/dice-library-use-for.webp)
 
 ## Rolling a Library Die by Name
 
@@ -44,7 +48,7 @@ Use the `User:Die` syntax to roll a die from another player's library:
 /r 1d6[die:Alice:Fate Die]
 ```
 
-The user name is matched case-insensitively. The die name can contain colons — only the first colon after `die:` separates the user from the die name.
+The user name is matched case-insensitively. The die name can contain colons: only the first colon after `die:` separates the user from the die name.
 
 ### Multiple library dice in one roll
 
@@ -56,8 +60,8 @@ Each die term resolves its own flavor independently, so you can mix different li
 
 ### Behavior notes
 
-- **Type matching is strict** — `[die:Fire Oracle]` on a d20 roll only finds a d20 named "Fire Oracle", not a d6 with the same name.
-- **No match** — if the die name isn't found, the die silently uses your default appearance. No error is shown.
+- **Type matching is strict**: `[die:Fire Oracle]` on a d20 roll only finds a d20 named "Fire Oracle", not a d6 with the same name.
+- **No match**: if the die name isn't found, the die silently uses your default appearance. No error is shown.
 - **Independent of dice roles**: the `die:` prefix works even if "Apply optional dice role appearances" is disabled in your preferences. Regular flavors like `[fire]` still select a [dice role](/foundryvtt-dice-so-nice/guide/preferences/#dice-roles) as before.
 
 ## World Library

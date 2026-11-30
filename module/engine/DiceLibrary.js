@@ -1,6 +1,7 @@
 import { DiceColors } from './DiceColors.js';
 import { AssetsLoader } from '../AssetsLoader.js';
 import { CustomDiceTerms } from './CustomDiceTerms.js';
+import { DiceLabelInk } from '../DiceLabelInk.js';
 
 /**
  * Manages CRUD on the user's custom dice library (stored in dice-so-nice/diceLibrary flag).
@@ -53,6 +54,7 @@ export class DiceLibrary {
 
     async add(dieData) {
         const die = foundry.utils.deepClone(dieData);
+        DiceLibrary.glowToInk(die);
         die.id = foundry.utils.randomID();
         die.createdAt = Date.now();
         die.updatedAt = Date.now();
@@ -65,6 +67,7 @@ export class DiceLibrary {
         const index = this._dice.findIndex(d => d.id === id);
         if (index === -1) return null;
         foundry.utils.mergeObject(this._dice[index], dieData);
+        DiceLibrary.glowToInk(this._dice[index]);
         this._dice[index].updatedAt = Date.now();
         await this.save();
         return this._dice[index];
@@ -115,6 +118,7 @@ export class DiceLibrary {
         let skipped = 0;
         for (const dieData of diceArray) {
             const die = foundry.utils.deepClone(dieData);
+            DiceLibrary.glowToInk(die);
             if (die.id && existingIds.has(die.id)) {
                 skipped++;
                 continue;
@@ -127,6 +131,37 @@ export class DiceLibrary {
         }
         if (imported > 0) await this.save();
         return { imported, skipped };
+    }
+
+    //derive material from texture (e.g. bronze => metal)
+    static materialOf(base) {
+        if (base?.material && base.material !== "auto") return base.material;
+        const texture = DiceColors.getTexture(base?.texture || "none");
+        return (Array.isArray(texture) ? texture[0] : texture)?.material || "plastic";
+    }
+
+    //the glow a face saved as a flag before 6.5 becomes its ink, and the face keeps the glow it had
+    static glowToInk(die) {
+        const base = die?.baseAppearance ?? {};
+        const dieGlows = !!base.emissive || !!DiceLabelInk.inks.get(base.labelInk)?.glow;
+        let changed = false;
+        for (const face of Object.values(die?.faces ?? {})) {
+            if (!face || typeof face !== "object" || !("emissive" in face)) continue;
+            //an ink this client does not have does not glow
+            const own = face.labelInk ? DiceLabelInk.inks.get(face.labelInk) ?? DiceLabelInk.inks.get("paint") : null;
+            const glowed = face.emissive === true;
+            //a face out of the glow keeps the numbers of its material
+            if (face.emissive !== null && glowed !== (own ? own.glow : dieGlows)) face.labelInk = glowed ? "glowing" : DiceColors.materialInk(DiceLibrary.materialOf(base));
+            delete face.emissive;
+            changed = true;
+        }
+        return changed;
+    }
+
+    static glowToInkAll(dice) {
+        let changed = false;
+        for (const die of Array.isArray(dice) ? dice : []) changed = DiceLibrary.glowToInk(die) || changed;
+        return changed;
     }
 
     //merge baseAppearance with per-face overrides, null = inherit from base
@@ -177,6 +212,7 @@ export class DiceLibrary {
         if (!DiceLibrary._assertGM()) return null;
         const dice = foundry.utils.deepClone(DiceLibrary.getWorldLibrary());
         const die = foundry.utils.deepClone(dieData);
+        DiceLibrary.glowToInk(die);
         const index = die.id ? dice.findIndex(d => d.id === die.id) : -1;
         die.updatedAt = Date.now();
         if (index === -1) {

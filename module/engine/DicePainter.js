@@ -66,7 +66,7 @@ export class DicePainter {
             bodies.draw(context, face);
             const texture = face.look.texture;
             if (this.textured(texture) && texture.bump != '')
-                this.picture(textureBump, texture.bump, face, true);
+                this.picture(textureBump(face), texture.bump, face, true);
             context.restore();
             contextBump.restore();
         }

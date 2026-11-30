@@ -1,78 +1,141 @@
-<form class="dice-editor" autocomplete="off">
-    <div class="dice-editor-header">
-        <div class="form-group">
-            <label>{{localize "DICESONICE.editorDieName"}}</label>
-            <input type="text" name="dieName" value="{{dieName}}" placeholder="{{localize 'DICESONICE.editorDieNamePlaceholder'}}" />
-        </div>
-        <div class="form-group">
-            <label>{{localize "DICESONICE.editorDieType"}}</label>
-            <span class="die-type-label">{{dieType}}</span>
-        </div>
+<div class="dice-editor">
+    <div class="dice-editor-die-column">
+        <div class="dice-editor-die"></div>
+        <p class="dice-editor-hint" data-hint>{{localize "DICESONICE.editorHintAllFaces"}}</p>
     </div>
 
-    <div class="dice-editor-body">
-        <div class="dice-editor-preview" id="dice-editor-preview-container">
-            <p class="hint">{{localize "DICESONICE.editorPreviewHint"}}</p>
+    <div class="dice-editor-fields dsn-appearance">
+        <div class="form-group">
+            <label>{{localize "DICESONICE.editorDieName"}}</label>
+            <div class="form-fields">
+                <input type="text" name="dieName" value="{{dieName}}" placeholder="{{localize 'DICESONICE.editorDieNamePlaceholder'}}" />
+                <span class="dice-editor-badge">{{dieTypeLabel}}</span>
+            </div>
         </div>
 
-        <div class="dice-editor-face-indicator">
-            <span data-face-indicator>{{localize "DICESONICE.editorClickFace"}}</span>
+        <div class="dsn-appearance-title">
+            <button type="button" class="dice-editor-back" data-action="allFaces" hidden>{{localize "DICESONICE.editorAllFaces"}}</button>
+            <span class="dsn-appearance-name" data-faces-name>{{localize "DICESONICE.editorAllFaces"}}</span>
+            <span data-same-look hidden>{{localize "DICESONICE.editorSameAsAllFaces"}}</span>
+            <span class="dsn-own-look" data-own-look hidden>{{localize "DICESONICE.OwnLook"}}<button type="button" data-action="dropFaces" data-tooltip="{{localize "DICESONICE.RemoveCustomization"}}" aria-label="{{localize "DICESONICE.RemoveCustomization"}}"><i class="fa-solid fa-xmark"></i></button></span>
         </div>
 
-        <div class="dice-editor-properties">
-            <h3>{{localize "DICESONICE.editorGlobalProps"}}</h3>
-            <div class="form-group">
-                <label>{{localize "DICESONICE.material"}}</label>
+        <div class="dice-editor-rows">
+            <div class="form-group dice-editor-label-row">
+                <label>{{localize "DICESONICE.editorLabel"}}</label>
                 <div class="form-fields">
-                    <select name="baseMaterial">
-                        {{selectOptions materialList selected=baseAppearance.material}}
+                    <textarea name="labelText" rows="2"></textarea>
+                    <span class="dice-editor-picture" data-picture hidden><img alt="" /><span data-picture-name></span></span>
+                    <button type="button" class="icon fa-solid fa-arrows-up-down" data-action="flipPicture" aria-pressed="false" data-tooltip="{{localize 'DICESONICE.editorFlipPicture'}}" aria-label="{{localize 'DICESONICE.editorFlipPicture'}}" hidden></button>
+                    <button type="button" class="icon fa-solid fa-xmark" data-action="removePicture" data-tooltip="{{localize 'DICESONICE.editorRemovePicture'}}" aria-label="{{localize 'DICESONICE.editorRemovePicture'}}" hidden></button>
+                    <select data-glyphs></select>
+                    <button type="button" class="icon fa-solid fa-image" data-action="pickPicture" data-tooltip="{{localize 'DICESONICE.editorPickPicture'}}" aria-label="{{localize 'DICESONICE.editorPickPicture'}}"></button>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label>{{localize "DICESONICE.editorSize"}}</label>
+                <div class="form-fields">
+                    <input type="range" name="size" min="10" max="200" step="5" value="100" />
+                    <span class="range-value"></span>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label>{{localize "DICESONICE.editorImagePosition"}}</label>
+                <div class="form-fields">
+                    <input type="range" name="imagePosition" min="0" max="100" step="1" value="50" />
+                    <span class="range-value"></span>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label>{{localize "DICESONICE.font"}}</label>
+                <div class="form-fields">
+                    <select name="font">
+                        {{selectOptions fontList}}
+                    </select>
+                    <button type="button" class="icon fa-solid fa-stamp" data-action="relief" data-relief="labelRelief" aria-pressed="true" data-tooltip="{{localize 'DICESONICE.LabelRelief'}}" aria-label="{{localize 'DICESONICE.LabelRelief'}}"></button>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label>{{localize "DICESONICE.ink"}}</label>
+                <div class="form-fields">
+                    <select name="labelInk">
+                        {{selectOptions labelInkList}}
                     </select>
                 </div>
             </div>
+
             <div class="form-group">
-                <label>{{localize "DICESONICE.edgeColor"}}</label>
+                <label>{{localize "DICESONICE.labelColor"}}</label>
                 <div class="form-fields">
-                    <input type="text" name="baseEdgeColor" value="{{baseAppearance.edgeColor}}" data-dtype="String" />
-                    <input type="color" name="baseEdgeColorSelector" value="{{#if baseAppearance.edgeColor}}{{baseAppearance.edgeColor}}{{else}}#000000{{/if}}" data-edit="baseEdgeColor" />
+                    <input type="text" name="labelColor" />
+                    <input type="color" data-edit="labelColor" />
+                    <button type="button" class="icon fa-solid fa-circle-half-stroke" data-action="readableNumbers" data-tooltip="{{localize 'DICESONICE.ReadableNumbers'}}" aria-label="{{localize 'DICESONICE.ReadableNumbers'}}"></button>
                 </div>
             </div>
+
+            <div class="form-group">
+                <label>{{localize "DICESONICE.editorOutline"}}</label>
+                <div class="form-fields">
+                    <input type="text" name="outlineColor" />
+                    <input type="color" data-edit="outlineColor" />
+                    <button type="button" class="icon fa-solid fa-xmark" data-action="clearColor" data-clear="outlineColor" data-tooltip="{{localize 'DICESONICE.NoOutline'}}" aria-label="{{localize 'DICESONICE.NoOutline'}}"></button>
+                    <span class="dice-editor-width">{{localize "DICESONICE.editorWidth"}}</span>
+                    <input type="range" name="outlineWidth" min="0" max="300" step="10" value="100" />
+                    <span class="range-value"></span>
+                </div>
+            </div>
+
             <div class="form-group">
                 <label>{{localize "DICESONICE.diceColor"}}</label>
                 <div class="form-fields">
-                    <input type="text" name="baseDiceColor" value="{{baseAppearance.diceColor}}" data-dtype="String" />
-                    <input type="color" name="baseDiceColorSelector" value="{{baseAppearance.diceColor}}" data-edit="baseDiceColor" />
+                    <input type="text" name="diceColor" />
+                    <input type="color" data-edit="diceColor" />
+                    <button type="button" class="icon fa-solid fa-shuffle" data-action="randomColor" data-tooltip="{{localize 'DICESONICE.RandomColor'}}" aria-label="{{localize 'DICESONICE.RandomColor'}}"></button>
                 </div>
             </div>
+
             <div class="form-group">
                 <label>{{localize "DICESONICE.texture"}}</label>
                 <div class="form-fields">
-                    <select name="baseTexture" {{#if isCustomTexture}}disabled{{/if}}>
-                        {{selectOptions textureList selected=builtinTexture}}
+                    <select name="texture">
+                        {{selectOptions textureList}}
                     </select>
+                    <button type="button" class="icon fa-solid fa-stamp" data-action="relief" data-relief="textureRelief" aria-pressed="true" data-tooltip="{{localize 'DICESONICE.TextureRelief'}}" aria-label="{{localize 'DICESONICE.TextureRelief'}}"></button>
+                    <button type="button" class="icon fa-solid fa-xmark" data-action="clearTexture" data-tooltip="{{localize 'DICESONICE.editorClearCustomTexture'}}" aria-label="{{localize 'DICESONICE.editorClearCustomTexture'}}" hidden></button>
+                    <button type="button" class="icon fa-solid fa-file-image" data-action="textureFile" data-tooltip="{{localize 'DICESONICE.editorTextureFile'}}" aria-label="{{localize 'DICESONICE.editorTextureFile'}}"></button>
                 </div>
             </div>
-            <input type="hidden" name="baseTextureEffective" value="{{baseAppearance.texture}}" />
+
             <div class="form-group">
-                <label>{{localize "DICESONICE.editorCustomTexture"}}</label>
-                <div class="form-fields custom-texture-fields">
-                    <input type="text" name="baseCustomTexturePath" value="{{customTexturePath}}" readonly placeholder="" />
-                    <button type="button" class="file-picker" data-base-texture-filepicker><i class="fas fa-file-import"></i></button>
-                    <button type="button" class="custom-texture-clear" data-base-texture-clear title="{{localize 'DICESONICE.editorClearCustomTexture'}}" {{#unless isCustomTexture}}hidden{{/unless}}><i class="fas fa-times"></i></button>
-                </div>
-            </div>
-            <div class="form-group texture-composite" {{#unless hasBaseTexture}}hidden{{/unless}}>
                 <label>{{localize "DICESONICE.editorBlendMode"}}</label>
                 <div class="form-fields">
-                    <select name="baseTextureComposite">
-                        {{selectOptions compositeOptions selected=baseTextureComposite}}
+                    <select name="textureComposite">
+                        {{selectOptions compositeList}}
                     </select>
                 </div>
             </div>
-            <hr />
-            <div class="dice-editor-face-props" data-face-props hidden>
-                <h3>{{localize "DICESONICE.editorFaceProps"}}</h3>
-                {{{facePropsHtml}}}
+
+            <div class="form-group">
+                <label>{{localize "DICESONICE.material"}}</label>
+                <div class="form-fields">
+                    <select name="material">
+                        {{selectOptions materialList}}
+                    </select>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label>{{localize "DICESONICE.edgeColor"}}</label>
+                <div class="form-fields">
+                    <input type="text" name="edgeColor" />
+                    <input type="color" data-edit="edgeColor" />
+                    <button type="button" class="icon fa-solid fa-xmark" data-action="clearColor" data-clear="edgeColor" data-tooltip="{{localize 'DICESONICE.SameAsDiceColor'}}" aria-label="{{localize 'DICESONICE.SameAsDiceColor'}}"></button>
+                </div>
             </div>
         </div>
     </div>
-</form>
+</div>

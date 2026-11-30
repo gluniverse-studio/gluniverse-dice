@@ -3,12 +3,13 @@ import { DsnSettings } from './settings/DsnSettings.js';
 import { DiceBox } from './rendering/DiceBox.js';
 import { DiceColors, TEXTURELIST, COLORSETS } from './engine/DiceColors.js';
 import { DiceMaterial } from './DiceMaterial.js';
+import { DiceLabelInk } from './DiceLabelInk.js';
 import { SoundManager } from './engine/SoundManager.js';
 import { DiceScene } from './engine/DiceScene.js';
 import { DiceSFXManager } from './sfx/DiceSFXManager.js';
 import { Utils } from './Utils.js';
 import { ThinFilmFresnelMap } from './libs/ThinFilmFresnelMap.js';
-import { Plane, Raycaster, TextureLoader, Vector2, Vector3 } from 'three';
+import { Color, Plane, Raycaster, TextureLoader, Vector2, Vector3 } from 'three';
 import { DiceTourMain } from './tours/DiceTourMain.js';
 import { DiceSFX } from './sfx/DiceSFX.js';
 import { DiceSystem } from './DiceSystem.js';
@@ -208,6 +209,14 @@ export class Dice3D {
         if (!DiceMaterial.register(material) || !material.base) return;
         await DiceFactory.loadMaterialImages(material);
         this.DiceFactory.addMaterialEntry(material);
+    }
+
+    /**
+     * Add an ink to the list of number inks. If the id is already registered, the ink is not registered.
+     * @param {DiceLabelInk} ink
+     */
+    addLabelInk(ink) {
+        DiceLabelInk.register(ink);
     }
 
     /**
@@ -420,10 +429,13 @@ export class Dice3D {
             bloomStrength: { value: 1.1 },
             bloomRadius: { value: 0.2 },
             bloomThreshold: { value: 0 },
+            //how much glowing numbers send to the glow pass, apart from how bright they are on the die (ShaderUtils.LABEL_GLOW)
+            labelGlow: { value: 0.3 },
             iridescenceLookUp: { get value() { return self._iridescenceLookUp ??= new ThinFilmFresnelMap(); }, set value(v) { self._iridescenceLookUp = v; } },
             iridescenceNoise: { get value() { return self._iridescenceNoise ??= new TextureLoader().load("modules/dice-so-nice/textures/noise-thin-film.webp"); }, set value(v) { self._iridescenceNoise = v; } },
             boost: { value: 1.5 },
-            time: { value: 0 }
+            time: { value: 0 },
+            environmentLight: { value: new Color(1, 1, 1) }
         };
 
         //dev escape hatch: set game.dice3d.disableAutoRebuild = true to stop the resize handler from rebuilding the box.

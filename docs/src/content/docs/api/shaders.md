@@ -72,6 +72,21 @@ If the value of a uniform can be different on each die, add it with `addUniform`
 myDSNSystem.addUniform('flare', 0);
 ```
 
+## The numbers of a die
+`diceLabel()` tells your shader where the numbers of the die are. It returns 0 on the edge of the numbers, up to 1 inside them, and down to -1 away from them. The values between -1 and 0 are just around the numbers, for a halo for example. The numbers are the labels of the faces, text or images, without their outline.
+
+```js
+// a warm tint on the numbers of your dice
+myDSNSystem.registerBeforeShaderCompileCallback((shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <map_fragment>',
+        '#include <map_fragment>\ndiffuseColor.rgb *= mix(vec3(1.0), vec3(1.0, 0.6, 0.2), smoothstep(-0.1, 0.1, diceLabel()));'
+    );
+});
+```
+
+You can call it in `main()`, or in a function you add after `#include <common>`. It works with and without Realistic Lighting. On dice using a [3D model](/foundryvtt-dice-so-nice/api/3d-models/), it returns -1 everywhere. Every other die has `DICE_LABEL` defined in its shader, if you need an `#ifdef`.
+
 ## Materials
 The same two callbacks and `setAnimated()` are also available on a [custom material](/foundryvtt-dice-so-nice/api/materials/#custom-shaders). The callbacks of the material are called before the ones of the dice system.
 

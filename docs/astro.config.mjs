@@ -86,6 +86,7 @@ export default defineConfig({
 							items: [
 								{ label: 'Colors & Themes', slug: 'api/customization' },
 								{ label: 'Materials', slug: 'api/materials' },
+								{ label: 'Number Inks', slug: 'api/inks' },
 								{ label: 'Sounds & Environments', slug: 'api/sounds-surfaces-environments' },
 								{ label: 'Tabletop Objects', slug: 'api/tabletop-objects' },
 								{ label: 'Dice Roles', slug: 'api/roles' },

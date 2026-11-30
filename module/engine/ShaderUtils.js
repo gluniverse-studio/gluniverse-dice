@@ -1,9 +1,14 @@
-import { Material, ShaderChunk, Vector2 } from 'three';
+import { DataTexture, Material, RedFormat, ShaderChunk, Vector2 } from 'three';
+import { DiceLabelInk } from '../DiceLabelInk.js';
 import { DiceMaterial } from '../DiceMaterial.js';
 import { DiceSystem } from '../DiceSystem.js';
+import { DiceShapeLibrary } from './DiceShapeLibrary.js';
 
 export class ShaderUtils {
 
+	//the strength of glowing numbers on the die. What they send to the glow pass is game.dice3d.uniforms.labelGlow
+	static LABEL_GLOW = 0.4;
+	static _noLabels = null;
 	static OBJECT_BLOOM_TYPES = new Set(["MeshStandardMaterial", "MeshPhysicalMaterial", "MeshPhongMaterial", "MeshLambertMaterial", "MeshToonMaterial"]);
 	static _objectBloomMaterials = new WeakSet();
 
@@ -27,9 +32,20 @@ export class ShaderUtils {
 		for (const [name, uniform] of Object.entries(this.userData.uniforms ?? {}))
 			shader.uniforms[name] = uniform;
 
-        if(this.emissive !== undefined && game.dice3d.DiceFactory.realisticLighting) {
-            ShaderUtils.selectiveBloomShaderFragment(shader);
+        if(this.emissive !== undefined) {
+            ShaderUtils.labelLightShaderFragment(shader, this);
+            if(game.dice3d.DiceFactory.realisticLighting)
+                ShaderUtils.selectiveBloomShaderFragment(shader);
         }
+
+        ShaderUtils.environmentLightShaderFragment(shader);
+
+		if (this.defines?.DSN_FACE_BEND !== undefined)
+			ShaderUtils.faceBendShaderFragment(shader);
+
+		//before the normal blending: on a material with a normal map of its own it replaces the include the holographic shift follows
+		if (this.defines?.DSN_INK !== undefined)
+			ShaderUtils.inkShaderFragment(shader, this);
 
         // This is the old iridescent shader, which is now deprecated.
         if (this.userData.iridescent) {
@@ -53,6 +69,8 @@ export class ShaderUtils {
             shader.uniforms.normalMapUvRepeat = { value: this.normalMap?.repeat ?? new Vector2(1, 1) };
             ShaderUtils.normalBlendingShaderFragment(shader);
         }
+
+		ShaderUtils.diceLabelShaderFragment(shader, this);
 
 		// deprecated shader hook
         Hooks.callAll("diceSoNiceShaderOnBeforeCompile", shader, this);
@@ -95,9 +113,9 @@ export class ShaderUtils {
 			/* glsl */`#include <dithering_fragment>
 			if (globalBloom > 0.5) {
 				#ifdef USE_EMISSIVEMAP
-					gl_FragColor.rgb = emissiveColor.rgb * emissive * totalEmissiveRadiance;
+					gl_FragColor.rgb = emissiveColor.rgb * emissive * ( totalEmissiveRadiance - diceLabelLight ) + diceGlowFeed;
 				#else
-					gl_FragColor.rgb = vec3(0.0);
+					gl_FragColor.rgb = diceGlowFeed;
 				#endif
 			}
 		`
@@ -115,6 +133,7 @@ export class ShaderUtils {
 		const key = material.customProgramCacheKey;
 		material.onBeforeCompile = function (shader, renderer) {
 			compile.call(this, shader, renderer);
+			ShaderUtils.environmentLightShaderFragment(shader);
 			//without realistic lighting there is no bloom composer, and globalBloom stays at 1: the object would only draw its glow
 			if (game.dice3d?.DiceFactory?.realisticLighting) ShaderUtils.objectBloomShaderFragment(shader);
 		};
@@ -135,6 +154,39 @@ export class ShaderUtils {
 			/* glsl */`#include <dithering_fragment>
 			if (globalBloom > 0.5) gl_FragColor.rgb = totalEmissiveRadiance;
 		`
+		);
+	}
+
+	static environmentLightShaderFragment(shader) {
+		shader.uniforms.environmentLight = game.dice3d.uniforms.environmentLight;
+		shader.fragmentShader = /* glsl */`
+			uniform vec3 environmentLight;
+			${shader.fragmentShader}
+		`.replace(
+			/* glsl */`#include <lights_fragment_maps>`,
+			/* glsl */`#include <lights_fragment_maps>
+			#ifdef USE_ENVMAP
+				#ifdef RE_IndirectDiffuse
+					iblIrradiance *= environmentLight;
+				#endif
+				#ifdef RE_IndirectSpecular
+					radiance *= environmentLight;
+					clearcoatRadiance *= environmentLight;
+				#endif
+			#endif`
+		).replace(
+			/* glsl */`#include <envmap_fragment>`,
+			//phong and lambert with a cube map mix or add it to the light once lit. A multiply only scales the light, already dimmed
+			/* glsl */`#ifdef USE_ENVMAP
+				vec3 lightWithoutEnvironment = outgoingLight;
+			#endif
+			#include <envmap_fragment>
+			#if defined( USE_ENVMAP ) && defined( ENVMAP_TYPE_CUBE ) && !defined( ENVMAP_BLENDING_MULTIPLY )
+				#ifdef ENVMAP_BLENDING_MIX
+					lightWithoutEnvironment *= 1.0 - specularStrength * reflectivity;
+				#endif
+				outgoingLight = lightWithoutEnvironment + ( outgoingLight - lightWithoutEnvironment ) * environmentLight;
+			#endif`
 		);
 	}
 
@@ -245,6 +297,237 @@ export class ShaderUtils {
 		).replace(
 			/* glsl */`material.attenuationDistance = attenuationDistance;`,
 			/* glsl */`material.attenuationDistance = attenuationDistance * ( dsnModelScale > 0.0 ? dsnModelScale : 1.0 );`
+		);
+	}
+
+	//materials with the same program key share one source: the body of diceLabel() only follows what is in the key (a normal map, a color map, a model, a normal map of its own)
+	static diceLabelShaderFragment(shader, material) {
+		const uniforms = material.userData.uniforms;
+		let field = null;
+		let declarations = "";
+		if (!uniforms?.dsnModelScale) {
+			if (uniforms?.detailNormalMap && material.normalMap)
+				field = /* glsl */`texture2D( detailNormalMap, ( vNormalMapUv - normalMapUvOffset ) / normalMapUvRepeat ).a`;
+			else if (material.normalMap)
+				field = /* glsl */`texture2D( normalMap, vNormalMapUv ).a`;
+			else if (material.map) {
+				//a material without a field (an effect model) reads an empty one: White Glow calls diceLabel() in every material
+				shader.uniforms.diceLabelMap = { value: material.userData.labelMap ?? ShaderUtils.noLabels() };
+				declarations = /* glsl */`uniform sampler2D diceLabelMap;`;
+				field = /* glsl */`texture2D( diceLabelMap, vMapUv ).r`;
+			}
+		}
+		//declared at the top so that a function placed after #include <common> can call it
+		shader.fragmentShader = /* glsl */`
+			${field ? "#define DICE_LABEL" : ""}
+			${declarations}
+			float diceLabel();
+			${shader.fragmentShader}
+		`.replace(/* glsl */`void main() {`, /* glsl */`float diceLabel() {
+				return ${field ? `${field} * 2.0 - 1.0` : "-1.0"};
+			}
+			void main() {`);
+	}
+
+	static noLabels() {
+		if (!ShaderUtils._noLabels) {
+			ShaderUtils._noLabels = new DataTexture(new Uint8Array([0]), 1, 1, RedFormat);
+			ShaderUtils._noLabels.needsUpdate = true;
+		}
+		return ShaderUtils._noLabels;
+	}
+
+	//White Glow is compiled in every die so that its first play compiles nothing: the effect only sets diceBright on the material of its die
+	static labelLightShaderFragment(shader, material) {
+		if (!shader.fragmentShader.includes(/* glsl */`#include <emissivemap_fragment>`)) return;
+		material.userData.uniforms ??= {};
+		shader.uniforms.diceBright = material.userData.uniforms.diceBright ??= { value: 0 };
+		shader.uniforms.diceLabelGlow = game.dice3d.uniforms.labelGlow;
+		shader.fragmentShader = /* glsl */`
+			uniform float diceBright;
+			uniform float diceLabelGlow;
+			${shader.fragmentShader}
+		`.replace(/* glsl */`#include <emissivemap_fragment>`, /* glsl */`#include <emissivemap_fragment>
+			vec3 diceLabelLight = vec3( 0.0 );
+			vec3 diceGlowFeed = vec3( 0.0 );
+			#ifdef DSN_INK_GLOW
+			{
+				//the numbers glow in their color at full brightness, so a dark red glows as much as a light one. A grey has no color: it glows as bright as it is, black not at all
+				float top = max( max( diffuseColor.r, diffuseColor.g ), diffuseColor.b );
+				float low = min( min( diffuseColor.r, diffuseColor.g ), diffuseColor.b );
+				vec3 hue = top > 1e-4 ? mix( diffuseColor.rgb, diffuseColor.rgb / top, ( top - low ) / top ) : vec3( 0.0 );
+				float glow = dsnInkWeight * dsnInkValue.glow * dsnInkSlot.y;
+				diceLabelLight += ${ShaderUtils.LABEL_GLOW.toFixed(3)} * glow * hue;
+				diceGlowFeed += diceLabelGlow * glow * hue;
+			}
+			#endif
+			if ( diceBright > 0.0 ) {
+				float label = diceLabel();
+				float edge = max( fwidth( label ), 0.02 );
+				float numbers = smoothstep( - edge, edge, label );
+				diceLabelLight += 0.8 * diceBright * mix( saturate( 1.0 + label ), 1.0, numbers );
+				diceGlowFeed += vec3( 0.6 * diceBright * numbers );
+			}
+			//the glow pass keeps the emissive of the die apart, what a package adds to it later included
+			totalEmissiveRadiance += diceLabelLight;`);
+	}
+
+	//a flat metal face mirrors the same patch of the environment all over, so its normal leans away from the middle of the face
+	static faceBendShaderFragment(shader) {
+		shader.vertexShader = /* glsl */`
+			varying vec3 vDsnCentre;
+			${shader.vertexShader}
+		`.replace(
+			/* glsl */`#include <project_vertex>`,
+			/* glsl */`#include <project_vertex>
+			vDsnCentre = ( modelViewMatrix * vec4( 0.0, 0.0, 0.0, 1.0 ) ).xyz;`
+		);
+		shader.fragmentShader = /* glsl */`
+			varying vec3 vDsnCentre;
+			${shader.fragmentShader}
+		`.replace(
+			/* glsl */`#include <emissivemap_fragment>`,
+			/* glsl */`#ifndef FLAT_SHADED
+			{
+				vec3 dsnFace = normalize( vNormal );
+				vec3 dsnPoint = - vViewPosition - vDsnCentre;
+				float dsnHeight = dot( dsnPoint, dsnFace );
+				if ( dsnHeight > 0.0 ) normal = normalize( normal + DSN_FACE_BEND * ( dsnPoint - dsnFace * dsnHeight ) / length( dsnPoint ) );
+			}
+			#endif
+			#include <emissivemap_fragment>`
+		);
+	}
+
+	//the code of every ink of the material is in its shader, and the slot of a face tells which one draws its numbers
+	static inkShaderFragment(shader, material) {
+		const inks = (material.userData.inks ?? []).map(id => DiceLabelInk.inks.get(id));
+		const code = inks.map((ink, i) => ink.shader.replace(/\bdiceInkLight\b/g, `dsnInkLight${i + 1}`).replace(/\bdiceInk\b/g, `dsnInk${i + 1}`)).join("\n");
+		const call = (name, args, used = () => true) => inks.map((ink, i) => used(ink) ? /* glsl */`if ( dsnInkCode == ${i + 1} ) ${name}${i + 1}( ${args} );` : "").filter(Boolean).join(" else ");
+		const light = call("dsnInkLight", "dsnInkLit, dsnInkValue, dsnInkInfo", ink => ink._uses("diceInkLight"));
+		shader.uniforms.dsnInkTime = game.dice3d.uniforms.time;
+		shader.vertexShader = /* glsl */`
+			varying vec3 vDsnInkPosition;
+			#ifdef DSN_INK_FACES
+				attribute float dsnFaceKey;
+				flat varying float vDsnFaceKey;
+			#endif
+			${shader.vertexShader}
+		`.replace(
+			/* glsl */`#include <begin_vertex>`,
+			/* glsl */`#include <begin_vertex>
+			vDsnInkPosition = normalize( position );
+			#ifdef DSN_INK_FACES
+				vDsnFaceKey = dsnFaceKey;
+			#endif`
+		);
+		shader.fragmentShader = /* glsl */`
+			uniform vec4 dsnInk;
+			uniform float dsnInkTime;
+			varying vec3 vDsnInkPosition;
+			#if defined( DSN_INK_FACES ) || defined( DSN_INK_CORNERS )
+				uniform vec4 dsnInkSlots[ 4 ];
+			#endif
+			#ifdef DSN_INK_FACES
+				uniform vec4 dsnInkFaces[ 8 ];
+				flat varying float vDsnFaceKey;
+			#endif
+			#ifdef DSN_INK_CORNERS
+				uniform vec4 dsnInkCorners;
+			#endif
+			#ifdef DSN_INK_CUBE
+				uniform samplerCube dsnInkCube;
+			#endif
+			${shader.fragmentShader}
+		`.replace(
+			/* glsl */`#include <common>`,
+			/* glsl */`#include <common>
+			struct DiceInk {
+				vec3 color;
+				float metalness;
+				float roughness;
+				float clearcoat;
+				float glow;
+			};
+			struct DiceInkInfo {
+				float label;
+				vec3 position;
+				vec3 normal;
+				vec3 view;
+				float time;
+			};
+			${code}`
+		).replace(
+			/* glsl */`#include <normal_fragment_maps>`,
+			//fwidth is 0 where the field is flat, and smoothstep needs two different edges. It is huge across an edge of the die: the ink stays near the numbers
+			/* glsl */`#include <normal_fragment_maps>
+			float dsnInkLabel = diceLabel();
+			float dsnInkEdge = clamp( fwidth( dsnInkLabel ), 1e-4, 0.5 );
+			//x is the ink of the slot, y is 1 if its numbers glow, z is 1 for a picture
+			#ifdef DSN_INK_FACES
+				int dsnInkKey = int( vDsnFaceKey + 0.5 );
+				vec4 dsnInkSlot = dsnInkSlots[ dsnInkKey < 32 ? int( dsnInkFaces[ dsnInkKey / 4 ][ dsnInkKey % 4 ] ) : 0 ];
+			#elif defined( DSN_INK_CORNERS )
+				//the corners of the d4 that show 1, 2, 3 and 4: a label is drawn by the corner of its value
+				vec4 dsnInkNear = vec4(
+					${DiceShapeLibrary.D4_CORNERS.map(corner => `dot( vDsnInkPosition, vec3( ${corner.map(value => value < 0 ? "- 1.0" : "1.0").join(", ")} ) )`).join(",\n\t\t\t\t\t")}
+				);
+				float dsnInkBest = max( max( dsnInkNear.x, dsnInkNear.y ), max( dsnInkNear.z, dsnInkNear.w ) );
+				vec4 dsnInkSlot = dsnInkSlots[ int( dsnInkNear.x == dsnInkBest ? dsnInkCorners.x : dsnInkNear.y == dsnInkBest ? dsnInkCorners.y : dsnInkNear.z == dsnInkBest ? dsnInkCorners.z : dsnInkCorners.w ) ];
+			#else
+				vec4 dsnInkSlot = dsnInk;
+			#endif
+			float dsnInkWeight = smoothstep( - dsnInkEdge, dsnInkEdge, dsnInkLabel );
+			float dsnInkSurface = dsnInkWeight * ( 1.0 - dsnInkSlot.z );
+			float dsnInkCoat = 0.0;
+			#ifdef STANDARD
+				#ifdef USE_CLEARCOAT
+					dsnInkCoat = clearcoat;
+				#endif
+				DiceInk dsnInkValue = DiceInk( diffuseColor.rgb, metalnessFactor, roughnessFactor, dsnInkCoat, dsnInkSlot.y );
+			#elif defined( PHONG )
+				//the roughness of an exponent s is sqrt( 2 / ( s + 2 ) )
+				DiceInk dsnInkValue = DiceInk( diffuseColor.rgb, 0.0, sqrt( 2.0 / ( shininess + 2.0 ) ), 0.0, dsnInkSlot.y );
+			#else
+				DiceInk dsnInkValue = DiceInk( diffuseColor.rgb, 0.0, 1.0, 0.0, dsnInkSlot.y );
+			#endif
+			DiceInkInfo dsnInkInfo = DiceInkInfo( dsnInkLabel, vDsnInkPosition, normal, normalize( vViewPosition ), dsnInkTime );
+			int dsnInkCode = int( dsnInkSlot.x + 0.5 );
+			${call("dsnInk", "dsnInkValue, dsnInkInfo")}
+			float dsnInkMetal = dsnInkValue.metalness * dsnInkSurface;
+			#ifdef STANDARD
+				metalnessFactor = mix( metalnessFactor, dsnInkValue.metalness, dsnInkSurface );
+				roughnessFactor = mix( roughnessFactor, dsnInkValue.roughness, dsnInkSurface );
+			#endif
+			diffuseColor.rgb = mix( diffuseColor.rgb, dsnInkValue.color, dsnInkSurface );`
+		).replace(
+			/* glsl */`#include <lights_physical_fragment>`,
+			/* glsl */`#include <lights_physical_fragment>
+			#ifdef USE_CLEARCOAT
+				material.clearcoat = saturate( material.clearcoat + ( dsnInkValue.clearcoat - dsnInkCoat ) * dsnInkWeight );
+				material.clearcoatRoughness = mix( material.clearcoatRoughness, 0.0525, dsnInkWeight * saturate( dsnInkValue.clearcoat - dsnInkCoat ) );
+			#endif`
+		).replace(
+			/* glsl */`#include <lights_phong_fragment>`,
+			//phong has no metalness, so the color of the numbers goes into the highlight and the reflection
+			//the exponent of a roughness r is 2 / r^2 - 2
+			/* glsl */`#include <lights_phong_fragment>
+			material.diffuseColor *= 1.0 - dsnInkMetal;
+			material.specularColor = mix( material.specularColor, diffuseColor.rgb, dsnInkMetal );
+			material.specularShininess = mix( material.specularShininess, 2.0 / pow2( max( dsnInkValue.roughness, 0.05 ) ) - 2.0, dsnInkSurface );`
+		).replace(
+			/* glsl */`#include <opaque_fragment>`,
+			//x is flipped as three.js does for a cube map that is not a render target
+			/* glsl */`#ifdef DSN_INK_CUBE
+				vec3 dsnInkReflect = inverseTransformDirection( reflect( - geometryViewDir, normal ), viewMatrix );
+				outgoingLight += textureCube( dsnInkCube, vec3( - dsnInkReflect.x, dsnInkReflect.yz ) ).rgb * environmentLight * diffuseColor.rgb * dsnInkMetal;
+			#elif defined( PHONG ) && defined( ENVMAP_TYPE_CUBE )
+				outgoingLight += envColor.rgb * environmentLight * diffuseColor.rgb * dsnInkMetal;
+			#endif
+			${light ? /* glsl */`vec3 dsnInkLit = outgoingLight;
+			${light}
+			outgoingLight = mix( outgoingLight, dsnInkLit, dsnInkSurface );` : ""}
+			#include <opaque_fragment>`
 		);
 	}
 

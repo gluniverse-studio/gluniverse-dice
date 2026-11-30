@@ -41,4 +41,4 @@ A game system or a module can change the display quality for a session. Your own
 
 ## Immersive Darkness
 
-- **Enable Immersive Darkness mode** - When enabled, the scene's darkness level affects the dice lighting, making dice dimmer in dark scenes for added immersion.
+- **Enable Immersive Darkness mode** - When enabled, your dice take the light of the scene. They get darker in a dark scene and take the color of its light, like an orange sunset.

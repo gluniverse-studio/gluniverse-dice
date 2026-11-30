@@ -1,10 +1,15 @@
 import { DiceEditorPreview } from '../rendering/DiceEditorPreview.js';
 import { DiceLibrary } from '../engine/DiceLibrary.js';
 import { DiceColors, TEXTURELIST } from '../engine/DiceColors.js';
-import { DiceShapeLibrary } from '../engine/DiceShapeLibrary.js';
 import { Utils } from '../Utils.js';
+import { DiceLabelInk } from '../DiceLabelInk.js';
 import { DsnSettings } from '../settings/DsnSettings.js';
-import { GlyphPicker } from '../glyph-picker/GlyphPicker.js';
+import { DiceFactory } from '../engine/DiceFactory.js';
+import faIconSet from '../glyph-picker/fa-icon-set.js';
+import emojiSet, { emojiNames } from '../glyph-picker/emoji-set.js';
+import { DiceConfig } from './DiceConfig.js';
+import { PicturePicker } from './PicturePicker.js';
+import { DiePictures } from '../rendering/DiePictures.js';
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
@@ -22,32 +27,79 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
         window: {
             title: "DICESONICE.editorTitle",
             contentClasses: ["standard-form"],
-            resizable: true
+            resizable: false
         },
-        id: "dice-editor",
+        id: "dice-editor-{id}",
+        //foundry caps the height at the screen's
         position: {
-            width: 580,
-            height: "auto"
+            width: 960,
+            height: 690
         },
         actions: {
-            copyDocumentId: DiceEditor._onCopyDocumentId
+            copyDocumentId: DiceEditor._onCopyDocumentId,
+            readableNumbers: DiceEditor._onReadableNumbers,
+            randomColor: DiceEditor._onRandomColor,
+            clearColor: DiceEditor._onClearColor,
+            allFaces: DiceEditor._onAllFaces,
+            undo: DiceEditor._onUndo,
+            dropRow: DiceEditor._onDropRow,
+            dropFaces: DiceEditor._onDropFaces,
+            pickPicture: DiceEditor._onPickPicture,
+            removePicture: DiceEditor._onRemovePicture,
+            flipPicture: DiceEditor._onFlipPicture,
+            relief: DiceEditor._onRelief,
+            textureFile: DiceEditor._onTextureFile,
+            clearTexture: DiceEditor._onClearTexture
         }
     };
 
     static PARTS = {
         editor: {
             template: "modules/dice-so-nice/templates/dice-editor.hbs",
-            scrollable: [".dice-editor-properties"]
+            scrollable: [".dice-editor-rows"]
         },
         footer: {
             template: "templates/generic/form-footer.hbs"
         }
     };
 
+    //each row writes this field of the die on All faces and this field of every picked face; without one the row is hatched there
+    static ROWS = {
+        labelText: { face: "labelText" },
+        size: { base: "fontScale", face: "fontScale" },
+        imagePosition: { face: "labelImagePosition" },
+        font: { base: "font", face: "font" },
+        labelInk: { base: "labelInk", face: "labelInk" },
+        labelColor: { base: "labelColor", face: "foreground" },
+        outlineColor: { base: "outlineColor", face: "outline" },
+        outlineWidth: { base: "outlineWidth", face: "outlineWidth" },
+        diceColor: { base: "diceColor", face: "background", surface: true },
+        texture: { base: "texture", face: "backgroundTexture", surface: true },
+        textureComposite: { base: "textureComposite", face: "backgroundTextureComposite", surface: true },
+        material: { base: "material" },
+        edgeColor: { base: "edgeColor" }
+    };
+
+    static PICKER_ROWS = ["font", "labelInk", "texture", "textureComposite", "material"];
+    //a relief and the row its stamp button is in
+    static RELIEFS = { textureRelief: "texture", labelRelief: "font" };
+    static UNDO_STEPS = 50;
+    static ICONS = new Map(Object.values(faIconSet).flatMap(category => category.icons.map(icon => [icon.className, icon.glyph])));
+    static COLOR_DEFAULTS = { labelColor: "#FFFFFF", diceColor: "#000000", outlineColor: "#000000" };
+    static PICTURE_FIELDS = ["labelImage", "labelImageScale", "labelImageFlip", "labelImagePosition"];
+
+    static COMPOSITE_OPTIONS = {
+        "source-over": "DICESONICE.CompositeSourceOver",
+        "multiply": "DICESONICE.CompositeMultiply",
+        "destination-in": "DICESONICE.CompositeDestinationIn",
+        "difference": "DICESONICE.CompositeDifference",
+        "soft-light": "DICESONICE.CompositeSoftLight",
+        "hueshift": "DICESONICE.CompositeHueShift"
+    };
+
     constructor(dieType, libraryDie = null, options = {}) {
-        super(options);
+        super({ ...options, dieKey: libraryDie?.id ? DiceEditor._dieKey(libraryDie, options.owner) : null });
         this.dieType = dieType;
-        this.onSaveCallback = options.onSave || null;
         this.owner = DiceLibrary.isWorldOwner(options.owner) ? DiceLibrary.WORLD_OWNER : null;
 
         if (libraryDie) {
@@ -63,6 +115,7 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
                 : DsnSettings.APPEARANCE(game.user);
             const roleNotation = DsnSettings._roleNotation(showcase?.role);
             let resolved = factory.getAppearanceForDice(appearances, dieType, roleNotation, showcase?.roleContext ?? null);
+            let fromLibrary = false;
 
             //if a library die is already selected, init from its stored appearance
             if (resolved.libraryDieId) {
@@ -74,13 +127,18 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
                         foreground: base.labelColor || "#FFFFFF",
                         background: base.diceColor || "#000000",
                         outline: base.outlineColor || "",
+                        outlineWidth: base.outlineWidth,
                         edge: base.edgeColor || "",
                         texture: base.texture || "none",
                         material: base.material || "plastic",
                         font: base.font || "auto",
+                        labelInk: base.labelInk,
+                        textureRelief: base.textureRelief,
+                        labelRelief: base.labelRelief,
                         system: base.system || "standard",
                         colorset: "custom"
                     };
+                    fromLibrary = true;
                 }
             }
 
@@ -101,7 +159,7 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
             this.libraryDie.baseAppearance.diceColor = pick(resolved.background, "#000000");
             this.libraryDie.baseAppearance.labelColor = pick(resolved.foreground, "#FFFFFF");
             this.libraryDie.baseAppearance.outlineColor = pick(resolved.outline, "");
-            this.libraryDie.baseAppearance.edgeColor = pick(resolved.edge, "");
+            const edge = pick(resolved.edge, "");
             //editor forces colorset=custom, so resolve texture from colorset data if needed
             let effectiveTexture = DiceEditor._textureName(resolved.texture);
             if (effectiveTexture === "none" && resolved.colorset && resolved.colorset !== "custom") {
@@ -111,6 +169,9 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
                 }
             }
             this.libraryDie.baseAppearance.texture = effectiveTexture;
+            //an edge of the dice color is left empty, so it follows a new dice color: only without a texture, where an empty edge draws the same die
+            const sameAsDice = edge && DiceColors.toHex(edge) === DiceColors.toHex(this.libraryDie.baseAppearance.diceColor);
+            this.libraryDie.baseAppearance.edgeColor = sameAsDice && effectiveTexture === "none" ? "" : edge;
             //resolve "auto" material from texture (e.g. bronze => metal)
             let effectiveMaterial = resolved.material || "plastic";
             if (effectiveMaterial === "auto" && effectiveTexture && effectiveTexture !== "none") {
@@ -119,35 +180,48 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
             }
             this.libraryDie.baseAppearance.material = effectiveMaterial;
             this.libraryDie.baseAppearance.font = resolved.font || "auto";
+            const themeInk = resolved.colorset && resolved.colorset !== "custom" ? DiceColors.themeInk(DiceColors.getColorSet(resolved.colorset)) : null;
+            const labelInk = resolved.labelInk && resolved.labelInk !== "auto" ? resolved.labelInk : themeInk;
+            if (labelInk) this.libraryDie.baseAppearance.labelInk = labelInk;
             //namedSystem first: a pack that doesn't have this die still gives its mesh
             this.libraryDie.baseAppearance.system = resolved.namedSystem || resolved.system || "standard";
 
-            //if preset has emissive maps (Spectrum, Dot), pre-populate faces with glow
             const diceobj = factory.getPresetBySystem(dieType, resolved.system || "standard");
-            if (diceobj && diceobj.emissive && diceobj.emissive !== 0x000000) {
-                this.libraryDie.baseAppearance.emissive = true;
-                const shapeData = DiceShapeLibrary.get(diceobj.shape);
-                const shapeFaceCount = shapeData ? shapeData.faceValues.filter(v => v !== 0).length : diceobj.values.length;
-                for (let f = 1; f <= shapeFaceCount; f++) {
-                    this.libraryDie.faces[String(f)] = { emissive: true };
-                }
-            }
+            //a copy of a library die keeps the width it saved. The preset of its pack is still used instead when it is drawn
+            const outlineWidth = fromLibrary ? resolved.outlineWidth : (diceobj?.outlineWidth ?? resolved.outlineWidth);
+            if (outlineWidth !== null && outlineWidth !== undefined) this.libraryDie.baseAppearance.outlineWidth = outlineWidth;
+
+            for (const field of Object.keys(DiceEditor.RELIEFS)) if (resolved[field] === false) this.libraryDie.baseAppearance[field] = false;
+
+            //a pack with emissive maps (Spectrum, Dot): the die keeps the glow of its pack
+            if (diceobj && diceobj.emissive && diceobj.emissive !== 0x000000) this.libraryDie.baseAppearance.emissive = true;
 
             this.isNew = true;
         }
 
         this.selectedFaces = new Set();
         this.preview = null;
+        this._undoSteps = [];
+        this._undoBase = foundry.utils.deepClone(this.libraryDie);
     }
 
-    static COMPOSITE_OPTIONS = {
-        "source-over": "DICESONICE.CompositeSourceOver",
-        "multiply": "DICESONICE.CompositeMultiply",
-        "destination-in": "DICESONICE.CompositeDestinationIn",
-        "difference": "DICESONICE.CompositeDifference",
-        "soft-light": "DICESONICE.CompositeSoftLight",
-        "hueshift": "DICESONICE.CompositeHueShift"
-    };
+    static _dieKey(die, owner) {
+        return `${DiceLibrary.isWorldOwner(owner) ? DiceLibrary.WORLD_OWNER : game.user.id}-${die.id}`;
+    }
+
+    static idOf(die, owner = null) {
+        return `dice-editor-${DiceEditor._dieKey(die, owner)}`;
+    }
+
+    _initializeApplicationOptions(options) {
+        const applicationOptions = super._initializeApplicationOptions(options);
+        if (options.dieKey) applicationOptions.uniqueId = options.dieKey;
+        return applicationOptions;
+    }
+
+    get title() {
+        return this.libraryDie?.name ? game.i18n.format("DICESONICE.editorTitleNamed", { name: this.libraryDie.name }) : super.title;
+    }
 
     _getHeaderControls() {
         const controls = super._getHeaderControls();
@@ -174,369 +248,642 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
         return (typeof val === "string" && val) ? val : "none";
     }
 
+    //a texture file is saved with the mode it was registered with: a reload registers it with that mode
+    static _ownComposite(texture) {
+        if (!texture || texture === "none") return null;
+        if (texture.startsWith("custom:")) return TEXTURELIST[texture]?.composite ?? null;
+        return TEXTURELIST[texture]?.composite || "source-over";
+    }
+
+    static _defaultComposite(texture) {
+        return texture.startsWith("custom:") ? "multiply" : (TEXTURELIST[texture]?.composite || "source-over");
+    }
+
     async _prepareContext(options) {
-        const data = {};
-        data.dieType = this.dieType;
-        data.dieName = this.libraryDie.name;
-        data.baseAppearance = this.libraryDie.baseAppearance;
-
-        const tex = DiceEditor._textureName(this.libraryDie.baseAppearance.texture);
-        data.isCustomTexture = tex.startsWith("custom:");
-        data.customTexturePath = data.isCustomTexture ? tex.slice(7) : "";
-        data.builtinTexture = data.isCustomTexture ? "none" : tex;
-        data.hasBaseTexture = tex !== "none";
-        const defaultComposite = (!data.isCustomTexture && TEXTURELIST[tex]) ? TEXTURELIST[tex].composite : "multiply";
-        data.baseTextureComposite = this.libraryDie.baseAppearance.textureComposite || defaultComposite;
-        data.compositeOptions = Utils.localize(DiceEditor.COMPOSITE_OPTIONS);
-
-        data.textureList = Utils.prepareTextureList();
-        data.materialList = Utils.prepareMaterialList();
-        data.fontList = Utils.prepareFontList();
-
-        data.facePropsHtml = await foundry.applications.handlebars.renderTemplate(
-            "modules/dice-so-nice/templates/dice-editor-face-props.hbs",
-            {
-                faceLabelText: "",
-                faceFont: "",
-                faceFontScale: 100,
-                faceForeground: "",
-                faceBackground: "",
-                faceOutline: "",
-                faceLabelImage: "",
-                faceLabelImageScale: 100,
-                faceLabelImageFlip: false,
-                faceLabelImagePosition: 50,
-                faceTexture: "",
-                faceTextureEffective: "",
-                faceCustomTexturePath: "",
-                isFaceCustomTexture: false,
-                hasFaceTexture: false,
-                faceTextureComposite: "",
-                compositeOptions: data.compositeOptions,
-                faceEmissive: false,
-                fontList: data.fontList,
-                textureList: data.textureList
-            }
-        );
-
-        data.buttons = [
-            { type: "submit", icon: "fa-solid fa-save", label: "DICESONICE.Save" },
-            { type: "button", action: "resetFaces", icon: "fa-solid fa-undo", label: "DICESONICE.editorResetFace" },
-            { type: "button", action: "close", icon: "fa-solid fa-ban", label: "DICESONICE.Cancel" }
-        ];
-
-        data.tabs = {};
-        return data;
+        const { auto, ...labelInkList } = Utils.prepareLabelInkList();
+        return {
+            dieName: this.libraryDie.name,
+            dieTypeLabel: this.dieType.toUpperCase(),
+            fontList: Utils.prepareFontList("DICESONICE.editorFontDefault"),
+            labelInkList,
+            textureList: Utils.prepareTextureList("DICESONICE.None"),
+            compositeList: Utils.localize(DiceEditor.COMPOSITE_OPTIONS),
+            materialList: Utils.prepareMaterialList("DICESONICE.editorTextureMaterial"),
+            buttons: [
+                { type: "submit", icon: "fa-solid fa-save", label: "DICESONICE.Save" },
+                { type: "button", action: "undo", icon: "fa-solid fa-rotate-left", label: "DICESONICE.Undo", disabled: true },
+                { type: "button", action: "close", icon: "fa-solid fa-ban", label: "DICESONICE.Cancel" }
+            ]
+        };
     }
 
-    _onRender(context, options) {
+    _onFirstRender(context, options) {
         const el = this.element;
+        el.addEventListener("change", event => this._onChange(event));
+        el.addEventListener("input", event => this._onInput(event));
+        this._attachPickers();
+        this._attachGlyphs();
+        this._showRows();
+        this.preview = new DiceEditorPreview(el.querySelector(".dice-editor-die"), game.dice3d.box.dicefactory);
+        this.preview.onFaceSelect = faces => this._onFaceSelect(faces);
+        this.preview.init().then(async () => {
+            await this._registerCustomTextures();
+            this._refreshPreview();
+        });
+        return super._onFirstRender(context, options);
+    }
 
-        const previewContainer = el.querySelector("#dice-editor-preview-container");
-        if (previewContainer && !this.preview) {
-            this.preview = new DiceEditorPreview(previewContainer, game.dice3d.box.dicefactory);
-            this.preview.onFaceSelect = (faces) => this._onFaceSelect(faces);
-            this.preview.init().then(async () => {
-                await this._registerCustomTextures();
-                this._refreshPreview();
-            });
+    _onChange(event) {
+        const target = event.target;
+        if (target.name === "dieName") {
+            this.libraryDie.name = target.value;
+            this._recordUndo();
+        } else if (target.matches("input[type=color][data-edit]")) {
+            const text = this.element.querySelector(`[name=${target.dataset.edit}]`);
+            text.value = target.value;
+            text.dispatchEvent(new Event("change", { bubbles: true }));
+        } else if (target.name in DiceEditor.ROWS) {
+            this._onRowChange(target);
         }
-
-        el.addEventListener("change", (ev) => {
-            const target = ev.target;
-            if (target.matches("[name=baseMaterial]") || target.matches("[name=baseEdgeColor]") || target.matches("[name=baseDiceColor]")) {
-                this._onGlobalChange();
-            } else if (target.matches("[name=baseTexture]")) {
-                this._onBaseTextureDropdownChange();
-            } else if (target.matches("[name=baseTextureComposite]")) {
-                this._onBaseCompositeChange();
-            } else if (target.matches("[name=dieName]")) {
-                this.libraryDie.name = target.value;
-            } else if (target.matches("input[type=color]")) {
-                const editTarget = target.dataset.edit;
-                if (editTarget) {
-                    const linked = el.querySelector(`[name=${editTarget}]`);
-                    linked.value = target.value;
-                    linked.dispatchEvent(new Event("change", { bubbles: true }));
-                }
-            } else if (target.matches("[name=faceFont]")) {
-                //faceFont dropdown change wins over any stale override from a previous glyph pick
-                el.querySelector("[name=faceFontOverride]").value = "";
-                this._onFacePropertyChange();
-            } else if (target.matches("[name=faceTexture]")) {
-                this._onFaceTextureDropdownChange();
-            } else if (target.matches("[name=faceTextureComposite]")) {
-                this._onFaceCompositeChange();
-            } else if (target.matches("[name^=face]")) {
-                this._onFacePropertyChange();
-            }
-        });
-
-        el.addEventListener("input", (ev) => {
-            const target = ev.target;
-            if (target.matches("input[type=color]")) {
-                const editTarget = target.dataset.edit;
-                if (editTarget) {
-                    el.querySelector(`[name=${editTarget}]`).value = target.value;
-                }
-            } else if (target.matches("input[type=range]")) {
-                target.nextElementSibling.textContent = target.value;
-            }
-        });
-
-        el.addEventListener("click", (ev) => {
-            if (ev.target.closest("[data-base-texture-filepicker]")) {
-                this._onBaseTexturePicker();
-            } else if (ev.target.closest("[data-base-texture-clear]")) {
-                this._onBaseTextureClear();
-            } else if (ev.target.closest("[data-face-filepicker]")) {
-                this._onFilePicker();
-            } else if (ev.target.closest("[data-face-texture-filepicker]")) {
-                this._onFaceTexturePicker();
-            } else if (ev.target.closest("[data-face-texture-clear]")) {
-                this._onFaceTextureClear();
-            } else if (ev.target.closest("[data-action=openGlyphPicker]")) {
-                ev.preventDefault();
-                this._onOpenGlyphPicker();
-            } else if (ev.target.closest("[data-action=resetFaces]")) {
-                this._onResetFace();
-            }
-        });
     }
 
-    _onOpenGlyphPicker() {
-        const el = this.element;
-        GlyphPicker.open({
-            onSelect: ({ labelText, font }) => {
-                el.querySelector("[name=faceLabelText]").value = labelText;
-                //FA picks carry a font family that isn't in the font dropdown - stash it in
-                //a hidden override input that _onFacePropertyChange reads preferentially.
-                //emoji picks pass font=null, meaning "leave the face font alone".
-                if (font !== null) {
-                    el.querySelector("[name=faceFontOverride]").value = font;
-                    el.querySelector("[name=faceFont]").value = "";
-                }
-                el.querySelector("[name=faceLabelText]").dispatchEvent(new Event("change", { bubbles: true }));
-            }
-        });
+    _onInput(event) {
+        const target = event.target;
+        if (target.name === "dieName") {
+            this.libraryDie.name = target.value;
+            this.window.title.textContent = this.title;
+        } else if (target.matches("input[type=color][data-edit]")) this.element.querySelector(`[name=${target.dataset.edit}]`).value = target.value;
+        else if (target.type === "range") target.nextElementSibling.textContent = `${target.value}%`;
     }
 
-    _onGlobalChange() {
-        const el = this.element;
-        this.libraryDie.baseAppearance.material = el.querySelector("[name=baseMaterial]").value;
-        this.libraryDie.baseAppearance.edgeColor = el.querySelector("[name=baseEdgeColor]").value;
-        this.libraryDie.baseAppearance.diceColor = el.querySelector("[name=baseDiceColor]").value;
-        this.libraryDie.baseAppearance.texture = el.querySelector("[name=baseTextureEffective]").value;
-        this.libraryDie.baseAppearance.textureComposite = el.querySelector("[name=baseTextureComposite]").value || "multiply";
-        this._refreshPreview();
-    }
-
-    _getShapeFaceDisplay(shapeFaceValue) {
-        const typeMap = this.preview?._shapeToTypeValue || {};
-        const typeLabels = this.preview?._typeValueLabels || {};
-        const tv = typeMap[shapeFaceValue] !== undefined ? typeMap[shapeFaceValue] : shapeFaceValue;
-        const label = typeLabels[tv];
-        return { typeValue: tv, label: label && label.trim() ? label : String(tv) };
+    async _onRowChange(control) {
+        const value = control.type === "range" ? Number(control.value) : control.tagName === "TEXTAREA" ? control.value : control.value.trim();
+        const texture = this._rowState("texture");
+        if (control.name === "textureComposite" && value && !texture.follows && !texture.mixed && texture.value.startsWith("custom:")) await DiceColors.registerCustomTexture(texture.value.slice(7), value);
+        this._writeRow(control.name, value);
     }
 
     _onFaceSelect(faces) {
         this.selectedFaces = faces;
-        const el = this.element;
-
-        if (faces.size === 0) {
-            el.querySelector("[data-face-indicator]").textContent = game.i18n.localize("DICESONICE.editorClickFace");
-            el.querySelector("[data-face-props]").hidden = true;
-            return;
-        }
-
-        const shapeFaces = [...faces].sort((a, b) => Number(a) - Number(b));
-        const isD4 = this.libraryDie.dieType === "d4";
-        const faceLabel = shapeFaces.map(sf => {
-            const { typeValue } = this._getShapeFaceDisplay(sf);
-            //d4 has no single "face" in the usual sense - each triangle shows three vertex digits,
-            //so we edit by die value and let users discover the mapping by trial and error.
-            if (isD4) return `Value ${sf}`;
-            return typeValue !== sf ? `Face ${sf} (${typeValue})` : `Face ${sf}`;
-        }).join(", ");
-        el.querySelector("[data-face-indicator]").textContent = faceLabel;
-        el.querySelector("[data-face-props]").hidden = false;
-        this._clampToViewport();
-
-        if (faces.size === 1) {
-            const shapeFace = String(shapeFaces[0]);
-            const faceData = this.libraryDie.faces[shapeFace] || {};
-            const { label: defaultLabel } = this._getShapeFaceDisplay(shapeFaces[0]);
-            const faceLabelTextEl = el.querySelector("[name=faceLabelText]");
-            faceLabelTextEl.value = faceData.labelText || "";
-            faceLabelTextEl.setAttribute("placeholder", defaultLabel);
-            //if faceData.font isn't in the dropdown (e.g. FA Pro from the glyph picker),
-            //the select silently rejects the assignment - detect that and stash in the
-            //hidden override instead so _onFacePropertyChange round-trips correctly.
-            const faceFontEl = el.querySelector("[name=faceFont]");
-            faceFontEl.value = faceData.font || "";
-            const fontAccepted = faceFontEl.value === (faceData.font || "");
-            if (faceData.font && !fontAccepted) {
-                el.querySelector("[name=faceFontOverride]").value = faceData.font;
-                faceFontEl.value = "";
-            } else {
-                el.querySelector("[name=faceFontOverride]").value = "";
-            }
-            el.querySelector("[name=faceFontScale]").value = faceData.fontScale ?? 100;
-            el.querySelector("[name=faceFontScale]").closest(".form-group").querySelector(".range-value").textContent = (faceData.fontScale ?? 100) + "%";
-            el.querySelector("[name=faceForeground]").value = faceData.foreground || "";
-            el.querySelector("[name=faceBackground]").value = faceData.background || "";
-            el.querySelector("[name=faceOutline]").value = faceData.outline || "";
-            el.querySelector("[name=faceLabelImage]").value = faceData.labelImage || "";
-            el.querySelector("[name=faceLabelImageScale]").value = faceData.labelImageScale ?? 100;
-            el.querySelector("[name=faceLabelImageFlip]").checked = !!faceData.labelImageFlip;
-            el.querySelector("[name=faceLabelImagePosition]").value = faceData.labelImagePosition ?? 50;
-            el.querySelector(".label-image-controls").hidden = !faceData.labelImage;
-            const bgTex = faceData.backgroundTexture || "";
-            const isFaceCustom = bgTex.startsWith("custom:");
-            const hasFaceTexture = bgTex && bgTex !== "none";
-            const faceTextureEl = el.querySelector("[name=faceTexture]");
-            faceTextureEl.value = isFaceCustom ? "" : bgTex;
-            faceTextureEl.disabled = isFaceCustom;
-            el.querySelector("[name=faceTextureEffective]").value = bgTex;
-            el.querySelector("[name=faceCustomTexturePath]").value = isFaceCustom ? bgTex.slice(7) : "";
-            el.querySelector("[data-face-texture-clear]").hidden = !isFaceCustom;
-            el.querySelector(".face-texture-composite").hidden = !hasFaceTexture;
-            const faceDefaultComposite = (!isFaceCustom && TEXTURELIST[bgTex]) ? TEXTURELIST[bgTex].composite : "";
-            el.querySelector("[name=faceTextureComposite]").value = faceData.backgroundTextureComposite || faceDefaultComposite;
-            el.querySelector("[name=faceEmissive]").checked = !!faceData.emissive;
-            const base = this.libraryDie.baseAppearance;
-            el.querySelector("[name=faceForegroundSelector]").value = faceData.foreground || base.labelColor || "#FFFFFF";
-            el.querySelector("[name=faceBackgroundSelector]").value = faceData.background || base.diceColor || "#000000";
-            el.querySelector("[name=faceOutlineSelector]").value = faceData.outline || base.outlineColor || "#000000";
-        } else {
-            const faceLabelTextEl = el.querySelector("[name=faceLabelText]");
-            faceLabelTextEl.value = "";
-            faceLabelTextEl.setAttribute("placeholder", game.i18n.localize("DICESONICE.editorMixed"));
-            el.querySelector("[name=faceFont]").value = "";
-            el.querySelector("[name=faceFontOverride]").value = "";
-            el.querySelector("[name=faceFontScale]").value = 100;
-            el.querySelector("[name=faceFontScale]").closest(".form-group").querySelector(".range-value").textContent = "100%";
-            const faceForegroundEl = el.querySelector("[name=faceForeground]");
-            faceForegroundEl.value = "";
-            faceForegroundEl.setAttribute("placeholder", game.i18n.localize("DICESONICE.editorMixed"));
-            const faceBackgroundEl = el.querySelector("[name=faceBackground]");
-            faceBackgroundEl.value = "";
-            faceBackgroundEl.setAttribute("placeholder", game.i18n.localize("DICESONICE.editorMixed"));
-            const faceOutlineEl = el.querySelector("[name=faceOutline]");
-            faceOutlineEl.value = "";
-            faceOutlineEl.setAttribute("placeholder", game.i18n.localize("DICESONICE.editorMixed"));
-            el.querySelector("[name=faceLabelImage]").value = "";
-            el.querySelector("[name=faceLabelImageScale]").value = 100;
-            el.querySelector("[name=faceLabelImageFlip]").checked = false;
-            el.querySelector("[name=faceLabelImagePosition]").value = 50;
-            el.querySelector(".label-image-controls").hidden = true;
-            const faceTextureEl = el.querySelector("[name=faceTexture]");
-            faceTextureEl.value = "";
-            faceTextureEl.disabled = false;
-            el.querySelector("[name=faceTextureEffective]").value = "";
-            el.querySelector("[name=faceCustomTexturePath]").value = "";
-            el.querySelector("[data-face-texture-clear]").hidden = true;
-            el.querySelector(".face-texture-composite").hidden = true;
-            el.querySelector("[name=faceTextureComposite]").value = "";
-            el.querySelector("[name=faceEmissive]").checked = false;
-            const base = this.libraryDie.baseAppearance;
-            el.querySelector("[name=faceForegroundSelector]").value = base.labelColor || "#FFFFFF";
-            el.querySelector("[name=faceBackgroundSelector]").value = base.diceColor || "#000000";
-            el.querySelector("[name=faceOutlineSelector]").value = base.outlineColor || "#000000";
-        }
+        this._showRows();
     }
 
-    _clampToViewport() {
-        const el = this.element;
-        const rect = el.getBoundingClientRect();
-        const overflow = rect.bottom - window.innerHeight;
-        if (overflow > 0) {
-            const newTop = Math.max(0, rect.top - overflow - 10);
-            this.setPosition({ top: newTop });
-        }
+    _faces() {
+        return [...this.selectedFaces].sort((a, b) => a - b).map(shapeFace => this.libraryDie.faces[String(shapeFace)] || {});
     }
 
-    _onFacePropertyChange() {
-        const el = this.element;
+    _isD4() {
+        return this._preset()?.shape === "d4";
+    }
 
-        const faceData = {};
-        const labelText = el.querySelector("[name=faceLabelText]").value;
-        //hidden override wins over the dropdown - it holds font families that aren't in
-        //prepareFontList (currently only the FA Pro family, set by the glyph picker).
-        const fontOverride = el.querySelector("[name=faceFontOverride]").value;
-        const font = fontOverride || el.querySelector("[name=faceFont]").value;
-        const fontScale = parseInt(el.querySelector("[name=faceFontScale]").value) || 100;
-        const foreground = el.querySelector("[name=faceForeground]").value;
-        const background = el.querySelector("[name=faceBackground]").value;
-        const outline = el.querySelector("[name=faceOutline]").value;
-        const labelImage = el.querySelector("[name=faceLabelImage]").value;
-        const backgroundTexture = el.querySelector("[name=faceTextureEffective]").value;
-        const backgroundTextureComposite = el.querySelector("[name=faceTextureComposite]").value;
-        const emissive = el.querySelector("[name=faceEmissive]").checked;
-
-        el.querySelector("[name=faceFontScale]").closest(".form-group").querySelector(".range-value").textContent = fontScale + "%";
-
-        if (labelText) faceData.labelText = labelText;
-        if (font) faceData.font = font;
-        if (fontScale !== 100) faceData.fontScale = fontScale;
-        if (foreground) faceData.foreground = foreground;
-        if (background) faceData.background = background;
-        if (outline) faceData.outline = outline;
-        if (labelImage) {
-            faceData.labelImage = labelImage;
-            faceData.labelImageScale = parseInt(el.querySelector("[name=faceLabelImageScale]").value) || 100;
-            faceData.labelImageFlip = el.querySelector("[name=faceLabelImageFlip]").checked;
-            faceData.labelImagePosition = parseInt(el.querySelector("[name=faceLabelImagePosition]").value) || 50;
-        } else {
-            faceData.labelImage = null;
-            faceData.labelImageScale = null;
-            faceData.labelImageFlip = null;
-            faceData.labelImagePosition = null;
-        }
-        el.querySelector(".label-image-controls").hidden = !labelImage;
-        if (backgroundTexture) {
-            faceData.backgroundTexture = backgroundTexture;
-            if (backgroundTextureComposite) faceData.backgroundTextureComposite = backgroundTextureComposite;
-        } else {
-            faceData.backgroundTexture = null;
-            faceData.backgroundTextureComposite = null;
-        }
-        faceData.emissive = emissive;
-
-        for (const shapeFace of this.selectedFaces) {
-            const key = String(shapeFace);
-            if (Object.keys(faceData).length > 0) {
-                this.libraryDie.faces[key] = foundry.utils.mergeObject(
-                    this.libraryDie.faces[key] || {},
-                    faceData
-                );
-            }
-        }
-
+    _writeRow(name, value) {
+        this._applyRow(this.libraryDie, name, value);
+        this._recordUndo();
+        if (name === "texture" && DiceEditor._ownComposite(value)) DiceEditor.flash(this.element.querySelector("[name=textureComposite]"));
+        this._showRows();
         this._refreshPreview();
     }
 
-    _onResetFace() {
-        if (this.selectedFaces.size === 0) return;
-        for (const shapeFace of this.selectedFaces) {
-            delete this.libraryDie.faces[String(shapeFace)];
+    _applyRow(die, name, value) {
+        if (!this.selectedFaces.size) {
+            const base = die.baseAppearance;
+            if (name === "outlineWidth") base.outlineWidth = value / 100;
+            else if (name === "texture") Object.assign(base, { texture: value, textureComposite: DiceEditor._ownComposite(value) });
+            else base[DiceEditor.ROWS[name].base] = value;
+        } else {
+            this._writeFaces(face => this._faceFields(name, value, face), die);
         }
-        this._onFaceSelect(this.selectedFaces);
+    }
+
+    _faceFields(name, value, face) {
+        switch (name) {
+            //a face at the width or the size it follows keeps none of its own
+            case "outlineWidth": return { outlineWidth: value === Math.round(this._dieOutlineWidth() * 100) ? null : value / 100 };
+            case "size": return { [face.labelImage ? "labelImageScale" : "fontScale"]: value === (this.libraryDie.baseAppearance.fontScale ?? 100) ? null : value };
+            case "imagePosition": return { labelImagePosition: value };
+            case "texture": return { backgroundTexture: value || null, backgroundTextureComposite: DiceEditor._ownComposite(value) };
+            default: return { [DiceEditor.ROWS[name].face]: value || null };
+        }
+    }
+
+    _writePicked(fields) {
+        this._writeFaces(fields);
+        this._recordUndo();
+        this._showRows();
         this._refreshPreview();
     }
 
-    _onFilePicker() {
-        const el = this.element;
-        const fp = new foundry.applications.apps.FilePicker.implementation({
-            type: "image",
-            callback: async (path) => {
-                await DiceLibrary.loadImage(path);
-                const faceLabelImageEl = el.querySelector("[name=faceLabelImage]");
-                faceLabelImageEl.value = path;
-                faceLabelImageEl.dispatchEvent(new Event("change", { bubbles: true }));
+    _writeFaces(fields, die = this.libraryDie) {
+        for (const shapeFace of this.selectedFaces) {
+            const face = die.faces[String(shapeFace)] || {};
+            for (const [field, value] of Object.entries(typeof fields === "function" ? fields(face) : fields)) {
+                //null and not delete: the library merges a saved die into the one it keeps, a deleted key would come back
+                if (value !== null) face[field] = value;
+                else if (field in face) face[field] = null;
             }
+            if (Object.keys(face).length > 0) die.faces[String(shapeFace)] = face;
+        }
+    }
+
+    _recordUndo() {
+        if (JSON.stringify(this.libraryDie) !== JSON.stringify(this._undoBase)) {
+            this._undoSteps.push({ die: this._undoBase, faces: [...this.selectedFaces] });
+            if (this._undoSteps.length > DiceEditor.UNDO_STEPS) this._undoSteps.shift();
+        }
+        this._undoBase = foundry.utils.deepClone(this.libraryDie);
+        this._refreshUndoButton();
+    }
+
+    _refreshUndoButton() {
+        const button = this.element?.querySelector('.form-footer [data-action="undo"]');
+        if (button) button.disabled = !this._undoSteps.length;
+    }
+
+    static _onUndo() {
+        const step = this._undoSteps.pop();
+        if (!step) return;
+        this.libraryDie = foundry.utils.deepClone(step.die);
+        this._undoBase = step.die;
+        this.selectedFaces = new Set(step.faces);
+        this.preview?.select(this.selectedFaces);
+        this.element.querySelector("[name=dieName]").value = this.libraryDie.name;
+        this.window.title.textContent = this.title;
+        this._showRows();
+        this._refreshPreview();
+        this._refreshUndoButton();
+    }
+
+    static flash(element) {
+        element.classList.remove("dsn-flash");
+        //read the layout so the animation starts again
+        void element.offsetWidth;
+        element.classList.add("dsn-flash");
+        element.addEventListener("animationend", () => element.classList.remove("dsn-flash"), { once: true });
+    }
+
+    _baseValue(name) {
+        const base = this.libraryDie.baseAppearance;
+        const texture = DiceEditor._textureName(base.texture);
+        switch (name) {
+            case "labelText": return "";
+            case "size": return base.fontScale ?? 100;
+            case "imagePosition": return 50;
+            case "font": return base.font || "auto";
+            case "labelInk": return this._baseInk();
+            case "outlineWidth": return this._dieOutlineWidth();
+            case "texture": return texture;
+            case "textureComposite": return base.textureComposite || DiceEditor._defaultComposite(texture);
+            case "material": return base.material || "auto";
+            default: return base[DiceEditor.ROWS[name].base] || "";
+        }
+    }
+
+    _faceValue(name, face) {
+        if (name === "labelInk") return this._shownInk(face) || null;
+        const value = face[name === "size" && face.labelImage ? "labelImageScale" : DiceEditor.ROWS[name].face];
+        return value === undefined || value === "" ? null : value;
+    }
+
+    _rowState(name) {
+        const faces = this._faces();
+        if (!faces.length || !DiceEditor.ROWS[name].face) return { value: this._baseValue(name) };
+        const values = faces.map(face => this._faceValue(name, face));
+        if (values.some(value => value !== values[0])) return { value: this._baseValue(name), mixed: true };
+        return values[0] === null ? { value: this._baseValue(name), follows: true } : { value: values[0] };
+    }
+
+    _reliefState(field) {
+        const value = this.libraryDie.baseAppearance[field] !== false;
+        const values = this._faces().map(face => typeof face[field] === "boolean" ? face[field] : null);
+        if (!values.length) return { value };
+        if (values.some(own => own !== values[0])) return { value, mixed: true };
+        return values[0] === null ? { value, follows: true } : { value: values[0] };
+    }
+
+    static _onRelief(event, target) {
+        if (target.getAttribute("aria-disabled") === "true") return;
+        const field = target.dataset.relief;
+        const on = target.getAttribute("aria-pressed") !== "true";
+        if (this.selectedFaces.size) return this._writePicked({ [field]: on });
+        this.libraryDie.baseAppearance[field] = on;
+        this._recordUndo();
+        this._showRows();
+        this._refreshPreview();
+    }
+
+    _showRows() {
+        const el = this.element;
+        const faces = this._faces();
+        const onFaces = faces.length > 0;
+        for (const name of Object.keys(DiceEditor.ROWS)) {
+            const control = el.querySelector(`[name=${name}]`);
+            const state = this._rowState(name);
+            if (name === "labelText") this._showLabel(control, state, faces);
+            else if (control.tagName === "SELECT") this._showList(control, state);
+            else if (control.type === "range") this._showSlider(control, state);
+            else this._showColor(control, state);
+        }
+        for (const button of el.querySelectorAll("[data-relief]")) {
+            const { value, follows, mixed } = this._reliefState(button.dataset.relief);
+            button.setAttribute("aria-pressed", mixed ? "mixed" : String(value));
+            button.classList.toggle("dsn-inherit", !!follows);
+        }
+        const texture = this._rowState("texture");
+        el.querySelector('[data-action="clearTexture"]').hidden = !!texture.mixed || !!texture.follows || !texture.value.startsWith("custom:");
+        this._lockRows(faces);
+
+        const own = this._ownRows(faces);
+        for (const label of el.querySelectorAll(".dice-editor-rows .form-group > label")) {
+            const shown = [...label.parentElement.querySelectorAll("[name]")].some(control => own.has(control.name));
+            label.classList.toggle("dice-editor-own", shown);
+            DiceConfig._lookCross(label, shown);
+            const cross = label.querySelector("[data-drop-look]");
+            if (cross) cross.dataset.action = "dropRow";
+        }
+        el.querySelector("[data-own-look]").hidden = !own.size;
+        el.querySelector("[data-same-look]").hidden = !onFaces || own.size > 0;
+        el.querySelector('[data-action="allFaces"]').hidden = !onFaces;
+        const names = el.querySelector("[data-faces-name]");
+        names.textContent = this._facesName();
+        if (names.scrollWidth > names.clientWidth) names.dataset.tooltipText = names.textContent;
+        else delete names.dataset.tooltipText;
+        el.querySelector("[data-hint]").textContent = onFaces
+            ? game.i18n.format("DICESONICE.editorHintFaces", { key: foundry.helpers.interaction.KeyboardManager.CONTROL_KEY_STRING })
+            : game.i18n.localize("DICESONICE.editorHintAllFaces");
+    }
+
+    _showList(select, { value, follows, mixed }) {
+        if (follows || mixed) select.selectedIndex = -1;
+        else select.value = this._listOption(select, value).value;
+        PicturePicker.of(select)?.refresh();
+    }
+
+    _attachPickers() {
+        const pictures = game.dice3d.pictures;
+        for (const name of DiceEditor.PICKER_ROWS) {
+            const select = this.element.querySelector(`select[name=${name}]`);
+            new PicturePicker(select, {
+                picture: entry => this._tilePicture(name, entry.value),
+                entries: () => this._listEntries(select),
+                shown: () => this._shownValue(select),
+                hover: value => this._hover(value === null ? null : die => this._applyRow(die, name, value)),
+                area: () => this._pickerArea(),
+                onOpen: () => pictures.openList(),
+                onClose: () => pictures.closeList()
+            });
+        }
+    }
+
+    _tilePicture(name, value) {
+        if (!value) return null;
+        if (value.startsWith("custom:")) return { url: value.slice(7) };
+        if (name === "textureComposite") {
+            const { texture, diceColor } = this._blendedSurface();
+            return game.dice3d.pictures.tilePicture({ kind: name, id: `${value}|${texture}|${diceColor}`, look: DiePictures.blendLook(value, texture, diceColor) });
+        }
+        return game.dice3d.pictures.tilePicture({ kind: name, id: value, look: DiePictures.tileLook(name, value) });
+    }
+
+    _blendedSurface() {
+        const base = this.libraryDie.baseAppearance;
+        const face = this._faces()[0] ?? {};
+        return { texture: DiceEditor._textureName(face.backgroundTexture || base.texture), diceColor: face.background || base.diceColor || "#000000" };
+    }
+
+    //the font a library die is drawn with by default has no meaning on a face
+    _listEntries(select) {
+        const entries = PicturePicker.selectEntries(select);
+        return select.name === "font" && this.selectedFaces.size ? entries.filter(entry => entry.value !== "auto") : entries;
+    }
+
+    _shownValue(select) {
+        const { value, follows, mixed } = this._rowState(select.name);
+        if (mixed) return { label: game.i18n.localize("DICESONICE.editorMixed"), picture: null };
+        if (!follows) return null;
+        return { label: game.i18n.format("DICESONICE.editorInheritValue", { value: this._optionLabel(select, value) }), picture: this._tilePicture(select.name, value) };
+    }
+
+    _pickerArea() {
+        const rows = this.element.querySelector(".dice-editor-rows").getBoundingClientRect();
+        const footer = this.element.querySelector(".form-footer").getBoundingClientRect();
+        return new DOMRect(rows.left, rows.top, rows.width, footer.bottom - rows.top);
+    }
+
+    _hover(write) {
+        if (!write) return this._refreshPreview();
+        const die = foundry.utils.deepClone(this.libraryDie);
+        write(die);
+        return this._refreshPreview(die, { temporary: true });
+    }
+
+    _attachGlyphs() {
+        const select = this.element.querySelector("select[data-glyphs]");
+        const entries = DiceEditor._glyphEntries();
+        select.append(...entries.map(entry => new Option(entry.label, entry.value)));
+        select.selectedIndex = -1;
+        const picker = new PicturePicker(select, {
+            picture: entry => entry.value.startsWith("icon:") ? { sign: `fa-solid ${entry.label}` } : { text: entry.label },
+            entries: () => entries,
+            compact: true,
+            keepFilter: true,
+            footer: game.i18n.localize("DICESONICE.glyphPicker.nativeHint"),
+            area: () => this._pickerArea(),
+            hover: value => this._hover(value === null ? null : die => this._writeFaces(DiceEditor._glyphFields(value), die))
         });
-        fp.render(true);
+        const button = picker.button;
+        button.classList.add("icon", "fa-solid", "fa-icons", "dice-editor-glyphs");
+        button.dataset.tooltip = game.i18n.localize("DICESONICE.glyphPicker.openButton");
+        button.setAttribute("aria-label", button.dataset.tooltip);
+        //the label of the row contains the cross of its dot, a click there must not open the list
+        select.closest(".form-group").querySelector(":scope > label").removeAttribute("for");
+        select.addEventListener("change", () => {
+            this._writePicked(DiceEditor._glyphFields(select.value));
+            select.selectedIndex = -1;
+            picker.refresh();
+        });
+    }
+
+    static _glyphEntries() {
+        const icons = game.i18n.localize("DICESONICE.glyphPicker.tabIcons");
+        const emoji = game.i18n.localize("DICESONICE.glyphPicker.tabEmoji");
+        return [
+            ...Object.values(faIconSet).flatMap(category => {
+                const group = game.i18n.localize(category.label);
+                return category.icons.map(icon => ({ value: `icon:${icon.className}`, label: icon.className, group, part: icons, keywords: [icon.className.slice(3).replaceAll("-", " "), group] }));
+            }),
+            ...Object.entries(emojiSet).flatMap(([id, category]) => {
+                const group = game.i18n.localize(`DICESONICE.glyphPicker.emojiCat.${id}`);
+                return category.emojis.map(glyph => ({ value: `emoji:${glyph}`, label: glyph, group, part: emoji, keywords: [emojiNames[glyph], group] }));
+            })
+        ];
+    }
+
+    static _glyphFields(value) {
+        const id = value.slice(value.indexOf(":") + 1);
+        return value.startsWith("icon:") ? { labelText: DiceEditor.ICONS.get(id), font: DiceFactory.FA_PRO_FAMILY } : { labelText: id };
+    }
+
+    _listOption(select, value) {
+        const option = [...select.options].find(option => option.value === value);
+        if (option) return option;
+        const added = new Option(value.startsWith("custom:") ? value.split("/").pop() : value.replace(/^"(.*)"$/, "$1"), value);
+        select.append(added);
+        return added;
+    }
+
+    _optionLabel(select, value) {
+        return this._listOption(select, value).textContent.trim();
+    }
+
+    _showSlider(control, { value, follows, mixed }) {
+        const percent = control.name === "outlineWidth" ? Math.round(value * 100) : value;
+        control.value = percent;
+        control.classList.toggle("dsn-inherit", !!follows);
+        //Vertical Position has no value on All faces: a face without its own shows the default
+        const shown = mixed ? "DICESONICE.editorMixed" : follows && DiceEditor.ROWS[control.name].base ? "DICESONICE.Inherit" : null;
+        control.nextElementSibling.textContent = shown ? game.i18n.localize(shown) : `${percent}%`;
+    }
+
+    _showColor(control, { value, follows, mixed }) {
+        const own = !follows && !mixed;
+        control.value = own ? value : "";
+        control.placeholder = mixed ? game.i18n.localize("DICESONICE.editorMixed") : follows ? game.i18n.localize("DICESONICE.Inherit") : "";
+        const base = this.libraryDie.baseAppearance;
+        const shown = [own && value, base[control.name], control.name === "edgeColor" && base.diceColor, DiceEditor.COLOR_DEFAULTS[control.name]].find(color => /^#[0-9a-f]{6}$/i.test(color || ""));
+        const swatch = control.nextElementSibling;
+        swatch.value = shown ?? "#000000";
+        swatch.classList.toggle("dsn-inherit", !own || !value || value === "none");
+        if (control.name === "outlineColor") this._greyWidth(value === "none" && !mixed);
+    }
+
+    _showLabel(text, { value, mixed }, faces) {
+        const el = this.element;
+        const pictures = faces.length > 0 && faces.every(face => face.labelImage);
+        const picture = el.querySelector("[data-picture]");
+        text.hidden = el.querySelector("select[data-glyphs] + .dsn-picker-button").hidden = pictures;
+        for (const shown of [picture, el.querySelector('[data-action="flipPicture"]'), el.querySelector('[data-action="removePicture"]')]) shown.hidden = !pictures;
+        if (pictures) {
+            const same = faces.every(face => face.labelImage === faces[0].labelImage);
+            const image = picture.querySelector("img");
+            image.hidden = !same;
+            if (same) image.src = faces[0].labelImage;
+            picture.querySelector("[data-picture-name]").textContent = same ? faces[0].labelImage.split("/").pop() : game.i18n.localize("DICESONICE.editorMixed");
+            //a saved path is text: never read as html in the tooltip
+            if (same) picture.dataset.tooltipText = faces[0].labelImage;
+            else delete picture.dataset.tooltipText;
+            const flipped = faces.every(face => face.labelImageFlip);
+            el.querySelector('[data-action="flipPicture"]').setAttribute("aria-pressed", String(flipped));
+            image.style.transform = flipped ? "scaleY(-1)" : "";
+        }
+        text.value = mixed || !value ? "" : value;
+        text.placeholder = mixed ? game.i18n.localize("DICESONICE.editorMixed") : faces.length === 1 ? this._printed([...this.selectedFaces][0]) : "";
+        const fonts = new Set(faces.map(face => face.font || this._dieFont()));
+        const font = fonts.size === 1 ? [...fonts][0] : "";
+        text.style.fontFamily = font;
+        text.style.fontWeight = font === DiceFactory.FA_PRO_FAMILY ? "900" : "";
+    }
+
+    _dieFont() {
+        const materialData = this.preview?.dieMesh?.material.userData.materialData;
+        return materialData ? DiceFactory.labelFont(this._preset(), materialData) : "";
+    }
+
+    _lockRows(faces) {
+        const el = this.element;
+        const reasons = {};
+        if (!faces.length) {
+            reasons.labelText = reasons.imagePosition = "DICESONICE.editorSetPerFace";
+        } else {
+            const d4 = this._isD4();
+            reasons.material = reasons.edgeColor = d4 ? "DICESONICE.editorNotPerValue" : "DICESONICE.editorNotPerFace";
+            if (!faces.every(face => face.labelImage)) reasons.imagePosition = "DICESONICE.editorPictureOnly";
+            //a value of a d4 is printed on three faces and has no surface of its own
+            if (d4) for (const [name, row] of Object.entries(DiceEditor.ROWS)) if (row.surface) reasons[name] = "DICESONICE.editorNotPerValue";
+        }
+        const base = this.libraryDie.baseAppearance;
+        //the blend mode of a face is drawn only over a texture of its own
+        const textured = faces.length
+            ? faces.every(face => DiceEditor._textureName(face.backgroundTexture) !== "none")
+            : DiceEditor._textureName(base.texture) !== "none";
+        if (!textured) reasons.textureComposite ??= "DICESONICE.editorNeedsTexture";
+        for (const name of Object.keys(DiceEditor.ROWS)) {
+            if (name === "outlineWidth") continue;
+            DiceConfig._lockRow(el.querySelector(`[name=${name}]`).closest(".form-group"), reasons[name] ? game.i18n.localize(reasons[name]) : null);
+        }
+        //the three values of a d4 face are drawn in one go: their relief is the die's
+        const stamp = el.querySelector('[data-relief="labelRelief"]');
+        const perValue = faces.length > 0 && this._isD4();
+        if (perValue) stamp.setAttribute("aria-disabled", "true");
+        else stamp.removeAttribute("aria-disabled");
+        stamp.dataset.tooltip = game.i18n.localize(perValue ? "DICESONICE.editorNotPerValue" : "DICESONICE.LabelRelief");
+    }
+
+    _ownRows(faces) {
+        const own = new Set(Object.keys(DiceEditor.ROWS).filter(name => DiceEditor.ROWS[name].face
+            && faces.some(face => this._faceValue(name, face) !== null || (name === "labelText" && !!face.labelImage))));
+        for (const [field, row] of Object.entries(DiceEditor.RELIEFS)) if (faces.some(face => typeof face[field] === "boolean")) own.add(row);
+        return own;
+    }
+
+    _facesName() {
+        const picked = [...this.selectedFaces].sort((a, b) => a - b);
+        if (!picked.length) return game.i18n.localize("DICESONICE.editorAllFaces");
+        const preview = this.preview;
+        if (preview.byValue) {
+            const values = new Map(picked.map(face => [preview.facesOfValue(face)[0], preview.facesOfValue(face)]));
+            if ([...values.values()].every(group => group.every(face => this.selectedFaces.has(face)))) {
+                const labels = [...values.keys()].map(face => this._printed(face));
+                if (labels.length === 1) return game.i18n.format("DICESONICE.editorValue", { label: labels[0] });
+                return game.i18n.format("DICESONICE.editorValues", { labels: labels.join(", ") });
+            }
+            if (picked.length === 1) {
+                const group = preview.facesOfValue(picked[0]);
+                return game.i18n.format("DICESONICE.editorFaceOf", { label: this._printed(picked[0]), n: group.indexOf(picked[0]) + 1, m: group.length });
+            }
+        }
+        const labels = picked.map(face => this._printed(face));
+        if (labels.length === 1) return game.i18n.format("DICESONICE.editorFace", { label: labels[0] });
+        return game.i18n.format("DICESONICE.editorFaces", { labels: labels.join(", ") });
+    }
+
+    _printed(face) {
+        return this.preview.labelOf(face).trim() || String(this.preview._shapeToTypeValue[face]);
+    }
+
+    static _onAllFaces() {
+        this.preview?.select(new Set());
+        this._onFaceSelect(new Set());
+    }
+
+    static _onDropRow(event, target) {
+        //the cross is in the row's label, which would open the row's picture list
+        event.preventDefault();
+        const names = [...target.closest(".form-group").querySelectorAll("[name]")].map(control => control.name);
+        this._writePicked(face => Object.assign({}, ...names.map(name => this._droppedFields(name, face))));
+    }
+
+    static _onDropFaces() {
+        this._writePicked(face => Object.fromEntries(Object.keys(face).map(field => [field, null])));
+    }
+
+    _droppedFields(name, face) {
+        switch (name) {
+            case "labelText": return Object.fromEntries(["labelText", ...DiceEditor.PICTURE_FIELDS].map(field => [field, null]));
+            case "size": return { [face.labelImage ? "labelImageScale" : "fontScale"]: null };
+            case "texture": return { backgroundTexture: null, backgroundTextureComposite: null, textureRelief: null };
+            case "font": return { font: null, labelRelief: null };
+            default: return { [DiceEditor.ROWS[name].face]: null };
+        }
+    }
+
+    static _onPickPicture() {
+        new foundry.applications.apps.FilePicker.implementation({ type: "image", callback: path => this._usePicture(path) }).render(true);
+    }
+
+    async _usePicture(path) {
+        const still = this._stillPicked();
+        await DiceLibrary.loadImage(path);
+        if (still()) this._writePicked({ labelImage: path });
+    }
+
+    _stillPicked() {
+        const picked = [...this.selectedFaces].sort((a, b) => a - b).join();
+        return () => this.rendered && [...this.selectedFaces].sort((a, b) => a - b).join() === picked;
+    }
+
+    static _onRemovePicture() {
+        this._writePicked(Object.fromEntries(DiceEditor.PICTURE_FIELDS.map(field => [field, null])));
+    }
+
+    static _onFlipPicture() {
+        this._writePicked({ labelImageFlip: !this._faces().every(face => face.labelImageFlip) });
+    }
+
+    static _onTextureFile() {
+        new foundry.applications.apps.FilePicker.implementation({ type: "image", callback: path => this._useTextureFile(path) }).render(true);
+    }
+
+    async _useTextureFile(path) {
+        const still = this._stillPicked();
+        const loaded = await DiceLibrary.loadImage(path);
+        if (!still()) return;
+        const img = loaded.source || loaded;
+        if (img.naturalWidth > 1024 || img.naturalHeight > 1024) {
+            ui.notifications.warn(game.i18n.localize("DICESONICE.editorCustomTextureSizeWarn"));
+        }
+        await DiceColors.registerCustomTexture(path, this._rowState("textureComposite").value);
+        if (still()) this._writeRow("texture", `custom:${path}`);
+    }
+
+    static _onClearTexture() {
+        this._writeRow("texture", this.selectedFaces.size ? "" : "none");
+    }
+
+    static async _onReadableNumbers() {
+        const still = this._stillPicked();
+        const look = this._surfaceLook();
+        const color = await DiceConfig.readableLabelColor(this.dieType, look);
+        if (still() && JSON.stringify(this._surfaceLook()) === JSON.stringify(look)) this._writeRow("labelColor", color);
+    }
+
+    static _onRandomColor() {
+        this._writeRow("diceColor", DiceColors.randomDiceColor());
+    }
+
+    static _onClearColor(event, target) {
+        const name = target.dataset.clear;
+        const value = DiceConfig.CLEARED_COLORS[name];
+        const state = this._rowState(name);
+        if (state.value !== value || state.follows || state.mixed) this._writeRow(name, value);
+    }
+
+    _surfaceLook() {
+        const base = this.libraryDie.baseAppearance;
+        return {
+            ...DiePictures.NEUTRAL_LOOK,
+            ...this._blendedSurface(),
+            system: base.system || "standard",
+            material: base.material || "auto",
+            edgeColor: base.edgeColor || "",
+            textureComposite: this._rowState("textureComposite").value,
+            labelInk: this._rowState("labelInk").value
+        };
+    }
+
+    //the color beside Width stays in reach: a color typed there brings the outline back
+    _greyWidth(greyed) {
+        const width = this.element.querySelector("[name=outlineWidth]");
+        width.parentElement.classList.toggle("dice-editor-no-outline", greyed);
+        if (greyed) width.setAttribute("aria-disabled", "true");
+        else width.removeAttribute("aria-disabled");
+        width.tabIndex = greyed ? -1 : 0;
+    }
+
+    _shownInk(face) {
+        if (!face.labelInk) return "";
+        return DiceLabelInk.inks.has(face.labelInk) ? face.labelInk : this._materialInk();
+    }
+
+    //the ink and the width of a pack's preset are used instead of the die's when it is drawn
+    _preset() {
+        const factory = game.dice3d.box.dicefactory;
+        return factory.getPresetBySystem(this.dieType, factory.namedPack(this.dieType, this.libraryDie.baseAppearance.system).system);
+    }
+
+    //a die made from a pack that glows (Spectrum, Dot) keeps the pack's glow while it has no ink of its own
+    _baseInk() {
+        const base = this.libraryDie.baseAppearance;
+        const ink = [this._preset()?.labelInk, base.labelInk].find(id => id && id != "auto");
+        if (ink && DiceLabelInk.inks.has(ink)) return ink;
+        return base.emissive && !ink ? "glowing" : this._materialInk();
+    }
+
+    _materialInk() {
+        return game.dice3d.box.dicefactory.materialInk(DiceLibrary.materialOf(this.libraryDie.baseAppearance));
+    }
+
+    _dieOutlineWidth() {
+        return this._preset()?.outlineWidth ?? this.libraryDie.baseAppearance.outlineWidth ?? 1;
     }
 
     async _registerCustomTextures() {
@@ -554,140 +901,8 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
         await Promise.all(promises);
     }
 
-    _onBaseTexturePicker() {
-        const el = this.element;
-        const fp = new foundry.applications.apps.FilePicker.implementation({
-            type: "image",
-            callback: async (path) => {
-                const loaded = await DiceLibrary.loadImage(path);
-                const img = loaded.source || loaded;
-                if (img.naturalWidth > 1024 || img.naturalHeight > 1024) {
-                    ui.notifications.warn(game.i18n.localize("DICESONICE.editorCustomTextureSizeWarn"));
-                }
-                const composite = el.querySelector("[name=baseTextureComposite]").value || "multiply";
-                await DiceColors.registerCustomTexture(path, composite);
-                el.querySelector("[name=baseTextureEffective]").value = `custom:${path}`;
-                el.querySelector("[name=baseCustomTexturePath]").value = path;
-                el.querySelector("[name=baseTexture]").disabled = true;
-                el.querySelector("[data-base-texture-clear]").hidden = false;
-                el.querySelector(".texture-composite").hidden = false;
-                this._onGlobalChange();
-            }
-        });
-        fp.render(true);
-    }
-
-    _onBaseTextureClear() {
-        const el = this.element;
-        const dropdownVal = el.querySelector("[name=baseTexture]").value || "none";
-        el.querySelector("[name=baseTextureEffective]").value = dropdownVal;
-        el.querySelector("[name=baseCustomTexturePath]").value = "";
-        el.querySelector("[name=baseTexture]").disabled = false;
-        el.querySelector("[data-base-texture-clear]").hidden = true;
-        const hasTexture = dropdownVal !== "none";
-        el.querySelector(".texture-composite").hidden = !hasTexture;
-        if (hasTexture && TEXTURELIST[dropdownVal]) {
-            el.querySelector("[name=baseTextureComposite]").value = TEXTURELIST[dropdownVal].composite || "source-over";
-        }
-        this.libraryDie.baseAppearance.textureComposite = null;
-        this._onGlobalChange();
-    }
-
-    _onBaseTextureDropdownChange() {
-        const el = this.element;
-        const val = el.querySelector("[name=baseTexture]").value;
-        el.querySelector("[name=baseTextureEffective]").value = val;
-        el.querySelector("[name=baseCustomTexturePath]").value = "";
-        el.querySelector("[data-base-texture-clear]").hidden = true;
-        const hasTexture = val && val !== "none";
-        el.querySelector(".texture-composite").hidden = !hasTexture;
-        if (hasTexture && TEXTURELIST[val]) {
-            el.querySelector("[name=baseTextureComposite]").value = TEXTURELIST[val].composite || "source-over";
-        }
-        this._onGlobalChange();
-    }
-
-    _onFaceTexturePicker() {
-        const el = this.element;
-        const fp = new foundry.applications.apps.FilePicker.implementation({
-            type: "image",
-            callback: async (path) => {
-                const loaded = await DiceLibrary.loadImage(path);
-                const img = loaded.source || loaded;
-                if (img.naturalWidth > 1024 || img.naturalHeight > 1024) {
-                    ui.notifications.warn(game.i18n.localize("DICESONICE.editorCustomTextureSizeWarn"));
-                }
-                const composite = el.querySelector("[name=faceTextureComposite]").value
-                    || el.querySelector("[name=baseTextureComposite]").value || "multiply";
-                await DiceColors.registerCustomTexture(path, composite);
-                el.querySelector("[name=faceTextureEffective]").value = `custom:${path}`;
-                el.querySelector("[name=faceCustomTexturePath]").value = path;
-                el.querySelector("[name=faceTexture]").disabled = true;
-                el.querySelector("[data-face-texture-clear]").hidden = false;
-                el.querySelector(".face-texture-composite").hidden = false;
-                this._onFacePropertyChange();
-            }
-        });
-        fp.render(true);
-    }
-
-    _onFaceTextureClear() {
-        const el = this.element;
-        const dropdownVal = el.querySelector("[name=faceTexture]").value || "";
-        el.querySelector("[name=faceTextureEffective]").value = dropdownVal;
-        el.querySelector("[name=faceCustomTexturePath]").value = "";
-        el.querySelector("[name=faceTexture]").disabled = false;
-        el.querySelector("[data-face-texture-clear]").hidden = true;
-        const hasTexture = dropdownVal && dropdownVal !== "none";
-        el.querySelector(".face-texture-composite").hidden = !hasTexture;
-        if (hasTexture && TEXTURELIST[dropdownVal]) {
-            el.querySelector("[name=faceTextureComposite]").value = TEXTURELIST[dropdownVal].composite || "source-over";
-        } else {
-            el.querySelector("[name=faceTextureComposite]").value = "";
-        }
-        this._onFacePropertyChange();
-    }
-
-    _onFaceTextureDropdownChange() {
-        const el = this.element;
-        const val = el.querySelector("[name=faceTexture]").value;
-        el.querySelector("[name=faceTextureEffective]").value = val;
-        el.querySelector("[name=faceCustomTexturePath]").value = "";
-        el.querySelector("[data-face-texture-clear]").hidden = true;
-        const hasTexture = val && val !== "none";
-        el.querySelector(".face-texture-composite").hidden = !hasTexture;
-        if (hasTexture && TEXTURELIST[val]) {
-            el.querySelector("[name=faceTextureComposite]").value = TEXTURELIST[val].composite || "source-over";
-        } else if (!hasTexture) {
-            el.querySelector("[name=faceTextureComposite]").value = "";
-        }
-    }
-
-    async _onFaceCompositeChange() {
-        const el = this.element;
-        const effective = el.querySelector("[name=faceTextureEffective]").value;
-        if (effective.startsWith("custom:")) {
-            const path = effective.slice(7);
-            const composite = el.querySelector("[name=faceTextureComposite]").value
-                || el.querySelector("[name=baseTextureComposite]").value || "multiply";
-            await DiceColors.registerCustomTexture(path, composite);
-        }
-        this._onFacePropertyChange();
-    }
-
-    async _onBaseCompositeChange() {
-        const el = this.element;
-        const effective = el.querySelector("[name=baseTextureEffective]").value;
-        if (effective.startsWith("custom:")) {
-            const path = effective.slice(7);
-            const composite = el.querySelector("[name=baseTextureComposite]").value;
-            await DiceColors.registerCustomTexture(path, composite);
-        }
-        this._onGlobalChange();
-    }
-
-    _buildAppearance() {
-        const base = this.libraryDie.baseAppearance;
+    _buildAppearance(die) {
+        const base = die.baseAppearance;
         const { system, namedSystem, mesh } = game.dice3d.box.dicefactory.namedPack(this.dieType, base.system);
         return {
             colorset: base.colorset || "custom",
@@ -702,50 +917,42 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
             namedSystem,
             mesh,
             systemSettings: {},
-            libraryDieId: this.libraryDie.id || null
+            libraryDieId: die.id || null
         };
     }
 
-    async _refreshPreview() {
+    async _refreshPreview(die = this.libraryDie, { temporary = false } = {}) {
         if (!this.preview) return;
-        const appearance = this._buildAppearance();
-        const tempLibrary = this.libraryDie.id
-            ? [this.libraryDie]
-            : [{ ...this.libraryDie, id: "__editor_temp__" }];
-
-        if (!this.libraryDie.id) {
-            appearance.libraryDieId = "__editor_temp__";
-        }
-
-        await this.preview.refresh(this.dieType, appearance, tempLibrary);
+        const appearance = this._buildAppearance(die);
+        const tempLibrary = die.id ? [die] : [{ ...die, id: "__editor_temp__" }];
+        if (!die.id) appearance.libraryDieId = "__editor_temp__";
+        await this.preview.refresh(this.dieType, appearance, tempLibrary, { temporary });
     }
 
     static async _onSubmit(event, form, formData) {
         this.libraryDie.name = form.querySelector("[name=dieName]").value || `Custom ${this.dieType.toUpperCase()}`;
 
+        let saved;
         if (this.owner === DiceLibrary.WORLD_OWNER) {
-            const saved = await DiceLibrary.saveWorldDie(this.libraryDie);
+            saved = await DiceLibrary.saveWorldDie(this.libraryDie);
             if (!saved) return;
         } else {
             const library = game.dice3d.diceLibrary;
-            if (this.isNew) {
-                await library.add(this.libraryDie);
-            } else {
-                await library.update(this.libraryDie.id, this.libraryDie);
-            }
+            saved = this.isNew ? await library.add(this.libraryDie) : await library.update(this.libraryDie.id, this.libraryDie);
         }
 
         game.dice3d.box.dicefactory.disposeCachedMaterials();
         game.socket.emit("module.dice-so-nice", { type: "update", user: game.user.id });
+        for (const app of foundry.applications.instances.values()) if (app instanceof DiceConfig && app.rendered) app.refreshLibraryDropdown();
 
-        if (this.onSaveCallback) {
-            this.onSaveCallback();
-        }
+        //the library on screen, which may have been opened again since this editor was
+        foundry.applications.instances.get("dice-library-dialog")?.showSaved(saved);
 
         ui.notifications.info(game.i18n.localize("DICESONICE.editorSaved"));
     }
 
     close(options) {
+        for (const select of this.element?.querySelectorAll(".dsn-picker-select") ?? []) PicturePicker.of(select)?.destroy();
         if (this.preview) {
             this.preview.dispose();
             this.preview = null;

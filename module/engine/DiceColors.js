@@ -1,5 +1,6 @@
 import { AssetsLoader } from "../AssetsLoader.js";
 import { DiceMaterial } from "../DiceMaterial.js";
+import { DiceLabelInk } from "../DiceLabelInk.js";
 
 export const TEXTURELIST = {
 	'none': {
@@ -405,7 +406,7 @@ export const COLORSETS = {
 		background: '#131417',
 		outline: 'black',
 		texture: 'cloudy',
-		emissiveLabels: true
+		labelInk: 'glowing'
 	},
 	'lightning': {
 		name: 'lightning',
@@ -999,6 +1000,11 @@ export class DiceColors {
 		return { background, foreground: bestForeground, outline };
 	}
 	
+	static randomDiceColor() {
+		const between = (min, max) => Math.round(min + Math.random() * (max - min));
+		return DiceColors.toHex(`hsl(${between(0, 359)} ${between(45, 95)}% ${between(25, 65)}%)`);
+	}
+
 	static initColorSets(entries = null) {
 		let sets;
 		if(entries)
@@ -1051,9 +1057,20 @@ export class DiceColors {
 		return {...colorset};
 	}
 
+	static themeInk(colorset) {
+		return colorset.labelInk ?? (colorset.emissiveLabels ? "glowing" : null);
+	}
+
+	//the ink the numbers of a material already look like. A die without an ink has this one
+	static MATERIAL_INKS = { metal: "metal" };
+
+	static materialInk(material) {
+		return DiceColors.MATERIAL_INKS[material] ?? "paint";
+	}
+
 	static getCustomCopy(colorsetname) {
 		const colorset = COLORSETS[colorsetname];
-		if (!colorset || colorsetname == "custom" || colorset.emissiveLabels || colorset.textureComposite
+		if (!colorset || colorsetname == "custom" || colorset.textureComposite
 			|| ![undefined, "source-over"].includes(colorset.labelComposite) || ![undefined, "source-over"].includes(colorset.backgroundComposite)
 			|| !foundry.utils.equals(colorset.fontScale ?? DICE_SCALE, DICE_SCALE))
 			return null;
@@ -1076,6 +1093,10 @@ export class DiceColors {
 		const font = ["custom", "Arial"].includes(colorset.font) ? "" : (colorset.font ?? "");
 		if (font && !(font in foundry.applications.settings.menus.FontConfig.getAvailableFontChoices())) return null;
 		copy.font = font;
+		const ink = DiceColors.themeInk(colorset) ?? "";
+		if (ink && !DiceLabelInk.inks.has(ink)) return null;
+		copy.labelInk = ink;
+		copy.outlineWidth = colorset.outlineWidth ?? 1;
 		return copy;
 	}
 

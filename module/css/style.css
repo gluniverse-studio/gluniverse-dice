@@ -543,7 +543,7 @@
     scroll-padding-top: 32px;
 }
 
-.dice-so-nice .tab .range-value {
+.dice-so-nice :is(.tab, .dsn-appearance) .range-value {
     flex: 0;
 }
 
@@ -647,7 +647,8 @@
     color: var(--input-text-color);
 }
 
-.dice-so-nice .tabAppearance .dsn-flash {
+/* dsn-appearance: the look of the fields of the appearance tab, for every window that shows them. tabAppearance: the tab itself */
+.dice-so-nice .dsn-appearance .dsn-flash {
     animation: dsn-flash 0.8s ease-out 2;
 }
 
@@ -674,67 +675,73 @@
 .dice-so-nice .dsn-appearance-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: repeat(4, auto);
+    grid-template-rows: repeat(5, auto);
     grid-auto-flow: column;
     column-gap: 24px;
     align-items: start;
 }
 
-.dice-so-nice .tabAppearance .dsn-appearance-grid:not(.dsn-locked) button[data-relief][aria-pressed="true"] {
+.dice-so-nice .dsn-appearance button[aria-pressed="true"]:not(.dsn-appearance-grid.dsn-locked *, [inert]) {
     color: var(--color-warm-1);
     border-color: var(--color-warm-2);
 }
 
-/* not disabled: a save still reads it */
-.dice-so-nice .tabAppearance .form-group.dsn-unreached > label {
-    color: var(--color-text-subtle);
+.theme-light .dice-so-nice:not(.theme-dark) .dsn-appearance button[aria-pressed="true"]:not(.dsn-appearance-grid.dsn-locked *, [inert]),
+.dice-so-nice.theme-light .dsn-appearance button[aria-pressed="true"]:not(.dsn-appearance-grid.dsn-locked *, [inert]) {
+    color: var(--color-shadow-primary);
+    border-color: var(--color-shadow-primary);
 }
 
-.dice-so-nice .tabAppearance .form-group.dsn-unreached .form-fields > :not(.dsn-picker-button, select) {
-    opacity: 0.5;
-    pointer-events: none;
-}
-
-/* fields that change none of the dice shown: greyed as a whole, flat and hatched */
-.dice-so-nice .tabAppearance .dsn-appearance-grid.dsn-locked {
+/* fields that change none of the dice shown, a block of them or one: flat and hatched. inert, not disabled: a save still reads them */
+.dice-so-nice .dsn-appearance :is(.dsn-appearance-grid, .form-group).dsn-locked {
     cursor: not-allowed;
 }
 
-.dice-so-nice .tabAppearance .dsn-locked > .form-group > :is(label, .form-fields) {
+.dice-so-nice .dsn-appearance :is(.dsn-appearance-grid.dsn-locked > .form-group, .form-group.dsn-locked) > label {
     opacity: 0.7;
-}
-
-/* the paler label of a field greyed alone would fade it twice */
-.dice-so-nice .tabAppearance .dsn-appearance-grid.dsn-locked > .form-group > label {
     color: var(--color-form-label);
 }
 
-.dice-so-nice .tabAppearance .dsn-appearance-grid.dsn-locked > .form-group .form-fields > * {
+.dice-so-nice .dsn-appearance :is(.dsn-appearance-grid.dsn-locked > .form-group .form-fields > *, .form-group.dsn-locked .form-fields > [inert]) {
     --button-background-color: transparent;
     --button-border-color: transparent;
-    opacity: 1;
+    opacity: 0.7;
     border-color: transparent;
     background: none;
     box-shadow: none;
 }
 
-.dice-so-nice .tabAppearance .dsn-appearance-grid.dsn-locked > .form-group .form-fields > :is(.dsn-picker-button, input[type="text"]) {
+/* a theme sets these colours: the ones left in the fields are kept, not shown */
+.dice-so-nice .dsn-appearance .form-group.dsn-theme-set .form-fields input[type="text"] {
+    color: transparent;
+}
+
+.dice-so-nice .dsn-appearance .form-group.dsn-theme-set .form-fields input[type="color"] {
+    visibility: hidden;
+}
+
+/* a button of a locked row that still works */
+.dice-so-nice .dsn-appearance .form-group.dsn-locked .form-fields > :not([inert]) {
+    cursor: pointer;
+}
+
+.dice-so-nice .dsn-appearance :is(.dsn-appearance-grid.dsn-locked > .form-group .form-fields > *, .form-group.dsn-locked .form-fields > [inert]):is(.dsn-picker-button, input[type="text"], textarea, select:not(.dsn-picker-select)) {
     border: 1px solid rgb(255 255 255 / 12%);
     background: repeating-linear-gradient(135deg, rgb(255 255 255 / 10%) 0 4px, transparent 4px 10px);
 }
 
-.theme-light .dice-so-nice:not(.theme-dark) .tabAppearance .dsn-appearance-grid.dsn-locked > .form-group .form-fields > :is(.dsn-picker-button, input[type="text"]),
-.dice-so-nice.theme-light .tabAppearance .dsn-appearance-grid.dsn-locked > .form-group .form-fields > :is(.dsn-picker-button, input[type="text"]) {
+.theme-light .dice-so-nice:not(.theme-dark) .dsn-appearance :is(.dsn-appearance-grid.dsn-locked > .form-group .form-fields > *, .form-group.dsn-locked .form-fields > [inert]):is(.dsn-picker-button, input[type="text"], textarea, select:not(.dsn-picker-select)),
+.dice-so-nice.theme-light .dsn-appearance :is(.dsn-appearance-grid.dsn-locked > .form-group .form-fields > *, .form-group.dsn-locked .form-fields > [inert]):is(.dsn-picker-button, input[type="text"], textarea, select:not(.dsn-picker-select)) {
     border-color: rgb(0 0 0 / 15%);
     background: repeating-linear-gradient(135deg, rgb(0 0 0 / 12%) 0 4px, transparent 4px 10px);
 }
 
-.dice-so-nice .tabAppearance .dsn-locked :is(.dsn-picker-button > i, .material-control) {
+.dice-so-nice .dsn-appearance .dsn-locked :is(.dsn-picker-button > i, .material-control) {
     visibility: hidden;
 }
 
 /* one label width, so dice pack and theme start their field at the same place */
-.dice-so-nice .tabAppearance .form-group > label {
+.dice-so-nice .dsn-appearance .form-group > label {
     flex: 0 0 100px;
     line-height: 1.2;
 }
@@ -744,7 +751,7 @@
     line-height: 1.1;
 }
 
-.dice-so-nice .tabAppearance .form-group > .form-fields {
+.dice-so-nice .dsn-appearance .form-group > .form-fields {
     flex: 1;
     min-width: 0;
     flex-wrap: nowrap;
@@ -769,10 +776,24 @@
 }
 
 /* a color preview that shows the inherited value, not an override of this scope */
-.dice-so-nice .tabAppearance input[type="color"].dsn-inherit {
+.dice-so-nice .dsn-appearance input[type="color"].dsn-inherit {
     outline: 2px dashed var(--color-text-secondary, #7a7971);
     outline-offset: -2px;
     opacity: 0.65;
+}
+
+.dice-so-nice .dsn-appearance input[type="range"].dsn-inherit {
+    opacity: 0.65;
+}
+
+/* a relief button of a face that follows the die, and one that cannot be set there */
+.dice-so-nice .dice-editor button[data-relief].dsn-inherit {
+    opacity: 0.65;
+}
+
+.dice-so-nice .dice-editor button[data-relief][aria-disabled="true"] {
+    opacity: 0.4;
+    cursor: default;
 }
 
 .dice-so-nice .tabAppearance a.system-control, .dice-so-nice .tabAppearance a.material-control, .dice-so-nice .tabAppearance a.library-control {
@@ -868,7 +889,7 @@
 }
 
 /* the select of a picture list is hidden: its button flashes */
-.dice-so-nice .tabAppearance .dsn-flash + .dsn-picker-button {
+.dice-so-nice .dsn-appearance .dsn-flash + .dsn-picker-button {
     animation: dsn-flash 0.8s ease-out 2;
 }
 
@@ -1025,6 +1046,49 @@
     font-size: var(--font-size-13);
 }
 
+.dice-so-nice .dsn-picker-text {
+    font-size: 28px;
+    line-height: 1;
+}
+
+.dice-so-nice .dsn-picker-picture .dsn-picker-text {
+    font-size: 18px;
+}
+
+/* small tiles: a glyph without its name, which is in its tooltip */
+.dice-so-nice .dsn-picker-compact .dsn-picker-grid {
+    grid-template-columns: repeat(auto-fill, minmax(40px, 1fr));
+    gap: 2px;
+}
+
+.dice-so-nice .dsn-picker-compact .dsn-picker-tile {
+    padding: 3px;
+    /* the glyph list holds about a thousand tiles: those out of view are not drawn. The size is the one of the content, inside the padding */
+    content-visibility: auto;
+    contain-intrinsic-size: auto 32px;
+}
+
+.dice-so-nice .dsn-picker-compact .dsn-picker-square {
+    width: 32px;
+    height: 32px;
+}
+
+.dice-so-nice .dsn-picker-compact .dsn-picker-text {
+    font-size: 24px;
+}
+
+.dice-so-nice .dsn-picker-compact .dsn-picker-square .dsn-picker-sign {
+    font-size: 20px;
+}
+
+.dice-so-nice .dsn-picker-footer {
+    flex: none;
+    padding: 6px 12px 8px;
+    border-top: 1px solid var(--color-cool-4);
+    font-size: var(--font-size-13);
+    color: var(--color-text-subtle);
+}
+
 .theme-light .dice-so-nice:not(.theme-dark) :is(.dsn-picker-button, .dsn-picker-head),
 .dice-so-nice.theme-light :is(.dsn-picker-button, .dsn-picker-head) {
     --button-background-color: rgba(0, 0, 0, 0.1);
@@ -1065,7 +1129,9 @@
 }
 
 .theme-light .dice-so-nice:not(.theme-dark) .dsn-picker-group + .dsn-picker-group:not(:has(> .dsn-picker-group-title)),
-.dice-so-nice.theme-light .dsn-picker-group + .dsn-picker-group:not(:has(> .dsn-picker-group-title)) {
+.dice-so-nice.theme-light .dsn-picker-group + .dsn-picker-group:not(:has(> .dsn-picker-group-title)),
+.theme-light .dice-so-nice:not(.theme-dark) .dsn-picker-footer,
+.dice-so-nice.theme-light .dsn-picker-footer {
     border-top-color: var(--color-dark-6);
 }
 
@@ -1175,10 +1241,6 @@
 }
 
 /************** DICE EDITOR ************/
-.dice-so-nice .dsn-dice-editor-button {
-    flex: 1;
-}
-
 .dice-so-nice .library-control {
     cursor: pointer;
     font-size: 1.1em;
@@ -1188,126 +1250,253 @@
     color: var(--color-text-hyperlink);
 }
 
-.dice-editor-app {
-    max-height: calc(100vh - 20px);
+.dice-editor-app .window-content {
+    display: grid;
+    grid-template-columns: 440px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    gap: 12px 20px;
+    overflow: hidden;
 }
 
 .dice-editor-app .dice-editor {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    height: 100%;
-    overflow: hidden;
+    display: contents;
 }
 
-.dice-editor-app .dice-editor-body {
+.dice-editor-app .dice-editor-die-column {
+    grid-column: 1;
+    grid-row: 1 / span 2;
     display: flex;
     flex-direction: column;
-    flex: 1;
+    gap: 6px;
     min-height: 0;
 }
 
-.dice-editor-app .dice-editor-properties {
-    flex: 1;
-    overflow-y: auto;
+/* sized by the column, not by its canvas: the preview follows its size */
+.dice-editor-app .dice-editor-die {
+    position: relative;
+    flex: 1 1 0;
     min-height: 0;
+}
+
+.dice-editor-app .dice-editor-die canvas {
+    display: block;
+    cursor: grab;
+}
+
+.dice-editor-app .dice-editor-die canvas.dsn-dragging {
+    cursor: grabbing;
+}
+
+.dice-editor-app .dice-editor-hint {
+    flex: none;
+    margin: 0;
+    font-size: var(--font-size-14);
+    text-align: center;
+    color: var(--color-text-secondary);
+}
+
+.dice-editor-app .dice-editor-fields {
+    grid-column: 2;
+    grid-row: 1;
     display: flex;
     flex-direction: column;
     gap: 0.3rem;
+    min-height: 0;
 }
 
-.dice-editor-app .dice-editor-header {
-    display: flex;
-    gap: 12px;
-    align-items: center;
+.dice-editor-app .dice-editor-fields > .form-group {
+    flex: none;
 }
 
-.dice-editor-app .dice-editor-header .form-group {
-    flex: 1;
-    margin: 0;
+/* the rows scroll under the name and the title line when the screen is short */
+.dice-editor-app .dice-editor-rows {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
 }
 
-.dice-editor-app .die-type-label {
-    font-weight: bold;
-    font-size: 1.2em;
-    text-transform: uppercase;
-}
-
-.dice-editor-app .dice-editor-preview {
-    width: 100%;
-    height: 250px;
-    min-height: 250px;
-    border: 1px solid var(--color-border-light-2);
-    border-radius: 4px;
-    overflow: hidden;
-    position: relative;
-    background: #1a1a2e;
-}
-
-.dice-editor-app .dice-editor-preview canvas {
-    display: block;
-    margin: 0 auto;
-}
-
-.dice-editor-app .dice-editor-preview .hint {
-    position: absolute;
-    bottom: 4px;
-    left: 8px;
-    color: rgba(255, 255, 255, 0.5);
-    font-size: 0.85em;
-    pointer-events: none;
-    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
-}
-
-.dice-editor-app .dice-editor-face-indicator {
-    text-align: center;
-    font-weight: bold;
-    padding: 4px;
-    background: var(--color-border-light-2);
-    color: var(--color-text-primary);
-    border-radius: 3px;
-}
-
-.dice-editor-app .dice-editor-properties h3 {
-    font-size: 1em;
-    font-weight: bold;
-    margin: 8px 0 4px;
-    padding: 0;
-    border: none;
-}
-
-.dice-editor-app .dice-editor-properties h3:first-child {
-    margin-top: 0;
-}
-
-.dice-editor-app .dice-editor-properties .form-group {
+.dice-editor-app .dice-editor-rows > .form-group {
     margin: 3px 0;
 }
 
-.dice-editor-app .dice-editor-face-props,
-.dice-editor-app .face-props-inner {
-    display: flex;
-    flex-direction: column;
-    gap: 0.3rem;
+.dice-editor-app .form-footer {
+    grid-column: 2;
+    grid-row: 2;
 }
 
-.dice-editor-app .custom-texture-fields {
-    display: flex;
-    gap: 4px;
-    align-items: center;
-}
-
-.dice-editor-app .custom-texture-fields input[type="text"] {
-    flex: 1;
-}
-
-.dice-editor-app .custom-texture-clear {
-    flex: 0 0 auto;
-    width: 28px;
-    height: 28px;
-    padding: 0;
-    line-height: 28px;
+.dice-editor-app .dice-editor-badge {
+    flex: none;
+    min-width: 48px;
+    padding: 0 8px;
+    line-height: var(--input-height);
+    border-radius: 4px;
+    background: var(--color-cool-4);
+    font-weight: bold;
     text-align: center;
+    color: var(--color-text-emphatic);
+}
+
+.theme-light .dice-so-nice:not(.theme-dark) .dice-editor-badge,
+.dice-so-nice.theme-light .dice-editor-badge {
+    background: rgba(0, 0, 0, 0.1);
+}
+
+.dice-editor-app .dice-editor-back {
+    flex: none;
+    width: auto;
+    height: 25px;
+    min-height: 0;
+    padding: 0 10px;
+    font-weight: bold;
+}
+
+.dice-editor-app .dice-editor-back::before {
+    content: "\f060";
+    margin-right: 6px;
+    font-family: var(--font-awesome);
+    font-weight: 900;
+}
+
+.dice-editor-app .dsn-appearance-title {
+    white-space: nowrap;
+}
+
+.dice-editor-app .dsn-appearance-title > * {
+    flex: none;
+}
+
+.dice-editor-app .dsn-appearance-title > [data-faces-name] {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.dice-editor-app .dice-editor-rows .range-value {
+    white-space: nowrap;
+}
+
+/* the dot of a row with a value of its own on the picked faces, as the dot of a die's name in the settings window */
+.dice-editor-app .dice-editor-rows .form-group > label.dice-editor-own::after {
+    content: "";
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    margin-left: 6px;
+    border-radius: 50%;
+    vertical-align: middle;
+    background: var(--color-text-accent);
+}
+
+.dice-editor-app .dice-editor-rows .form-group > label .dsn-drop-look {
+    display: none;
+    margin-left: 4px;
+    font-size: var(--font-size-13);
+    color: var(--color-text-accent);
+    cursor: pointer;
+}
+
+.dice-editor-app .dice-editor-rows .form-group > label.dice-editor-own:hover .dsn-drop-look {
+    display: inline;
+}
+
+.dice-editor-app .dice-editor-rows .form-group > label.dice-editor-own:hover::after {
+    display: none;
+}
+
+.dice-editor-app .dice-editor-rows .form-group > label .dsn-drop-look:hover {
+    color: var(--color-text-emphatic);
+}
+
+.theme-light .dice-so-nice:not(.theme-dark) .dice-editor-rows .form-group > label.dice-editor-own::after,
+.dice-so-nice.theme-light .dice-editor-rows .form-group > label.dice-editor-own::after {
+    background: var(--color-shadow-primary);
+}
+
+.theme-light .dice-so-nice:not(.theme-dark) .dice-editor-rows .form-group > label .dsn-drop-look:not(:hover),
+.dice-so-nice.theme-light .dice-editor-rows .form-group > label .dsn-drop-look:not(:hover) {
+    color: var(--color-shadow-primary);
+}
+
+.dice-editor-app .dice-editor-label-row textarea {
+    flex: 1;
+    min-width: 0;
+    height: 46px;
+    resize: none;
+}
+
+/* the glyph list opens from an icon button, as the buttons beside it */
+.dice-editor-app .dice-editor-label-row .dsn-picker-button.dice-editor-glyphs {
+    --button-background-color: unset;
+    --button-border-color: unset;
+    --button-text-color: unset;
+    --button-hover-background-color: unset;
+    --button-hover-border-color: unset;
+    --button-hover-text-color: unset;
+    flex: none;
+    min-width: 0;
+    padding: 0;
+    gap: 0;
+    justify-content: center;
+}
+
+.dice-editor-app .dice-editor-label-row .dsn-picker-button.dice-editor-glyphs > * {
+    display: none;
+}
+
+.dice-editor-app .dice-editor-label-row [data-picture] {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    height: 46px;
+}
+
+/* the white icons of foundry show on both themes */
+.dice-editor-app .dice-editor-label-row [data-picture] img {
+    flex: none;
+    width: 46px;
+    height: 46px;
+    padding: 4px;
+    border: none;
+    border-radius: 4px;
+    background: rgb(0 0 0 / 40%);
+    object-fit: contain;
+}
+
+.dice-editor-app .dice-editor-label-row [data-picture-name] {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dice-editor-app .dice-editor-width {
+    flex: none;
+    color: var(--color-form-label);
+}
+
+.dice-editor-app .dice-editor-fields input[type="text"]:is([name="labelColor"], [name="outlineColor"], [name="diceColor"], [name="edgeColor"]) {
+    flex: 0 0 90px;
+}
+
+.dice-editor-app .dice-editor-fields input[type="color"] {
+    flex: 1;
+    min-width: 40px;
+}
+
+.dice-editor-app .dice-editor-fields [name="outlineColor"] + input[type="color"] {
+    flex: 0 0 48px;
+}
+
+/* no outline: Width is greyed as a field with no effect */
+.dice-editor-app .dice-editor-no-outline > .dice-editor-width {
+    color: var(--color-text-subtle);
+}
+
+.dice-editor-app .dice-editor-no-outline > :is([name="outlineWidth"], .range-value) {
+    opacity: 0.5;
+    pointer-events: none;
 }
 
 .dice-library-dialog-app .window-content {
@@ -1336,7 +1525,7 @@
 
 .dice-library-dialog-app .dice-library-section {
     margin-bottom: 4px;
-    border: 1px solid var(--color-border-light-tertiary);
+    border: 1px solid var(--color-cool-4);
     border-radius: 4px;
 }
 
@@ -1371,7 +1560,7 @@
 .dice-library-dialog-app .die-type-badge {
     display: inline-block;
     background: var(--color-cool-4);
-    border: 1px solid var(--color-border-light-tertiary);
+    border: 1px solid var(--color-cool-4);
     border-radius: 3px;
     padding: 1px 8px;
     font-size: 0.85em;
@@ -1400,13 +1589,13 @@
     font-weight: bold;
     text-transform: uppercase;
     letter-spacing: 0.5px;
-    color: var(--color-text-dark-secondary);
+    color: var(--color-text-secondary);
     padding: 4px 0 2px;
 }
 
 .dice-library-dialog-app .dice-library-other-user,
 .dice-library-dialog-app .dice-library-world {
-    border-top: 1px solid var(--color-border-light-tertiary);
+    border-top: 1px solid var(--color-cool-4);
     margin-top: 2px;
     padding-top: 2px;
 }
@@ -1472,13 +1661,18 @@
     color: var(--color-level-error);
 }
 
+/* pressed, its warm words would sit on the warm background of a button under the pointer */
+.dice-so-nice.dice-library-dialog-app .dsn-appearance .dsn-use-for[aria-pressed="true"]:is(:hover, :focus-visible) {
+    color: var(--button-hover-text-color);
+}
+
 .dice-library-dialog-app .dice-library-empty,
 .dice-library-dialog-app .dice-library-empty-sub {
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    color: var(--color-text-dark-secondary);
+    color: var(--color-text-secondary);
     text-align: center;
 }
 
@@ -1510,7 +1704,7 @@
     align-items: center;
     justify-content: flex-end;
     padding: 8px 0 0;
-    border-top: 1px solid var(--color-border-light-tertiary);
+    border-top: 1px solid var(--color-cool-4);
     margin-top: 4px;
 }
 
@@ -1523,6 +1717,26 @@
     flex: 0 0 auto;
     font-size: 0.85em;
     padding: 4px 10px;
+}
+
+.theme-light .dice-so-nice:not(.theme-dark) :is(.dice-library-section, .die-type-badge, .dice-library-other-user, .dice-library-world, .dice-library-footer),
+.dice-so-nice.theme-light :is(.dice-library-section, .die-type-badge, .dice-library-other-user, .dice-library-world, .dice-library-footer) {
+    border-color: var(--color-dark-6);
+}
+
+.theme-light .dice-so-nice:not(.theme-dark) .dice-library-section-header,
+.dice-so-nice.theme-light .dice-library-section-header {
+    background: rgba(0, 0, 0, 0.08);
+}
+
+.theme-light .dice-so-nice:not(.theme-dark) :is(.dice-library-section-header:hover, .die-type-badge),
+.dice-so-nice.theme-light :is(.dice-library-section-header:hover, .die-type-badge) {
+    background: rgba(0, 0, 0, 0.14);
+}
+
+.theme-light .dice-so-nice:not(.theme-dark) .dice-list-entry:hover,
+.dice-so-nice.theme-light .dice-list-entry:hover {
+    background: rgba(0, 0, 0, 0.06);
 }
 
 /* sidebar tab: hidden by default in rail, .active or popout reveals it */
@@ -1789,133 +2003,6 @@
     justify-content: center;
     opacity: 0.7;
     pointer-events: none;
-}
-
-/* glyph picker - FA icons + emoji tabs, launched from the dice editor face panel */
-.dsn-glyph-picker .window-content {
-    padding: 0;
-    overflow: hidden;
-}
-
-.dsn-glyph-picker-inner {
-    display: flex;
-    flex-direction: column;
-    height: 100%;
-    min-height: 0;
-}
-
-.dsn-glyph-picker-tabs {
-    display: flex;
-    border-bottom: 1px solid var(--color-border-light-tertiary, rgba(255,255,255,0.15));
-    flex: 0 0 auto;
-}
-
-.dsn-glyph-picker-tabs button {
-    flex: 1;
-    background: none;
-    border: none;
-    padding: 0.5em 1em;
-    cursor: pointer;
-    color: inherit;
-    border-bottom: 2px solid transparent;
-    font-size: 0.95em;
-}
-
-.dsn-glyph-picker-tabs button:hover {
-    background: rgba(255,255,255,0.05);
-}
-
-.dsn-glyph-picker-tabs button.active {
-    border-bottom-color: var(--color-text-hyperlink, #c00);
-    font-weight: bold;
-}
-
-.dsn-glyph-picker-inner .dsn-glyph-search {
-    margin: 0.5em;
-    flex: 0 0 auto;
-}
-
-.dsn-glyph-picker-grid {
-    flex: 1 1 auto;
-    overflow-y: auto;
-    overflow-x: hidden;
-    padding: 0.5em;
-    min-height: 0;
-}
-
-.dsn-glyph-picker-grid[hidden] {
-    display: none;
-}
-
-.dsn-glyph-picker-inner .dsn-glyph-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(2.5em, 1fr));
-    gap: 0.25em;
-}
-
-.dsn-emoji-category,
-.dsn-icon-category {
-    margin-bottom: 0.75em;
-}
-
-.dsn-emoji-category h4,
-.dsn-icon-category h4 {
-    margin: 0.25em 0;
-    font-size: 0.85em;
-    opacity: 0.7;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-}
-
-.dsn-glyph {
-    aspect-ratio: 1;
-    background: rgba(255,255,255,0.05);
-    border: 1px solid transparent;
-    border-radius: 4px;
-    cursor: pointer;
-    font-size: 1.4em;
-    line-height: 1;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: inherit;
-    padding: 0;
-    /* native virtualization for the ~1500-icon FA grid */
-    content-visibility: auto;
-    contain-intrinsic-size: 2.5em 2.5em;
-}
-
-.dsn-glyph:hover {
-    background: rgba(255,255,255,0.15);
-    border-color: var(--color-text-hyperlink, #c00);
-}
-
-.dsn-glyph[hidden] {
-    display: none;
-}
-
-.dsn-glyph-hint {
-    flex: 0 0 auto;
-    padding: 0.5em 1em;
-    font-size: 0.85em;
-    border-top: 1px solid var(--color-border-light-tertiary, rgba(255,255,255,0.15));
-    opacity: 0.8;
-}
-
-.dsn-glyph-hint kbd {
-    font-family: monospace;
-    background: rgba(255,255,255,0.1);
-    padding: 0 0.3em;
-    border-radius: 3px;
-    border: 1px solid rgba(255,255,255,0.2);
-    font-size: 0.9em;
-}
-
-.dice-editor-app .glyph-pick-btn {
-    flex: 0 0 auto;
-    width: 2em;
-    padding: 0;
-    margin-left: 0.25em;
 }
 
 /* Custom DiceTerm Config */

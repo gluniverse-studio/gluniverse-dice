@@ -5,7 +5,7 @@ description: API for adding custom dice materials to Dice So Nice, with a fallba
 
 A material is the rendering style of the dice surface: plastic, metal, glass, etc. With the `DiceMaterial` class, your package can add its own to the **Material** list of the players. Once registered, you can also use its id like any default material, for example in the `material` attribute of a [colorset](/foundryvtt-dice-so-nice/api/customization/#adding-a-custom-colorset-theme).
 
-If you are not sure a material is what you need: a [colorset](/foundryvtt-dice-so-nice/api/customization/#adding-a-custom-colorset-theme) selects colors, a texture and an existing material, and a [dice system](/foundryvtt-dice-so-nice/api/dice-systems/) changes the faces. A material is the surface under all of that, and it works with any dice system. The only exception is dice using a [3D model](/foundryvtt-dice-so-nice/api/3d-models/): they keep the materials of their model.
+If you are not sure a material is what you need: a [colorset](/foundryvtt-dice-so-nice/api/customization/#adding-a-custom-colorset-theme) selects colors, a texture and an existing material, and a [dice system](/foundryvtt-dice-so-nice/api/dice-systems/) changes the faces. A material is the surface under all of that, and it works with any dice system. The only exception is dice using a [3D model](/foundryvtt-dice-so-nice/api/3d-models/): they keep the materials of their model. For the numbers only, like gold numbers on a plastic die, see [Number Inks](/foundryvtt-dice-so-nice/api/inks/).
 
 Materials should be registered from the [`diceSoNiceReady` hook](/foundryvtt-dice-so-nice/api/hooks/#dicesoniceready).
 

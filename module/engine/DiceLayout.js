@@ -72,6 +72,20 @@ export class DiceLayout {
         return Math.pow(2, Math.ceil(Math.log(approx) / Math.log(2)));
     }
 
+    static faceAt(layout, x, y) {
+        return layout.faces.find(face => this._inside(x, y, face.island)) ?? null;
+    }
+
+    static _inside(x, y, outline) {
+        let crossed = false;
+        for (let i = 0, j = outline.length - 2; i < outline.length; j = i, i += 2) {
+            const [xi, yi, xj, yj] = [outline[i], outline[i + 1], outline[j], outline[j + 1]];
+            if ((yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi)
+                crossed = !crossed;
+        }
+        return crossed;
+    }
+
     static clip(ctx, outline) {
         const transform = ctx.getTransform();
         ctx.setTransform(1, 0, 0, 1, 0, 0);
