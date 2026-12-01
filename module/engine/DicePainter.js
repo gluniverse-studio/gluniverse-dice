@@ -65,7 +65,7 @@ export class DicePainter {
             }
             bodies.draw(context, face);
             const texture = face.look.texture;
-            if (this.textured(texture) && texture.bump != '')
+            if (this.textured(texture) && texture.bump != '' && textureBump(face) !== this.NOTHING)
                 this.picture(textureBump(face), texture.bump, face, true);
             context.restore();
             contextBump.restore();
@@ -275,7 +275,11 @@ export class DicePainter {
         const cache = this._rendererCache(scopedTextureCache);
         const name = `${key}@${repeat.join(",")}`;
         if (!cache[name]) {
-            cache[name] = this._tiledMap(scopedTextureCache, key).clone();
+            const tiled = this._tiledMap(scopedTextureCache, key);
+            const { version } = tiled.source;
+            cache[name] = tiled.clone();
+            //a clone marks the image it shares as changed, and three.js would send it to the GPU again
+            tiled.source.version = version;
             cache[name].repeat.set(...repeat);
         }
         return cache[name];

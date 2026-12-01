@@ -100,6 +100,8 @@ On top of the three.js mesh, each die on the board has a `die` attribute, `event
 
 It is useful where you only have the mesh, like in a [special effect](/foundryvtt-dice-so-nice/api/sfx/#add-a-new-type-of-special-effect): `this.dicemesh.die.result`.
 
+Dice So Nice stops rendering when the dice are at rest. A change you make to a die in an event, or right after it, is shown immediately. A change made later, like after a dialog, from a timer or from another hook, is only shown the next time Dice So Nice renders the board, for example when a die moves.
+
 ## Hits
 
 A `COLLIDE` event is triggered each time a die hits something, while it rolls or when a die on the table is moved or dropped. It has the following attributes:

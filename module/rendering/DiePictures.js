@@ -438,7 +438,7 @@ export class DiePictures {
 		} finally {
 			renderer.setRenderTarget(target);
 		}
-		//three's compileAsync never settles when one of its materials is disposed meanwhile (a disposeCachedMaterials of every type, as a Save of the editor does): the render compiles it again
+		//three's compileAsync never settles when one of its materials is disposed meanwhile, and the render compiles it again anyway
 		const materials = new Set();
 		gpu.scene.traverse(object => [object.material].flat().forEach(material => material && materials.add(material)));
 		let disposed;

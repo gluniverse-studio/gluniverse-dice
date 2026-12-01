@@ -941,7 +941,7 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
             saved = this.isNew ? await library.add(this.libraryDie) : await library.update(this.libraryDie.id, this.libraryDie);
         }
 
-        game.dice3d.box.dicefactory.disposeCachedMaterials();
+        game.dice3d.box.dicefactory.disposeLibraryDie(saved.id);
         game.socket.emit("module.dice-so-nice", { type: "update", user: game.user.id });
         for (const app of foundry.applications.instances.values()) if (app instanceof DiceConfig && app.rendered) app.refreshLibraryDropdown();
 

@@ -11,6 +11,7 @@ import {
 	Mesh,
 	MeshBasicMaterial,
 	NeutralToneMapping,
+	NoToneMapping,
 	PCFShadowMap,
 	PerspectiveCamera,
 	PlaneGeometry,
@@ -41,6 +42,7 @@ export class DiceScene {
 
 	static environments = new Map();
 	static DEFAULT_ENVIRONMENT = "foyer_1k";
+	static _decodedFiles = new Map();
 
 	//the default environments are registered at the bottom of this file, before any package, so a package can't replace them
 	static addEnvironment(environment) {
@@ -72,10 +74,21 @@ export class DiceScene {
 	static TINT_STRENGTH = 0.5;
 	static DARKNESS_FLOOR = 0.6;
 
+	static BLOOM_BLEND = /* glsl */`
+		const float GLOW_CUT = 0.02;
+		vec4 addBloom( vec4 base_color, vec4 bloom_color ) {
+			float glow = max( bloom_color.r, max( bloom_color.g, bloom_color.b ) );
+			bloom_color.rgb *= glow * ( 1.0 + GLOW_CUT ) / ( glow + GLOW_CUT );
+			float lum = 0.21 * bloom_color.r + 0.71 * bloom_color.g + 0.07 * bloom_color.b;
+			return vec4( base_color.rgb + bloom_color.rgb, max( base_color.a, lum ) );
+		}`;
+
 	static GAMMA_SHADER = {
 		name: 'GammaCorrectionWithAlphaFixShader',
 		uniforms: {
-			tDiffuse: { value: null }
+			tDiffuse: { value: null },
+			tBloom: { value: null },
+			bloom: { value: false }
 		},
 		vertexShader: /* glsl */`
 			varying vec2 vUv;
@@ -87,12 +100,16 @@ export class DiceScene {
 		//so we do it here
 		fragmentShader: /* glsl */`
 			uniform sampler2D tDiffuse;
+			uniform sampler2D tBloom;
+			uniform bool bloom;
 			varying vec2 vUv;
 			#ifndef TONE_MAPPING
 			#include <tonemapping_pars_fragment>
 			#endif
+			${DiceScene.BLOOM_BLEND}
 			void main() {
 				vec4 tex = texture2D( tDiffuse, vUv );
+				if ( bloom ) tex = addBloom( tex, texture2D( tBloom, vUv ) );
 				tex.rgb = NeutralToneMapping( tex.rgb );
 				gl_FragColor = sRGBTransferOETF( tex );
 				gl_FragColor.a = max( gl_FragColor.a, max( gl_FragColor.r, max( gl_FragColor.g, gl_FragColor.b ) ) );
@@ -201,7 +218,9 @@ export class DiceScene {
 			else {
 				const preserveDrawingBuffer = game.user.getFlag("dice-so-nice", "preserveDrawingBuffer") || false;
 				this.renderer = new WebGLRenderer({
-					antialias: !!this.dicefactory.advancedGlass,
+					//with Realistic Lighting the canvas only gets the last pass of the composer, so its anti-aliasing smooths nothing
+					//only the board, because a preview keeps its renderer when Realistic Lighting is turned off in its window, and then draws straight to the canvas
+					antialias: !!this.dicefactory.advancedGlass && !(this.dicefactory.realisticLighting && cacheKey === "board"),
 					alpha: true,
 					powerPreference: "high-performance",
 					preserveDrawingBuffer: preserveDrawingBuffer,
@@ -240,6 +259,32 @@ export class DiceScene {
 		return Math.min(pixelRatio, this.config.maxPixelRatio ?? Infinity);
 	}
 
+	async prepare(objects) {
+		const renderer = this.renderer;
+		const target = renderer.getRenderTarget();
+		const toneMapping = renderer.toneMapping;
+		const materials = new Set();
+		//with a composer the dice are drawn in its target, and the shaders depend on it
+		renderer.setRenderTarget(this.finalComposer?.renderTarget2 ?? null);
+		try {
+			for (const object of objects) DiceScene.initTextures(renderer, object);
+			//a shader edited by a system or a material gets its edits on the second compile, see ShaderUtils.applyDiceSoNiceShader
+			for (const object of objects) renderer.compile(object, this.camera, this.scene);
+			for (const object of objects) renderer.compile(object, this.camera, this.scene).forEach(material => materials.add(material));
+			if (this.drawsDirect) {
+				renderer.setRenderTarget(null);
+				renderer.toneMapping = NeutralToneMapping;
+				for (const object of objects) renderer.compile(object, this.camera, this.scene);
+			}
+		} finally {
+			renderer.setRenderTarget(target);
+			renderer.toneMapping = toneMapping;
+		}
+		//not compileAsync: a material freed while it compiles, when the window closes, has no program left to wait for
+		while ([...materials].some(material => renderer.properties.get(material).currentProgram?.isReady() === false))
+			await new Promise(resolve => setTimeout(resolve, 10));
+	}
+
 	attach() {
 		this.renderer.setPixelRatio(this.pixelRatio());
 		if (!this.config.offscreen) this.container.appendChild(this.renderer.domElement);
@@ -263,11 +308,22 @@ export class DiceScene {
 					const texture = await this._loadHDR(environment.src)
 						.catch(() => this._loadHDR(DiceScene.environments.get(loaded = DiceScene.DEFAULT_ENVIRONMENT).src));
 					DiceScene._loadedEnvironment = loaded;
-					this.renderer.scopedTextureCache.textureCube = this.pmremGenerator.fromEquirectangular(texture).texture;
+					const target = this.pmremGenerator.fromEquirectangular(texture);
+					this.renderer.scopedTextureCache.textureCube = target.texture;
 					this.renderer.scopedTextureCache.textureCube.colorSpace = SRGBColorSpace;
 					this.scene.environment = this.renderer.scopedTextureCache.textureCube;
 					texture.dispose();
 					this.pmremGenerator.dispose();
+					//three.js gives the render targets back empty after a lost context, and the materials still use this one
+					const renderer = this.renderer;
+					renderer.domElement.addEventListener("webglcontextrestored", () => {
+						const pmrem = new PMREMGenerator(renderer);
+						//the PMREM generator only makes its ping-pong target on a call without a target
+						pmrem.fromEquirectangular(texture).dispose();
+						pmrem.fromEquirectangular(texture, target);
+						pmrem.dispose();
+						texture.dispose();
+					});
 					resolve();
 				}).catch(e => {
 					console.error('Dice So Nice | PBR texture load failed completely', e);
@@ -287,30 +343,42 @@ export class DiceScene {
 		});
 	}
 
+	static _decoded(key, decode) {
+		if (!DiceScene._decodedFiles.has(key)) {
+			DiceScene._decodedFiles.set(key, decode().catch(error => {
+				DiceScene._decodedFiles.delete(key);
+				throw error;
+			}));
+		}
+		return DiceScene._decodedFiles.get(key);
+	}
+
 	_loadHDR(src) {
-		return new Promise((resolve, reject) => {
+		return DiceScene._decoded(src, () => new Promise((resolve, reject) => {
 			new HDRLoader().setDataType(HalfFloatType).load(src, resolve, undefined, reject);
-		});
+		}));
 	}
 
 	async _loadPbrAtlas() {
 		const cache = this.renderer.scopedTextureCache;
 		try {
-			const response = await fetch('modules/dice-so-nice/textures/pbr-maps.json');
-			if (!response.ok) throw new Error(`HTTP ${response.status} loading pbr-maps.json`);
-			const manifest = await response.json();
+			const { manifest, atlasTexture } = await DiceScene._decoded('modules/dice-so-nice/textures/pbr-maps.json', async () => {
+				const response = await fetch('modules/dice-so-nice/textures/pbr-maps.json');
+				if (!response.ok) throw new Error(`HTTP ${response.status} loading pbr-maps.json`);
+				const manifest = await response.json();
+				const atlasTexture = await new Promise((resolve, reject) => {
+					new TextureLoader().load(
+						`modules/dice-so-nice/textures/${manifest.meta.image}`,
+						resolve, undefined, reject
+					);
+				});
+				atlasTexture.generateMipmaps = false;
+				atlasTexture.minFilter = LinearFilter;
+				atlasTexture.colorSpace = NoColorSpace;
+				return { manifest, atlasTexture };
+			});
 			const atlasW = manifest.meta.size.w;
 			const atlasH = manifest.meta.size.h;
-
-			const atlasTexture = await new Promise((resolve, reject) => {
-				new TextureLoader().load(
-					`modules/dice-so-nice/textures/${manifest.meta.image}`,
-					resolve, undefined, reject
-				);
-			});
-			atlasTexture.generateMipmaps = false;
-			atlasTexture.minFilter = LinearFilter;
-			atlasTexture.colorSpace = NoColorSpace;
 
 			cache._atlasFrames = {};
 
@@ -574,8 +642,8 @@ export class DiceScene {
 			this.blobShadows = null;
 		}
 		this.blobShadows?.setLight(this.light);
-		//with the spots under the dice, the desk would only draw transparent pixels over the whole screen
-		this.desk.visible = !wanted;
+		//without shadows on it, the desk would only draw transparent pixels over the whole screen
+		this.desk.visible = this.dicefactory.shadows;
 	}
 
 	//set up bloom, gamma correction, and AA post-processing pipeline
@@ -619,48 +687,45 @@ export class DiceScene {
 		this.bloomComposer.addPass(renderScene);
 		this.bloomComposer.addPass(this.bloomPass);
 
-		this.blendingPass = new ShaderPass(
-			new ShaderMaterial({
-				uniforms: {
-					baseTexture: { value: null },
-					bloomTexture: { value: this.bloomComposer.renderTarget2.texture },
-				},
-				vertexShader: /* glsl */`
-					varying vec2 vUv;
-					void main() {
-						vUv = uv;
-						gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );
-					}
-				`,
-				fragmentShader: /* glsl */`
-					uniform sampler2D baseTexture;
-					uniform sampler2D bloomTexture;
-					varying vec2 vUv;
-					const float GLOW_CUT = 0.02;
-					void main() {
-						vec4 base_color = texture2D(baseTexture, vUv);
-						vec4 bloom_color = texture2D(bloomTexture, vUv);
-
-						float glow = max(bloom_color.r, max(bloom_color.g, bloom_color.b));
-						bloom_color.rgb *= glow * (1.0 + GLOW_CUT) / (glow + GLOW_CUT);
-
-						float lum = 0.21 * bloom_color.r + 0.71 * bloom_color.g + 0.07 * bloom_color.b;
-						gl_FragColor = vec4(base_color.rgb + bloom_color.rgb, max(base_color.a, lum));
-					}
-				`,
-				defines: {}
-			}), "baseTexture"
-		);
-		this.blendingPass.needsSwap = true;
-
 		this.finalComposer = new EffectComposer(this.renderer, this.composerTarget);
 		this.finalComposer.addPass(renderScene);
-		this.finalComposer.addPass(this.blendingPass);
 
+		//SMAA has to run on the image with the glow in it, so the glow gets its own pass before SMAA
+		this.blendingPass = null;
 		if (this.dicefactory.aa == "smaa") {
+			this.blendingPass = new ShaderPass(
+				new ShaderMaterial({
+					uniforms: {
+						baseTexture: { value: null },
+						bloomTexture: { value: this.bloomComposer.renderTarget2.texture },
+					},
+					vertexShader: /* glsl */`
+						varying vec2 vUv;
+						void main() {
+							vUv = uv;
+							gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );
+						}
+					`,
+					fragmentShader: /* glsl */`
+						uniform sampler2D baseTexture;
+						uniform sampler2D bloomTexture;
+						varying vec2 vUv;
+						${DiceScene.BLOOM_BLEND}
+						void main() {
+							gl_FragColor = addBloom(texture2D(baseTexture, vUv), texture2D(bloomTexture, vUv));
+						}
+					`,
+					defines: {}
+				}), "baseTexture"
+			);
+			this.blendingPass.needsSwap = true;
+			this.finalComposer.addPass(this.blendingPass);
+
 			this.AAPass = new SMAAPass();
 			this.AAPass.renderToScreen = true;
 			this.finalComposer.addPass(this.AAPass);
+		} else {
+			this.gammaPass.uniforms.tBloom.value = this.bloomComposer.renderTarget2.texture;
 		}
 
 		this.finalComposer.addPass(this.gammaPass);
@@ -673,6 +738,13 @@ export class DiceScene {
 
 		//set the compositor render delegate
 		this.compositorRender = () => {
+			if (this.drawsDirect?.()) {
+				game.dice3d.uniforms.globalBloom.value = 0;
+				this.renderer.toneMapping = NeutralToneMapping;
+				this.renderer.render(this.scene, this.camera);
+				this.renderer.toneMapping = NoToneMapping;
+				return;
+			}
 			game.dice3d.uniforms.globalBloom.value = 1;
 			if (!this.finalComposer) return;
 
@@ -684,18 +756,22 @@ export class DiceScene {
 				}
 			});
 			if (hasEmissive) {
-				const hidden = [this.blobShadows?.mesh, ...this.glowHidden].filter(object => object?.visible);
+				const hidden = [this.blobShadows?.mesh, this.desk, ...this.glowHidden].filter(object => object?.visible);
 				for (const object of hidden) object.visible = false;
 				this.scene.traverseVisible(this._darkenNonBloomed.bind(this));
 				this.bloomComposer.render();
 				this.scene.traverseVisible(this._restoreMaterial.bind(this));
 				for (const object of hidden) object.visible = true;
-				this.blendingPass.enabled = true;
-			} else {
-				this.blendingPass.enabled = false;
 			}
+			if (this.blendingPass) this.blendingPass.enabled = hasEmissive;
+			else this.gammaPass.uniforms.bloom.value = hasEmissive;
 			game.dice3d.uniforms.globalBloom.value = 0;
+			//three.js draws the shadow map at each render of the scene, and the outline passes render the scene again with materials that read no shadow
+			const shadowMap = this.renderer.shadowMap;
+			shadowMap.autoUpdate = false;
+			shadowMap.needsUpdate = true;
 			this.finalComposer.render();
+			shadowMap.autoUpdate = true;
 		};
 	}
 

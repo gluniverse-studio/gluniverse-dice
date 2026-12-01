@@ -51,6 +51,7 @@ export class AnimationQueue {
 
     enqueue(notation, dsnConfig) {
         notation.dsnConfig = dsnConfig;
+        this.box?.prepareLooks(notation);
         return new Promise((resolve, reject) => {
             this.nextAnimation.addItem({
                 params: notation,

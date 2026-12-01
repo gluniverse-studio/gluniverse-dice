@@ -4,6 +4,7 @@ export class PlayAnimationOutline extends DiceSFX {
     static id = "PlayAnimationOutline";
     static specialEffectName = "DICESONICE.PlayAnimationOutline";
     static picture = "modules/dice-so-nice/images/sfx/PlayAnimationOutline.webp";
+    static pulses = 5;
 
     /**@override play */
     async play() {
@@ -16,10 +17,21 @@ export class PlayAnimationOutline extends DiceSFX {
         if (!outlined.includes(this.dicemesh))
             outlined.push(this.dicemesh);
         this.box.outlinePass.selectedObjects = outlined;
+        //three.js pulses the outline with cos(performance.now() * 0.01 / pulsePeriod)
+        //we end the effect on the faintest point of a pulse
+        const period = 200 * Math.PI * this.box.outlinePass.pulsePeriod;
+        const now = performance.now();
+        const end = (Math.ceil(now / period + PlayAnimationOutline.pulses - 1) + 0.5) * period;
+        this.timeout = setTimeout(() => {
+            this.destroy();
+            this.box._redraw();
+        }, end - now);
     }
 
     destroy(){
-        this.box.outlinePass.selectedObjects = this.box.outlinePass.selectedObjects.filter(obj => obj != this.dicemesh);
+        clearTimeout(this.timeout);
+        this.dicemesh.die?._releaseValues("outline", this);
+        this.box.outlinePass.selectedObjects = this.box.outlinePass.selectedObjects.filter(obj => obj != this.dicemesh || this.box._highlightedSelectionMeshes.has(obj));
         this.destroyed = true;
     }
 }

@@ -301,7 +301,7 @@ export class DiceLibraryDialog extends HandlebarsApplicationMixin(ApplicationV2)
                     if (!confirmed) return;
                     foundry.applications.instances.get(DiceEditor.idOf({ id }, world ? DiceLibrary.WORLD_OWNER : null))?.close();
                     this._deleteDie(id, world).then(() => {
-                        game.dice3d.box.dicefactory.disposeCachedMaterials();
+                        game.dice3d.box.dicefactory.disposeLibraryDie(id);
                         this.render(true);
                         this._refreshConfigDropdown();
                     });

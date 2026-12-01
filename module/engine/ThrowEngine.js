@@ -237,11 +237,11 @@ export class ThrowEngine {
 	}
 
 	//create a dice mesh (shared setup for ephemeral and persistent)
-	async createDiceMesh(type, appearance, diceLibrary = null, scopedTextureCache = null) {
+	async createDiceMesh(type, appearance, diceLibrary = null, scopedTextureCache = null, materialData = null) {
 		const diceobj = this.dicefactory.resolvePreset(type, appearance);
 		if (!diceobj) return null;
 
-		let dicemesh = await this.dicefactory.create(scopedTextureCache || this.diceScene.renderer.scopedTextureCache, diceobj.type, appearance, diceLibrary);
+		let dicemesh = await this.dicefactory.create(scopedTextureCache || this.diceScene.renderer.scopedTextureCache, diceobj.type, appearance, diceLibrary, null, materialData);
 		if (!dicemesh) return null;
 		dicemesh.die = new BoardDie(dicemesh);
 
@@ -262,7 +262,7 @@ export class ThrowEngine {
 	//creates one dicemesh and collects the worker spec for batched physics creation
 	async spawnDiceMesh(dicedata, appearance, diceLibrary = null, workerSpecs) {
 		let vectordata = dicedata.vectors;
-		const result = await this.createDiceMesh(vectordata.type, appearance, diceLibrary);
+		const result = await this.createDiceMesh(vectordata.type, appearance, diceLibrary, null, dicedata.materialData);
 		if (!result) return;
 		const { dicemesh, diceobj, mass } = result;
 

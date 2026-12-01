@@ -278,6 +278,7 @@ export class DiceEditorPreview {
         }
         const mesh = await this.diceFactory.create(this._textureCache, dieType, drawn, diceLibrary);
         for (const [key, material] of Object.entries(this.diceFactory.baseMaterialCache)) if (key.startsWith(this._scope)) this._materials.add(material);
+        if (mesh && this.diceScene && request === this._request) await this.diceScene.prepare([mesh]);
         if (!this.diceScene) return this._free();
         if (request !== this._request) return;
         if (mesh) {
@@ -537,7 +538,7 @@ export class DiceEditorPreview {
                 if (object.isMesh) [object.material].flat().forEach(material => used.add(material));
             });
         }
-        //a Save or a delete in another window empties the whole cache: what this preview made is freed from its own list
+        //a material added with game.dice3d.addMaterial empties the whole cache, so what this preview made is freed from its own list
         for (const material of this._materials) {
             if (used.has(material)) continue;
             DiceFactory._disposeTextures(material);

@@ -1,4 +1,6 @@
 import { DiceScene } from '../engine/DiceScene.js';
+import { DiceFactory } from '../engine/DiceFactory.js';
+import { DsnSettings } from '../settings/DsnSettings.js';
 import { DiceSFXManager } from '../sfx/DiceSFXManager.js';
 import { DiceSystem } from '../DiceSystem.js';
 import { DiceEvents } from '../engine/DiceEvents.js';
@@ -8,6 +10,7 @@ import { SoundManager } from '../engine/SoundManager.js';
 import { ThrowEngine } from '../engine/ThrowEngine.js';
 import { BlobShadows } from '../engine/BlobShadows.js';
 import { Utils } from '../Utils.js';
+import { ShaderUtils } from '../engine/ShaderUtils.js';
 import { OutlinePass } from 'three/examples/jsm/postprocessing/OutlinePass.js';
 import Stats from 'stats-gl';
 
@@ -25,6 +28,7 @@ export class DiceBox {
 	static QUIET_POLL = 100;
 	//the dice on the table and the dice held before a throw play faster than real time
 	static LIVE_SPEED = 1.5;
+	static SETTLED_TIME = 1000;
 
 	constructor(element_container, dice_factory, config) {
 		this.container = element_container;
@@ -74,6 +78,9 @@ export class DiceBox {
 
 		this.throwWatch = null;
 		this._throwFrames = null;
+
+		this._userLookWanted = false;
+		this._userLookBuild = null;
 	}
 
 	//getters delegating to DiceScene
@@ -202,6 +209,8 @@ export class DiceBox {
 			//post-processing (board only, realistic lighting)
 			if (this.config.boxType == "board") {
 				this.setupPostProcessing();
+				//the maps of the materials made during the loss are drawn by restore listeners added after this one (NormalMapPass._whenDrawable), so we redraw in a timeout
+				this.renderer.domElement.addEventListener("webglcontextrestored", () => setTimeout(() => this._redraw()));
 			}
 
 			if (this.config.boxType == "board") {
@@ -279,8 +288,13 @@ export class DiceBox {
 		this.outlinePass = new OutlinePass(canvasSize, this.scene, this.camera);
 		this.outlinePass.pulsePeriod = 1.5;
 
-		//insert outline pass before the blending pass
-		const blendIdx = this.diceScene.finalComposer.passes.indexOf(this.diceScene.blendingPass);
+		//drawn straight to the canvas, transparent things would be blended after the tone mapping, so they would not look the same
+		if (!this.dicefactory.glow && this.dicefactory.aa == "none")
+			this.diceScene.drawsDirect = () => !DiceSFXManager.renderQueue.length && !this.fadingDice.length
+				&& !this.diceScene.finalComposer.passes.some(pass => pass.selectedObjects?.length) && !this._seeThrough();
+
+		//insert outline pass before the pass that adds the glow
+		const blendIdx = this.diceScene.finalComposer.passes.indexOf(this.diceScene.blendingPass ?? this.diceScene.gammaPass);
 		if (blendIdx >= 0) {
 			this.diceScene.finalComposer.insertPass(this.outlinePass, blendIdx);
 			//in css pixels, see DiceScene.setComposerSize
@@ -339,7 +353,11 @@ export class DiceBox {
 		const held = this.diceScene.sceneLight;
 		const changed = light ? !held || light.darkness !== held.darkness || !light.color.equals(held.color) : !!held;
 		this.diceScene.setSceneLight(light);
-		if (!changed || !this.initialized || !this.isVisible) return;
+		if (changed) this._redraw();
+	}
+
+	_redraw() {
+		if (!this.initialized || !this.isVisible) return;
 		if (Utils.hasTicker(this.animateThrow)) {
 			this.requestDraw();
 		} else {
@@ -481,6 +499,21 @@ export class DiceBox {
 		this._checkAnimated();
 		this.renderScene();
 		return removed;
+	}
+
+	_seeThrough() {
+		let found = false;
+		const blobs = this.diceScene.blobShadows?.mesh;
+		this.scene.traverseVisible(object => {
+			if (found || !object.isMesh || object === this.desk || object === blobs) return;
+			found = Array.isArray(object.material) ? object.material.some(DiceBox._seeThroughMaterial) : DiceBox._seeThroughMaterial(object.material);
+		});
+		return found;
+	}
+
+	//the materials of the dice are transparent with an opacity of 1
+	static _seeThroughMaterial(material) {
+		return material.opacity < 1 || material.transmission > 0 || !!material.alphaMap || (material.transparent && material.onBeforeCompile !== ShaderUtils.applyDiceSoNiceShader);
 	}
 
 	_checkAnimated() {
@@ -656,6 +689,98 @@ export class DiceBox {
 		}
 	}
 
+	prepareLooks(notation) {
+		const dice = notation.throws.flatMap(throwData => throwData.dice);
+		//the same data can be shown again, or come from another client
+		for (const die of dice) delete die.materialData;
+		if (!this.throwEngine || this.rolling || this._preparingThrow) return;
+		const next = async i => {
+			if (i >= dice.length || this.rolling || this._preparingThrow || this.animationQueue?.box !== this) return;
+			await this._prepareDie(dice[i], notation.dsnConfig);
+			setTimeout(() => next(i + 1));
+		};
+		requestAnimationFrame(() => setTimeout(() => next(0)));
+	}
+
+	async _prepareDie(die, { appearance, roleContext, diceLibrary }) {
+		const made = await this.throwEngine.createDiceMesh(die.type, this.dicefactory.getAppearanceForDice(appearance, die.type, die, roleContext), diceLibrary);
+		if (!made) return [];
+		//a colorset with lists picks a random color or texture for each die, so the throw has to reuse the one picked here to find this material
+		die.materialData = made.dicemesh.material?.userData?.materialData;
+		const materials = new Set();
+		made.dicemesh.traverse(object => object.isMesh && [object.material].flat().forEach(material => materials.add(material)));
+		const keys = this.dicefactory.touchBoardMaterials(materials);
+		if ([...materials].some(material => !this.renderer.properties.get(material).currentProgram)) {
+			await this.diceScene.prepare([made.dicemesh]);
+			await this._gpuDone();
+		}
+		return keys;
+	}
+
+	//the normal map of the next die is read back from the gpu, and that read would wait for the uploads of this one
+	async _gpuDone() {
+		const gl = this.renderer.getContext();
+		const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+		if (!sync) return;
+		gl.flush();
+		while (!gl.isContextLost() && gl.getSyncParameter(sync, gl.SYNC_STATUS) === gl.UNSIGNALED)
+			await new Promise(resolve => setTimeout(resolve, 10));
+		gl.deleteSync(sync);
+	}
+
+	prepareUserLook() {
+		if (!this.initialized || !this.throwEngine) return;
+		this._userLookWanted = true;
+		this._userLookBuild ??= this._prepareUserLook().finally(() => this._userLookBuild = null);
+	}
+
+	async _prepareUserLook() {
+		await this._pageSettled();
+		while (this._userLookWanted) {
+			this._userLookWanted = false;
+			const config = DsnSettings.ALL_CUSTOMIZATION(game.user, this.dicefactory);
+			const keys = new Set();
+			for (const type of DiceFactory.STANDARD_SET) {
+				if (!await this._quietMoment()) return;
+				if (this._userLookWanted) break;
+				for (const key of await this._prepareDie({ type, options: {} }, config)) keys.add(key);
+			}
+			if (!this._userLookWanted) this.dicefactory.userLook = keys;
+		}
+	}
+
+	_pageSettled() {
+		if (!PerformanceObserver.supportedEntryTypes.includes("longtask")) return null;
+		return new Promise(resolve => {
+			let timer;
+			const observer = new PerformanceObserver(() => wait());
+			const wait = () => {
+				clearTimeout(timer);
+				timer = setTimeout(() => {
+					observer.disconnect();
+					resolve();
+				}, DiceBox.SETTLED_TIME);
+			};
+			observer.observe({ type: "longtask" });
+			wait();
+		});
+	}
+
+	async _quietMoment() {
+		const current = () => this.animationQueue?.box === this;
+		while (current() && DsnSettings.isEnabled()) {
+			if (document.hidden) {
+				await new Promise(resolve => document.addEventListener("visibilitychange", resolve, { once: true }));
+			} else if (this.diceAnimating) {
+				await this.whenQuiet(current);
+			} else {
+				await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve)));
+				if (current() && !document.hidden && !this.diceAnimating) return true;
+			}
+		}
+		return false;
+	}
+
 	async startUnifiedBatch(throws, persistentThrowData, callback) {
 		if (this.throwEngine.rolling) return;
 		this.isVisible = true;
@@ -663,6 +788,7 @@ export class DiceBox {
 		this._throwFrames = this.throwWatch?.watch() ?? null;
 		if (this.inputHandler) this.inputHandler.clearPendingThrowDice();
 		await this.throwEngine.startUnifiedBatch(throws, persistentThrowData, callback);
+		this.dicefactory.trimBoardCache([this.scene, ...this.throwEngine.diceList, ...this.throwEngine.deadDiceList]);
 		this._preparingThrow = false;
 		this.isVisible = true;
 		this.last_time = 0;

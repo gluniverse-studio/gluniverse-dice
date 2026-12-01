@@ -250,8 +250,8 @@ export class ShowcaseView {
 			const presets = this._presets(config);
 			const types = [...presets.keys()];
 			const open = types.includes(this.openType) ? this.openType : null;
-			const rowTileSize = this.tileSize = open ? ShowcaseView.BAND_TILE_SIZE : null;
 			if (types.join() !== this._types.join() || open !== this._openShown) this._arrange(types, open);
+			const rowTileSize = this.tileSize = open || this._smallDice() ? ShowcaseView.BAND_TILE_SIZE : null;
 			const roleNotation = DsnSettings._roleNotation(config.role);
 			const dice = (open ? [open, ...types.filter(type => type !== open)] : types).map(type => ({ type, large: false }));
 			if (open) dice.unshift({ type: open, large: true });
@@ -289,7 +289,7 @@ export class ShowcaseView {
 					}
 					try {
 						if (request !== this._request) return;
-						await this._prepare([built.object]);
+						await this.diceScene.prepare([built.object]);
 						if (request !== this._request) return;
 						await ShowcaseView._yield();
 						if (request !== this._request) return;
@@ -301,7 +301,7 @@ export class ShowcaseView {
 				else this._swap(type, key, built);
 			}
 			if (set.length) {
-				this._compiling = this._prepare(set.map(({ built }) => built.object));
+				this._compiling = this.diceScene.prepare(set.map(({ built }) => built.object));
 				for (const { type, key, built, large } of set) {
 					if (large) this._showOpen(type, key, built);
 					else this._swap(type, key, built);
@@ -370,6 +370,11 @@ export class ShowcaseView {
 		return used;
 	}
 
+	//faces of 128 px are as sharp as the 256 of the board up to a die drawn 128 px high, see DiePictures._build
+	_smallDice() {
+		return this._cells.scale * ShowcaseView.CELL_HEIGHT * this.diceScene.pixelRatio() <= ShowcaseView.BAND_TILE_SIZE;
+	}
+
 	//keyed on the look before the random colors of a theme, so a die on Fire is not built again when another die changes
 	_lookKey(type, appearance, preset, diceLibrary, tileSize) {
 		const libraryDie = this.dicefactory.findLibraryDie(appearance, diceLibrary);
@@ -404,25 +409,6 @@ export class ShowcaseView {
 		loading.then(() => {
 			if (!this._stopped) this.refresh(this._config, { temporary: this._temporary });
 		});
-	}
-
-	async _prepare(objects) {
-		const { renderer, camera, scene } = this.diceScene;
-		const target = renderer.getRenderTarget();
-		const materials = new Set();
-		//with a composer the dice are drawn in its target, and the shaders depend on it
-		renderer.setRenderTarget(this.diceScene.finalComposer?.renderTarget2 ?? null);
-		try {
-			for (const object of objects) DiceScene.initTextures(renderer, object);
-			//a shader edited by a system or a material gets its edits on the second compile, see ShaderUtils.applyDiceSoNiceShader
-			for (const object of objects) renderer.compile(object, camera, scene);
-			for (const object of objects) renderer.compile(object, camera, scene).forEach(material => materials.add(material));
-		} finally {
-			renderer.setRenderTarget(target);
-		}
-		//not compileAsync: a material freed while it compiles, when the window closes, has no program left to wait for
-		while ([...materials].some(material => renderer.properties.get(material).currentProgram?.isReady() === false))
-			await new Promise(resolve => setTimeout(resolve, 10));
 	}
 
 	_arrange(types, open) {

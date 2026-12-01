@@ -483,6 +483,8 @@ export class Dice3D {
             }).finally(this._readyHookCalled);
         }
 
+        this._startup.then(() => this.box.ready).then(() => this.box.prepareUserLook());
+
         this._welcomeMessage();
         this._registerTours();
     }
@@ -691,6 +693,7 @@ export class Dice3D {
         //save previous systems and roles
         const systemBackup = this.DiceFactory.systems;
         const roleRegistryBackup = this.DiceFactory.roleRegistry;
+        const extraLookSets = this.DiceFactory.extraLookSets;
 
         this.box.clearScene();
         oldBox.physicsWorker.terminate();
@@ -702,11 +705,13 @@ export class Dice3D {
         // Restore previous systems and roles
         this.DiceFactory.systems = systemBackup;
         this.DiceFactory.roleRegistry = roleRegistryBackup;
+        this.DiceFactory.extraLookSets = extraLookSets;
 
         this.canvas.style.zIndex = zIndex;
         await this.box.ready;
         await this.persistent.putBackDice(keptDice);
         this.canvas.style.display = this.box.keepsCanvas ? "" : "none";
+        this.box.prepareUserLook();
     }
 
     _installWelcomeButtons() {

@@ -53,6 +53,7 @@ export class DiceFactory {
 	static COLOR_FIELDS = ["labelColor", "diceColor", "outlineColor", "edgeColor"];
 	static FA_PRO_FAMILY = '"Font Awesome 7 Pro"';
 	static REACH_FIELDS = ["colorset", "texture", "material", "font", ...DiceFactory.COLOR_FIELDS, "labelInk", "outlineWidth"];
+	static STANDARD_SET = ["d4", "d6", "d8", "d10", "d12", "d20", "d100"];
 
 	static async loadMaterialImages(material) {
 		const images = {};
@@ -83,6 +84,9 @@ export class DiceFactory {
 
 		this.baseMaterialCache = {};
 		this.showcaseDisposals = 0;
+		this.userLook = new Set();
+		this.freedLooks = new Set();
+		this.extraLookSets = 0;
 
 		this.systems = new Map();
 		this.roleRegistry = new DiceRoleRegistry();
@@ -932,17 +936,70 @@ export class DiceFactory {
 	}
 
 	disposeCachedMaterials(type = null, keep = null){
-		for (const material in this.baseMaterialCache) {
-			if(type == null || material.substring(0,type.length) == type){
-				const mat = this.baseMaterialCache[material];
-				if(keep?.has(mat))
-					continue;
-				if(!keep && material.startsWith("showcase"))
-					this.showcaseDisposals++;
-				DiceFactory._disposeTextures(mat);
-				mat.dispose();
-				delete this.baseMaterialCache[material];
-			}
+		this._disposeMaterials((key, mat) => (type == null || key.startsWith(type)) && !keep?.has(mat), !keep);
+	}
+
+	disposeLibraryDie(id){
+		this._disposeMaterials((key, mat) => mat.userData.materialData?.libraryDieId === id);
+	}
+
+	disposeStaleWorldDice(){
+		const revisions = new Map(DiceLibrary.getWorldLibrary().map(die => [die.id, die.updatedAt || ""]));
+		this._disposeMaterials((key, mat) => {
+			const data = mat.userData.materialData;
+			return data?.libraryDieOwner === DiceLibrary.WORLD_OWNER && revisions.get(data.libraryDieId) !== data.libraryDieUpdatedAt;
+		});
+	}
+
+	//a key deleted and set again goes to the end of the object, so the first board keys are the looks drawn longest ago
+	touchBoardMaterials(materials){
+		const cache = this.baseMaterialCache;
+		const keys = [];
+		for(const key of Object.keys(cache)){
+			const mat = cache[key];
+			if(!key.startsWith("board") || !materials.has(mat))
+				continue;
+			delete cache[key];
+			cache[key] = mat;
+			keys.push(key);
+		}
+		return keys;
+	}
+
+	trimBoardCache(roots){
+		const used = new Set();
+		for(const root of roots){
+			root.traverse(object => {
+				if(object.isMesh)
+					[object.material].flat().forEach(material => used.add(material));
+				for(const [look] of object.die?._ownMaterials() ?? [])
+					used.add(look);
+			});
+		}
+		const cache = this.baseMaterialCache;
+		let rebuilt = false;
+		for(const key of this.touchBoardMaterials(used))
+			if(this.freedLooks.delete(key) && !this.userLook.has(key))
+				rebuilt = true;
+		if(rebuilt)
+			this.extraLookSets++;
+		const sets = Math.max(6, game.users.filter(user => user.active).length + 2) + this.extraLookSets;
+		const spare = Object.keys(cache).filter(key => key.startsWith("board") && !used.has(cache[key]) && !this.userLook.has(key));
+		const old = new Set(spare.slice(0, Math.max(0, spare.length - sets * DiceFactory.STANDARD_SET.length)));
+		old.forEach(key => this.freedLooks.add(key));
+		this._disposeMaterials(key => old.has(key));
+	}
+
+	_disposeMaterials(disposed, counted = true){
+		for (const key in this.baseMaterialCache) {
+			const mat = this.baseMaterialCache[key];
+			if(!disposed(key, mat))
+				continue;
+			if(counted && key.startsWith("showcase"))
+				this.showcaseDisposals++;
+			DiceFactory._disposeTextures(mat);
+			mat.dispose();
+			delete this.baseMaterialCache[key];
 		}
 	}
 
@@ -1097,7 +1154,7 @@ export class DiceFactory {
 		return type+look+this.systems.get(appearance.system).getCacheString(appearance.systemSettings);
 	}
 
-	async create(scopedTextureCache, type, appearance, diceLibrary = null, tileSize = null) {
+	async create(scopedTextureCache, type, appearance, diceLibrary = null, tileSize = null, materialData = null) {
 		let diceobj = this.resolvePreset(type, appearance);
 		let scopedScale = (scopedTextureCache.type == "board" || scopedTextureCache.type == "persistent") ? this.baseScale : this.showcaseScale;
 		if (!diceobj) return null;
@@ -1204,9 +1261,12 @@ export class DiceFactory {
 				});
 			}
 		}else{
-			let materialData = this.generateMaterialData(diceobj, appearance, diceLibrary);
+			const cacheKey = data => scopedTextureCache.type+(tileSize ?? "")+this.materialKey(type, appearance, data);
+			//the material prepared for this die was disposed since, ex: its library die was saved. Its data can be outdated
+			if(!materialData || !this.baseMaterialCache[cacheKey(materialData)])
+				materialData = this.generateMaterialData(diceobj, appearance, diceLibrary);
 
-			let baseMaterialCacheString = scopedTextureCache.type+(tileSize ?? "")+this.materialKey(type, appearance, materialData);
+			let baseMaterialCacheString = cacheKey(materialData);
 			let material;
 			if(this.baseMaterialCache[baseMaterialCacheString]){
 				material = this.baseMaterialCache[baseMaterialCacheString];
@@ -1365,12 +1425,16 @@ export class DiceFactory {
 		let context = canvas.getContext("2d", {alpha: true});
 		context.globalAlpha = 0;
 
-		let canvasBump = document.createElement("canvas");
-		let contextBump = canvasBump.getContext("2d", {alpha: true});
+		//the relief canvas also makes the masks of glass and chrome. With a relief off, the masks get their own canvas with the whole relief, so the labels stay opaque on glass
+		const glassMask = this.advancedGlass && this.material_options[materialData.material]?.usesTransmissionMask;
+		const metalMask = this.realisticLighting && ["chrome", "iridescent"].includes(shownMaterial);
+
+		let canvasBump = this.realisticLighting || glassMask ? document.createElement("canvas") : null;
+		let contextBump = canvasBump?.getContext("2d", {alpha: true}) ?? DicePainter.NOTHING;
 		contextBump.globalAlpha = 0;
 
-		let canvasEmissive = document.createElement("canvas");
-		let contextEmissive = canvasEmissive.getContext("2d");
+		let canvasEmissive = this.realisticLighting ? document.createElement("canvas") : null;
+		let contextEmissive = canvasEmissive?.getContext("2d") ?? DicePainter.NOTHING;
 
 		let canvasLabel = document.createElement("canvas");
 		let contextLabel = canvasLabel.getContext("2d");
@@ -1378,12 +1442,11 @@ export class DiceFactory {
 		if(layout.smooth)
 			mat.flatShading = false;
 
-		canvas.width = canvasBump.width = canvasEmissive.width = canvasLabel.width = layout.width;
-		canvas.height = canvasBump.height = canvasEmissive.height = canvasLabel.height = layout.height;
+		for(const used of [canvas, canvasBump, canvasEmissive, canvasLabel].filter(Boolean)){
+			used.width = layout.width;
+			used.height = layout.height;
+		}
 
-		//the relief canvas also makes the masks of glass and chrome. With a relief off, the masks get their own canvas with the whole relief, so the labels stay opaque on glass
-		const glassMask = this.advancedGlass && this.material_options[materialData.material]?.usesTransmissionMask;
-		const metalMask = this.realisticLighting && ["chrome", "iridescent"].includes(shownMaterial);
 		let canvasMask = canvasBump;
 		const relief = { base: contextBump, off: null };
 		const flatFace = Object.values(materialData.perFaceOverrides ?? {}).some(override => override.textureRelief === false || override.labelRelief === false);
@@ -1475,11 +1538,13 @@ export class DiceFactory {
 
 		//var img    = canvas.toDataURL("image/png");
 		//document.write('<img src="'+img+'"/>');
-		const bumpTexture = new CanvasTexture(canvasBump);
-		bumpTexture.flipY = false;
-		if(!glassMask || canvasMask !== canvasBump){
-			bumpTexture.generateMipmaps = false;
-			bumpTexture.minFilter = LinearFilter;
+		const bumpTexture = canvasBump ? new CanvasTexture(canvasBump) : null;
+		if(bumpTexture){
+			bumpTexture.flipY = false;
+			if(!glassMask || canvasMask !== canvasBump){
+				bumpTexture.generateMipmaps = false;
+				bumpTexture.minFilter = LinearFilter;
+			}
 		}
 		const labelTexture = new CanvasTexture(canvasLabel);
 		labelTexture.flipY = false;
@@ -1654,7 +1719,7 @@ export class DiceFactory {
 			mat.transparent = false;
 			mat.userData.advancedGlassMask = true;
 		} else
-			bumpTexture.dispose();
+			bumpTexture?.dispose();
 
 		if(this.advancedGlass && shownMaterial === 'resin') {
 			let resinColor = new Color(materialData.background);
@@ -2686,6 +2751,7 @@ export class DiceFactory {
 					}
 				}
 				materialData.libraryDieId = appearance.libraryDieId;
+				materialData.libraryDieOwner = appearance.libraryDieOwner || "";
 				materialData.libraryDieUpdatedAt = libraryDie.updatedAt || "";
 				if(libraryDie.baseAppearance?.emissive) {
 					materialData.baseEmissive = true;

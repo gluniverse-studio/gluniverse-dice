@@ -79,8 +79,6 @@ This is useful when the three.js parameters are not enough, like a surface that 
 
 If your shader is animated, call `setAnimated()`. Without it, Dice So Nice stops rendering when the dice are at rest and your animation freezes.
 
-Note that the first frame drawn with your material doesn't have your shader changes yet, they show from the next frame.
-
 ```javascript
 import { DiceMaterial } from '../dice-so-nice/api.js';
 

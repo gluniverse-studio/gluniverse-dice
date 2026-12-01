@@ -356,7 +356,7 @@ Hooks.once('init', () => {
         type: Array,
         default: [],
         onChange: () => {
-            game.dice3d?.box?.dicefactory?.disposeCachedMaterials();
+            game.dice3d?.box?.dicefactory?.disposeStaleWorldDice();
             DiceLibrary.preloadAssets(game.user.id);
         }
     });
@@ -728,6 +728,12 @@ Hooks.on("userConnected", async (user, connected) => {
         return;
     }
     game.dice3d.persistent.onUserConnected(user.id);
+});
+
+Hooks.on("updateUser", (user, changes) => {
+    const flags = changes.flags?.["dice-so-nice"] ?? {};
+    if (user.isSelf && ("color" in changes || ["appearance", "saved", "diceLibrary"].some(key => key in flags)))
+        game.dice3d?.box.prepareUserLook();
 });
 
 document.addEventListener("visibilitychange", function () {
