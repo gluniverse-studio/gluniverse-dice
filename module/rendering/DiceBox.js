@@ -53,6 +53,8 @@ export class DiceBox {
 
 		this.fadingDice = [];
 		this._physicsMovedAt = -Infinity;
+		this._framesWanted = 0;
+		this._drawUntil = 0;
 
 		this.cachedRendererStats = null;
 		this._lastStatsCacheTime = 0;
@@ -117,6 +119,21 @@ export class DiceBox {
 			|| mouse?.constraintDown || mouse?.preRoll
 			|| performance.now() - this._physicsMovedAt < DiceBox.MOVING_TIME
 			|| this.persistentDiceList.some(mesh => mesh.userData?.lockedBy && mesh.userData.lockedBy !== game.user?.id));
+	}
+
+	get pictureChanging() {
+		const mouse = this.inputHandler?.mouse;
+		return this._framesWanted > 0 || this.diceScene.animatedDiceDetected
+			|| !!this.outlinePass?.selectedObjects.length || !!this._eligibleOutlinePass?.selectedObjects.length
+			|| DiceSFXManager.starting.length > 0 || mouse?.pendingThrowDice.length > 0
+			|| this.diceAnimating || performance.now() < this._drawUntil;
+	}
+
+	//two frames because a new material gets the shader edits of a system on its second draw
+	//and we keep drawing for a short time because a package can change a die just after the event
+	requestDraw() {
+		this._framesWanted = 2;
+		this._drawUntil = performance.now() + DiceBox.MOVING_TIME;
 	}
 
 	async whenQuiet(wanted = () => true) {
@@ -224,10 +241,14 @@ export class DiceBox {
 				};
 				this.inputHandler.onSelectionChanged = () => this.updateSelectionOutlines();
 				this.inputHandler.onDiceClicked = (root, pos) => {
+					this.requestDraw();
 					DiceEvents.fire(DiceSystem.DICE_EVENT_TYPE.CLICK, root, { position: pos });
 				};
 				this.inputHandler.pickObject = (raycaster) => this.tabletopObjects?.pick(raycaster) ?? null;
-				this.inputHandler.onObjectClicked = (object, pos) => this.tabletopObjects.click(object, pos);
+				this.inputHandler.onObjectClicked = (object, pos) => {
+					this.requestDraw();
+					this.tabletopObjects.click(object, pos);
+				};
 
 				let globalAnimationSpeed = game.settings.get("dice-so-nice", "globalAnimationSpeed");
 				if (globalAnimationSpeed === "0")
@@ -262,6 +283,8 @@ export class DiceBox {
 		const blendIdx = this.diceScene.finalComposer.passes.indexOf(this.diceScene.blendingPass);
 		if (blendIdx >= 0) {
 			this.diceScene.finalComposer.insertPass(this.outlinePass, blendIdx);
+			//in css pixels, see DiceScene.setComposerSize
+			this.outlinePass.setSize(this.display.currentWidth, this.display.currentHeight);
 		}
 	}
 
@@ -307,6 +330,7 @@ export class DiceBox {
 			if (object.type === 'Mesh') object.material.needsUpdate = true;
 		});
 		this.followSceneLight();
+		this.requestDraw();
 	}
 
 	followSceneLight(onScene = true) {
@@ -315,9 +339,12 @@ export class DiceBox {
 		const held = this.diceScene.sceneLight;
 		const changed = light ? !held || light.darkness !== held.darkness || !light.color.equals(held.color) : !!held;
 		this.diceScene.setSceneLight(light);
-		//the dice left on the board after a throw are not drawn by the loop
-		//not through this.renderScene: its frame events would get the idle time as delta
-		if (changed && this.initialized && this.isVisible && !Utils.hasTicker(this.animateThrow)) {
+		if (!changed || !this.initialized || !this.isVisible) return;
+		if (Utils.hasTicker(this.animateThrow)) {
+			this.requestDraw();
+		} else {
+			//the dice left on the board after a throw are not drawn by the loop
+			//not through this.renderScene: its frame events would get the idle time as delta
 			this.renderer.info.reset();
 			this.diceScene.renderScene();
 		}
@@ -352,6 +379,7 @@ export class DiceBox {
 			this.physicsWorker.exec('updateBarriers', newDimensions);
 		}
 		this.tabletopObjects?.layout();
+		this.requestDraw();
 	}
 
 	updateScale(scale = 100, autoscale = false) {
@@ -360,6 +388,7 @@ export class DiceBox {
 			this.dicefactory.setScale(this.display.scale);
 		}
 		this.tabletopObjects?.layout();
+		this.requestDraw();
 	}
 
 
@@ -370,6 +399,7 @@ export class DiceBox {
 		const dicemesh = await this.persistentDiceManager.spawnPersistentDie(type, appearance, position, diceLibrary, opts);
 		if (!dicemesh) return null;
 		this._physicsMovedAt = performance.now();
+		this.requestDraw();
 
 		this.startLoop();
 
@@ -411,6 +441,7 @@ export class DiceBox {
 	async removePersistentDie(persistentId) {
 		if (!this.persistentDiceManager) return;
 		await this.persistentDiceManager.removePersistentDie(persistentId);
+		this._checkAnimated();
 
 		//clean up if no more dice
 		if (this.persistentDiceList.length === 0 && !this.throwEngine.rolling && this.throwEngine.diceList.length === 0 && this.throwEngine.deadDiceList.length === 0 && this.fadingDice.length === 0) {
@@ -440,12 +471,20 @@ export class DiceBox {
 	async clearPersistentDice(opts) {
 		if (!this.persistentDiceManager) return;
 		await this.persistentDiceManager.clearPersistentDice(opts);
+		this._checkAnimated();
 		this.renderScene();
 	}
 
 	async removeSelectedPersistentDice() {
 		if (!this.persistentDiceManager) return 0;
-		return this.persistentDiceManager.removeSelectedPersistentDice();
+		const removed = await this.persistentDiceManager.removeSelectedPersistentDice();
+		this._checkAnimated();
+		this.renderScene();
+		return removed;
+	}
+
+	_checkAnimated() {
+		this.diceScene.animatedDiceDetected = this.throwEngine.checkForAnimatedDice() || this.fadingDice.some(entry => DiceScene.needsFrames(entry.mesh));
 	}
 
 	//This is the render loop for the board. /!\ Not called in the showcase /!\
@@ -513,6 +552,8 @@ export class DiceBox {
 							child.quaternion.fromArray(quaternions, idx * 4);
 						}
 					}
+					//the step where the last die falls asleep still moves it
+					this._framesWanted ||= 1;
 				});
 			}
 			if (this.throwEngine.rolling)
@@ -538,6 +579,8 @@ export class DiceBox {
 					const container = entry.mesh.parent?.type === "Scene" ? entry.mesh : entry.mesh.parent;
 					if (container) this.scene.remove(container);
 					this.fadingDice.splice(i, 1);
+					this.requestDraw();
+					this._checkAnimated();
 				}
 			}
 
@@ -549,9 +592,14 @@ export class DiceBox {
 			}
 		}
 
-		if (this.isVisible && (this.allowInteractivity || this.diceScene.animatedDiceDetected || neededSteps || this.throwEngine.rolling || DiceSFXManager.renderQueue.length || this.persistentDiceList.length > 0 || this.fadingDice.length > 0)) {
+		if (this.isVisible && (this.throwEngine.rolling || this.pictureChanging)) {
 			DiceSFXManager.renderSFX();
 			this.renderScene();
+			if (this._framesWanted > 0) this._framesWanted--;
+		} else {
+			//the frame events must not get the idle time as delta when we draw again
+			this._lastDiceFrame = 0;
+			if (this.tabletopObjects) this.tabletopObjects._lastFrame = 0;
 		}
 
 		this.last_time = this.last_time + neededSteps * this.throwEngine.framerate * 1000;
@@ -585,13 +633,14 @@ export class DiceBox {
 						await this.physicsWorker.exec("setBodyPositions", { updates: bodyUpdates });
 					}
 					this.throwEngine.rolling = false;
+					this.requestDraw();
 					if (this._throwFrames) {
 						this._throwFrames = null;
 						this.throwWatch.landed(new Set([...this.throwEngine.diceList, ...this.throwEngine.deadDiceList, ...this.persistentDiceList]).size, this.throwEngine.speed);
 					}
 					this.throwEngine.callback(this.throwEngine.throws);
 					//a package can set the animated flag of a die during the throw, ex: in a result event
-					this.diceScene.animatedDiceDetected = await this.throwEngine.checkForAnimatedDice();
+					this.diceScene.animatedDiceDetected = this.throwEngine.checkForAnimatedDice();
 					if (!this._needsLoop())
 						Utils.removeTicker(this.animateThrow);
 				}).catch(err => {
@@ -624,6 +673,7 @@ export class DiceBox {
 		if (!this.initialized) return;
 		this.cancelFade();
 		await this.throwEngine.clearAll();
+		this._checkAnimated();
 		DiceSFXManager.clearQueue();
 		//clean up any leaked throw metadata on persistent dice
 		for (const die of this.persistentDiceList) {
@@ -666,6 +716,7 @@ export class DiceBox {
 		// remove from throwEngine lists
 		this.throwEngine.diceList = this.throwEngine.diceList.filter(d => d.userData?.persistent);
 		this.throwEngine.deadDiceList = this.throwEngine.deadDiceList.filter(d => d.userData?.persistent);
+		this._checkAnimated();
 
 		// remove physics bodies for fading dice
 		if (physicsIds.length > 0 && this.throwEngine.physicsWorker) {
@@ -695,6 +746,7 @@ export class DiceBox {
 		this._startMeshFade(mesh, duration, performance.now());
 		this._addLoop();
 		await this.persistentDiceManager.removePersistentDie(persistentId, { keepMesh: true });
+		this._checkAnimated();
 	}
 
 	cancelFade() {
@@ -801,6 +853,7 @@ export class DiceBox {
 
 	updateSelectionOutlines() {
 		if (!this.outlinePass) return;
+		this.requestDraw();
 		const pass = this.outlinePass;
 
 		//remove our outlines, leave SFX outlines intact
@@ -825,6 +878,7 @@ export class DiceBox {
 	updateEligibleOutlines(meshes) {
 		if (!this.initialized) return;
 		if (!this.config.persistentDiceOutlines) return;
+		this.requestDraw();
 		if (!meshes?.length) {
 			if (this._eligibleOutlinePass) this._eligibleOutlinePass.selectedObjects = [];
 			return;
@@ -850,6 +904,7 @@ export class DiceBox {
 		} else {
 			this.diceScene.finalComposer.addPass(pass);
 		}
+		pass.setSize(this.display.currentWidth, this.display.currentHeight);
 
 		this._eligibleOutlinePass = pass;
 		return pass;
@@ -877,6 +932,7 @@ export class DiceBox {
 		} else {
 			this.diceScene.finalComposer.addPass(pass);
 		}
+		pass.setSize(this.display.currentWidth, this.display.currentHeight);
 
 		entry = { pass, meshes: new Set() };
 		this._remoteOutlinePasses.set(userId, entry);
@@ -916,6 +972,7 @@ export class DiceBox {
 	removeRemoteOutlinePass(userId) {
 		const entry = this._remoteOutlinePasses.get(userId);
 		if (!entry) return;
+		this.requestDraw();
 		const idx = this.diceScene.finalComposer.passes.indexOf(entry.pass);
 		if (idx >= 0) this.diceScene.finalComposer.passes.splice(idx, 1);
 		entry.pass.dispose();

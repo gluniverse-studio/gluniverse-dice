@@ -49,7 +49,6 @@ export class DiceEditorPreview {
         this._size = { width: 0, height: 0, pixelRatio: 1 };
         this._looping = false;
         this._drawRequested = false;
-        this._animated = false;
         this._disposed = false;
     }
 
@@ -298,7 +297,7 @@ export class DiceEditorPreview {
         this.dieMesh = entry.mesh;
         scene.add(entry.mesh);
         if (entry.diceobj) this._buildFaceNormals(entry.diceobj);
-        this._animated = this.diceScene.animatedDiceDetected = DiceScene.needsFrames(entry.mesh);
+        this.diceScene.animatedDiceDetected = DiceScene.needsFrames(entry.mesh);
         const spots = this.diceScene.blobShadows;
         if (spots) {
             spots.begin(1);
@@ -559,11 +558,10 @@ export class DiceEditorPreview {
         this.canvas.height = Math.floor(height * pixelRatio);
         Object.assign(this.canvas.style, { width: `${width}px`, height: `${height}px` });
         if (!width || !height) return;
-        const { camera, finalComposer, bloomComposer } = this.diceScene;
+        const camera = this.diceScene.camera;
         camera.aspect = width / height;
         camera.updateProjectionMatrix();
-        finalComposer?.setSize(width, height);
-        bloomComposer?.setSize(width, height);
+        if (this.diceScene.finalComposer) this.diceScene.setComposerSize(width, height);
         this._frame();
         this.requestDraw();
     }
@@ -585,7 +583,7 @@ export class DiceEditorPreview {
     }
 
     _updateLoop() {
-        const needed = !!this.diceScene && (this._drawRequested || this._animated || this._pointerMoved);
+        const needed = !!this.diceScene && (this._drawRequested || this.diceScene.animatedDiceDetected || this._pointerMoved);
         if (needed === this._looping) return;
         this._looping = needed;
         if (needed) canvas.app.ticker.add(this._tick, this);
@@ -594,7 +592,7 @@ export class DiceEditorPreview {
 
     _tick() {
         if (this._pointerMoved) this._hover();
-        if (this._drawRequested || this._animated) {
+        if (this._drawRequested || this.diceScene.animatedDiceDetected) {
             this._drawRequested = false;
             this._draw();
         }

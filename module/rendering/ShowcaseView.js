@@ -411,7 +411,7 @@ export class ShowcaseView {
 		const target = renderer.getRenderTarget();
 		const materials = new Set();
 		//with a composer the dice are drawn in its target, and the shaders depend on it
-		renderer.setRenderTarget(this.diceScene.finalComposer?.renderTarget1 ?? null);
+		renderer.setRenderTarget(this.diceScene.finalComposer?.renderTarget2 ?? null);
 		try {
 			for (const object of objects) DiceScene.initTextures(renderer, object);
 			//a shader edited by a system or a material gets its edits on the second compile, see ShaderUtils.applyDiceSoNiceShader

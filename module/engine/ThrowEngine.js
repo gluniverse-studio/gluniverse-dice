@@ -610,7 +610,7 @@ export class ThrowEngine {
 			this.swapDiceFace(dicemesh, faceValues[dicemesh.id]);
 		}
 
-		this.diceScene.animatedDiceDetected = await this.checkForAnimatedDice();
+		this.diceScene.animatedDiceDetected = this.checkForAnimatedDice();
 
 		for (const dicemesh of this.diceList) {
 			if (dicemesh) dicemesh.result = null;
@@ -720,7 +720,7 @@ export class ThrowEngine {
 	}
 
 	//Check if there's an animated dice to reduce render loop complexity if there's none
-	async checkForAnimatedDice() {
+	checkForAnimatedDice() {
 		for (const list of [this.diceList, this.deadDiceList, this.persistentDiceList]) {
 			for (const dicemesh of list) {
 				if (dicemesh && DiceScene.needsFrames(dicemesh))

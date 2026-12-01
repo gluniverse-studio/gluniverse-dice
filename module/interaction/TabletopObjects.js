@@ -281,7 +281,7 @@ export class TabletopObjects {
         queueMicrotask(() => this._flush());
     }
 
-    async _flush() {
+    _flush() {
         this._flushQueued = false;
         const box = this.readyBox;
         if (!box) return;
@@ -294,13 +294,15 @@ export class TabletopObjects {
         }
         if (this._framesChanged) {
             this._framesChanged = false;
-            const animated = await box.throwEngine.checkForAnimatedDice();
-            if (this.readyBox !== box) return;
+            const animated = box.throwEngine.checkForAnimatedDice();
             box.diceScene.animatedDiceDetected = animated;
             if (animated && box.isVisible) box.startLoop();
             else if (!animated) box.stopLoopIfIdle();
         }
-        if (this._drawQueued && (wasVisible || kept)) box.renderScene();
+        if (this._drawQueued && (wasVisible || kept)) {
+            box.renderScene();
+            box.requestDraw();
+        }
         this._drawQueued = false;
         if (this._kept && !kept && !box.keepsCanvas && !box.rolling) {
             const engine = box.throwEngine;

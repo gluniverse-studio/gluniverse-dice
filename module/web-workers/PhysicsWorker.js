@@ -847,33 +847,34 @@ class PhysicsWorker {
             return;
         this.hitEvents = hitEvents;
         const ids = [];
-        const quaternions = new Float32Array(this.diceList.size * 4);
-        const positions = new Float32Array(this.diceList.size * 3);
         //if any constraint is active, world can't be asleep (held dice must keep stepping)
         let worldAsleep = this.diceConstraints.size === 0;
         if (worldAsleep) {
-            for (let i = 0; i < this.world.bodies.length; i++) {
-                if (this.world.bodies[i].sleepState < 2) {
+            //the desk and the barriers never sleep, so we only check the dice
+            for (const [, dice] of this.diceList) {
+                if (dice.mass > 0 && dice.sleepState !== Body.SLEEPING) {
                     worldAsleep = false;
                     break;
                 }
             }
         }
+        if (worldAsleep)
+            return { ids, worldAsleep, diceMoving: false };
+        const quaternions = new Float32Array(this.diceList.size * 4);
+        const positions = new Float32Array(this.diceList.size * 3);
         let diceMoving = this.diceConstraints.size > 0;
-        if (!worldAsleep) {
-            this.world.step(this.framerate, time_diff);
-            for(const [id, dice] of this.diceList){
-                if(!dice.dead){
-                    ids.push(id);
-                    //cannon keeps where a moving body is between its last two steps, we need it when a frame is between them
-                    const moving = dice.type === Body.DYNAMIC && dice.sleepState !== Body.SLEEPING;
-                    const quaternion = moving ? dice.interpolatedQuaternion : dice.quaternion;
-                    const position = moving ? dice.interpolatedPosition : dice.position;
-                    quaternions.set([quaternion.x, quaternion.y, quaternion.z, quaternion.w], ids.length*4-4);
+        this.world.step(this.framerate, time_diff);
+        for(const [id, dice] of this.diceList){
+            if(!dice.dead){
+                ids.push(id);
+                //cannon keeps where a moving body is between its last two steps, we need it when a frame is between them
+                const moving = dice.type === Body.DYNAMIC && dice.sleepState !== Body.SLEEPING;
+                const quaternion = moving ? dice.interpolatedQuaternion : dice.quaternion;
+                const position = moving ? dice.interpolatedPosition : dice.position;
+                quaternions.set([quaternion.x, quaternion.y, quaternion.z, quaternion.w], ids.length*4-4);
 
-                    positions.set([position.x * LEGACY_TO_METERS, position.y * LEGACY_TO_METERS, position.z * LEGACY_TO_METERS], ids.length*3-3);
-                    if (dice.mass > 0 && dice.sleepState !== Body.SLEEPING) diceMoving = true;
-                }
+                positions.set([position.x * LEGACY_TO_METERS, position.y * LEGACY_TO_METERS, position.z * LEGACY_TO_METERS], ids.length*3-3);
+                if (dice.mass > 0 && dice.sleepState !== Body.SLEEPING) diceMoving = true;
             }
         }
         return new RegisterPromise.TransferableResponse({ids: ids, quaternionsBuffers: quaternions.buffer, positionsBuffers: positions.buffer, worldAsleep: worldAsleep, diceMoving: diceMoving}, [quaternions.buffer, positions.buffer]);

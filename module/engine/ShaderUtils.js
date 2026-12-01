@@ -9,6 +9,7 @@ export class ShaderUtils {
 	//the strength of glowing numbers on the die. What they send to the glow pass is game.dice3d.uniforms.labelGlow
 	static LABEL_GLOW = 0.4;
 	static _noLabels = null;
+	static animatedAtCompile = 0;
 	static OBJECT_BLOOM_TYPES = new Set(["MeshStandardMaterial", "MeshPhysicalMaterial", "MeshPhongMaterial", "MeshLambertMaterial", "MeshToonMaterial"]);
 	static _objectBloomMaterials = new WeakSet();
 
@@ -42,6 +43,9 @@ export class ShaderUtils {
 
 		if (this.defines?.DSN_FACE_BEND !== undefined)
 			ShaderUtils.faceBendShaderFragment(shader);
+
+		if (this.defines?.DSN_RELIEF_REFLECTION !== undefined)
+			ShaderUtils.reliefReflectionShaderFragment(shader, this);
 
 		//before the normal blending: on a material with a normal map of its own it replaces the include the holographic shift follows
 		if (this.defines?.DSN_INK !== undefined)
@@ -86,6 +90,14 @@ export class ShaderUtils {
 		if(this.userData.system && game.dice3d.DiceFactory.systems.has(this.userData.system)) {
 			const system = game.dice3d.DiceFactory.systems.get(this.userData.system);
 			system.beforeShaderCompile(shader, this);
+		}
+
+		//packs made before setAnimated animate their shader with our time uniform, without telling us
+		//dsnInkTime doesn't count because every ink binds it, animated or not
+		const time = game.dice3d.uniforms.time;
+		if (!this.userData.animated && Object.entries(shader.uniforms).some(([name, uniform]) => uniform === time && name !== "dsnInkTime")) {
+			this.userData.animated = true;
+			ShaderUtils.animatedAtCompile++;
 		}
 
 		if(fragmentShader != shader.fragmentShader || vertexShader != shader.vertexShader) {
@@ -397,6 +409,40 @@ export class ShaderUtils {
 			#endif
 			#include <emissivemap_fragment>`
 		);
+	}
+
+	static RELIEF_SAMPLES = [[-0.4375, -0.3125], [0.0625, -0.4375], [0.3125, -0.0625], [-0.1875, 0.0625], [-0.3125, 0.4375], [0.1875, 0.3125], [0.4375, 0.1875], [-0.0625, -0.1875]];
+
+	//on metal, a pixel on the walls of the numbers reflects one point of the room, and it flickers when the die moves
+	//so we average the reflection of the room over the relief inside the pixel
+	static reliefReflectionShaderFragment(shader, material) {
+		const detail = !!material.userData.uniforms?.detailNormalMap;
+		const map = detail ? "detailNormalMap" : "normalMap";
+		const reliefNormal = texel => detail
+			? /* glsl */`normalize( tbn * vec3( dsnBase.xy + ( ${texel} ).xy * detailNormalScale, dsnBase.z ) )`
+			: /* glsl */`normalize( tbn * vec3( ( ${texel} ).xy * normalScale, ( ${texel} ).z ) )`;
+		const scale = (1 / Math.sqrt(ShaderUtils.RELIEF_SAMPLES.length)).toFixed(4);
+		const samples = ShaderUtils.RELIEF_SAMPLES.map(([x, y]) => /* glsl */`{
+						vec3 dsnSample = textureGrad( ${map}, dsnUv + dsnDx * ${x.toFixed(4)} + dsnDy * ${y.toFixed(4)}, dsnDx * ${scale}, dsnDy * ${scale} ).xyz * 2.0 - 1.0;
+						dsnRadiance += getIBLRadiance( geometryViewDir, normalize( normal + ${reliefNormal("dsnSample")} - dsnCentre ), material.roughness );
+					}`).join("\n");
+		shader.fragmentShader = shader.fragmentShader.replace(/* glsl */`#include <lights_fragment_maps>`, /* glsl */`#include <lights_fragment_maps>
+			#if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular ) && defined( USE_NORMALMAP_TANGENTSPACE ) && ! defined( USE_ANISOTROPY )
+			{
+				vec2 dsnUv = ${detail ? "( vNormalMapUv - normalMapUvOffset ) / normalMapUvRepeat" : "vNormalMapUv"};
+				vec2 dsnDx = dFdx( dsnUv ), dsnDy = dFdy( dsnUv );
+				vec4 dsnTexel = texture2D( ${map}, dsnUv );
+				${detail ? /* glsl */`vec3 dsnBase = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;
+				dsnBase.xy *= normalScale;` : ""}
+				//the label field is between in and out on the walls of the numbers, and a filtered normal of a texture relief is short
+				if ( material.metalness > 0.1 && ( ( dsnTexel.a > 0.02 && dsnTexel.a < 0.98 ) || length( dsnTexel.xyz * 2.0 - 1.0 ) < 0.995 ) ) {
+					vec3 dsnCentre = ${reliefNormal("dsnTexel.xyz * 2.0 - 1.0")};
+					vec3 dsnRadiance = vec3( 0.0 );
+					${samples}
+					radiance = dsnRadiance / ${ShaderUtils.RELIEF_SAMPLES.length.toFixed(1)};
+				}
+			}
+			#endif`);
 	}
 
 	//the code of every ink of the material is in its shader, and the slot of a face tells which one draws its numbers

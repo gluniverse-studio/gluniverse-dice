@@ -3,7 +3,6 @@ import {
 	Color,
 	CubeTextureLoader,
 	DirectionalLight,
-	FloatType,
 	HalfFloatType,
 	LinearFilter,
 	NoColorSpace,
@@ -492,6 +491,11 @@ export class DiceScene {
 			this.renderer.render(this.scene, this.camera);
 		}
 		environment?.setRGB(1, 1, 1);
+
+		if (this._animatedAtCompile !== ShaderUtils.animatedAtCompile) {
+			this._animatedAtCompile = ShaderUtils.animatedAtCompile;
+			this.animatedDiceDetected ||= DiceScene.needsFrames(this.scene);
+		}
 	}
 
 	clearScene() {
@@ -591,20 +595,27 @@ export class DiceScene {
 		this.bloomPass = new UnrealBloomPass(canvasSize, game.dice3d.uniforms.bloomStrength.value, game.dice3d.uniforms.bloomRadius.value, game.dice3d.uniforms.bloomThreshold.value);
 
 		this.gammaPass = new ShaderPass(DiceScene.GAMMA_SHADER);
+		//a swap after the last pass would draw the next frame in the other target, so both would be allocated
+		this.gammaPass.needsSwap = false;
 
 		let size = canvasSize.multiplyScalar(this.renderer.getPixelRatio());
 		let options = {
-			type: game.canvas.app.renderer.context.extensions.floatTextureLinear ? FloatType : HalfFloatType,
+			type: HalfFloatType,
 			samples: this.dicefactory.aa == "msaa" ? 4 : 0,
-			anisotropy: this.anisotropy
+			anisotropy: this.anisotropy,
+			resolveDepthBuffer: false
 		};
 		if (navigator.userAgent.indexOf('Mac OS X') != -1 && navigator.userAgent.indexOf('Chrome') != -1) {
 			options.stencilBuffer = true;
+			//untested since 6.5.0 rework. may be useless
+			options.resolveDepthBuffer = true;
 		}
 		this.composerTarget = new WebGLRenderTarget(size.x, size.y, options);
 
 		this.bloomComposer = new EffectComposer(this.renderer, this.composerTarget);
 		this.bloomComposer.renderToScreen = false;
+		//we don't run the antialiasing on bloom pass because everything gets blurred anyway
+		this.bloomComposer.renderTarget2.samples = 0;
 		this.bloomComposer.addPass(renderScene);
 		this.bloomComposer.addPass(this.bloomPass);
 
@@ -653,6 +664,7 @@ export class DiceScene {
 		}
 
 		this.finalComposer.addPass(this.gammaPass);
+		this.setComposerSize(this.display.currentWidth, this.display.currentHeight);
 
 		//a mesh drawn black in the bloom pass (see _darkenNonBloomed): its emissive color doesn't count
 		const black = this._bloomBlackColor;
@@ -685,6 +697,15 @@ export class DiceScene {
 			game.dice3d.uniforms.globalBloom.value = 0;
 			this.finalComposer.render();
 		};
+	}
+
+	//three.js reads the size of the target we give to a composer as css pixels, but ours is in device pixels
+	//so we set the size again here, in css pixels
+	setComposerSize(width, height) {
+		this.bloomComposer.setSize(width, height);
+		this.finalComposer.setSize(width, height);
+		//the bloom pass stays in css pixels so the glow looks the same on a high density screen
+		this.bloomPass.setSize(width, height);
 	}
 
 	_darkenNonBloomed(obj) {

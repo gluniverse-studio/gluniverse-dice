@@ -1177,6 +1177,8 @@ export class DiceFactory {
 					ShaderUtils.addUniforms(material, this.systems.get(appearance.system));
 					material = this.systems.get(appearance.system).processMaterial(type, material, appearance);
 					if(this.realisticLighting) ToksvigPass.applyTo(material, scopedTextureCache.renderer);
+					if(this.realisticLighting && material.isMeshStandardMaterial && material.normalMap && material.metalness > 0)
+						material.defines = { ...material.defines, DSN_RELIEF_REFLECTION: "" };
 					material.onBeforeCompile = ShaderUtils.applyDiceSoNiceShader;
 					material.userData.uniforms ??= {};
 					material.userData.uniforms.dsnModelScale = { value: 1 };
@@ -1637,6 +1639,9 @@ export class DiceFactory {
 		this._applyInk(mat, materialData, faces, scopedTextureCache, diceobj.shape == 'd4', ownEmissive);
 		if(materialSelected.registered && !materialSelected.fallback)
 			mat.userData.registeredMaterial = materialSelected.registered;
+		const metal = ["metal", "chrome", "iridescent"].includes(shownMaterial) || (mat.userData.registeredMaterial && mat.metalness > 0) || mat.userData.inks?.some(id => DiceLabelInk.inks.get(id)._uses("metalness"));
+		if(this.realisticLighting && mat.isMeshStandardMaterial && metal)
+			mat.defines = { ...mat.defines, DSN_RELIEF_REFLECTION: "" };
 
 		if(glassMask) {
 			let maskTexture = bumpTexture;
