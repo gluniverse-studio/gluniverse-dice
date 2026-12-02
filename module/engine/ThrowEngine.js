@@ -243,7 +243,7 @@ export class ThrowEngine {
 
 		let dicemesh = await this.dicefactory.create(scopedTextureCache || this.diceScene.renderer.scopedTextureCache, diceobj.type, appearance, diceLibrary, null, materialData);
 		if (!dicemesh) return null;
-		dicemesh.die = new BoardDie(dicemesh);
+		dicemesh.die = new BoardDie(dicemesh, appearance);
 
 		//the light of the board, not the factory: the settings window sets the quality of its preview on the same factory
 		dicemesh.castShadow = this.diceScene.light.castShadow;

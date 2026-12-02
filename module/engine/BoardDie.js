@@ -6,8 +6,9 @@ export class BoardDie {
 	//three.js compiles another program for a material made transparent: the first copy of a look made transparent is kept, and that program with it
 	static _transparentCopies = new WeakMap();
 
-	constructor(dicemesh) {
+	constructor(dicemesh, appearance) {
 		this._mesh = dicemesh;
+		this._appearance = appearance;
 		this._onBoard = false;
 		this._own = null;
 		this._ended = false;
@@ -47,6 +48,36 @@ export class BoardDie {
 	 */
 	get onBoard() {
 		return this._onBoard;
+	}
+
+	/**
+	 * The look of the die as it was drawn, with the fields of the appearance of a roll, ex: { colorset: "fire", background: "#910200", material: "plastic", ... }
+	 * It is a copy: changing it doesn't change the die. A 3D model die only has its colorset and its system.
+	 * @type {Object}
+	 */
+	get appearance() {
+		const asked = this._appearance;
+		const look = { colorset: asked.colorset ?? asked.name, system: asked.system };
+		const drawn = this._material()?.userData.materialData;
+		if (!drawn) return look;
+		const texture = [drawn.texture].flat().map(texture => texture.name || "none");
+		Object.assign(look, {
+			foreground: drawn.foreground,
+			background: drawn.background,
+			outline: drawn.outline,
+			outlineWidth: drawn.outlineWidth ?? 1,
+			edge: drawn.edge,
+			texture: texture.length > 1 ? texture : texture[0],
+			material: drawn.material,
+			labelInk: drawn.labelInk,
+			font: drawn.font,
+			materialSettings: { ...drawn.materialSettings }
+		});
+		if (drawn.libraryDieId) {
+			look.libraryDieId = drawn.libraryDieId;
+			look.libraryDieOwner = drawn.libraryDieOwner;
+		}
+		return look;
 	}
 
 	/**

@@ -97,8 +97,25 @@ On top of the three.js mesh, each die on the board has a `die` attribute, `event
 - **type**, **result** and **role**, the same as in the events
 - **onBoard** is `true` from the `SPAWN` event of the die to its `DESPAWN` event
 - **isolateMaterial()** gives the die its own copy of its material, to change this die only. See [Values for each die](/foundryvtt-dice-so-nice/api/materials/#values-for-each-die)
+- **appearance** is the look of the die as it was drawn, see below
 
 It is useful where you only have the mesh, like in a [special effect](/foundryvtt-dice-so-nice/api/sfx/#add-a-new-type-of-special-effect): `this.dicemesh.die.result`.
+
+### The look of a die
+
+`appearance` has the fields of the [appearance of a roll](/foundryvtt-dice-so-nice/api/customization/#specifying-a-custom-appearance), with the values used for this die: `colorset`, `system`, `foreground`, `background`, `outline`, `outlineWidth`, `edge`, `texture`, `material`, `labelInk` and `font`. It also has `materialSettings`, the [settings of its material](/foundryvtt-dice-so-nice/api/materials/#settings).
+
+```js
+// sparks in the color of the die that rolled a 20
+Hooks.on('diceSoNiceDiceResult', ({ dice, result }) => {
+    if (result === 20)
+        mySparks(dice, dice.die.appearance.background);
+});
+```
+
+If the theme has several colors, you get the one of this die. A die of the Dice Library also has `libraryDieId` and `libraryDieOwner`, and the colors are the ones of the die, not of its faces. A die using a [3D model](/foundryvtt-dice-so-nice/api/3d-models/) only has `colorset` and `system`.
+
+It returns a copy, changing it does not change the die.
 
 Dice So Nice stops rendering when the dice are at rest. A change you make to a die in an event, or right after it, is shown immediately. A change made later, like after a dialog, from a timer or from another hook, is only shown the next time Dice So Nice renders the board, for example when a die moves.
 

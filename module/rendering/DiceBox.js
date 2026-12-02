@@ -505,7 +505,7 @@ export class DiceBox {
 		let found = false;
 		const blobs = this.diceScene.blobShadows?.mesh;
 		this.scene.traverseVisible(object => {
-			if (found || !object.isMesh || object === this.desk || object === blobs) return;
+			if (found || !object.material || object === this.desk || object === blobs) return;
 			found = Array.isArray(object.material) ? object.material.some(DiceBox._seeThroughMaterial) : DiceBox._seeThroughMaterial(object.material);
 		});
 		return found;
