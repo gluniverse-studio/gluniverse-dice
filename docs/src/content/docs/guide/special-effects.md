@@ -254,9 +254,9 @@ if (pos) {
 | **Dark** | A dark aura emanating from the die |
 | **Impact** | A shockwave ripple expanding from the die |
 | **Outline** | A glowing outline effect around the die |
-| **Sparkles** | Sparkles of light radiating from the die |
-| **Spiral** | A spinning spiral pattern around the die |
-| **Vortex** | A swirling vortex of particles |
+| **Blaze** | The table catches fire around the die, then the fire burns down to ash |
+| **Double spiral** | Two arms of light, one blue and one orange, turn around the die |
+| **Magic Vortex** | A purple whirlpool turns under the die |
 | **Thormund** | A custom character animation |
 
 <details>
@@ -271,14 +271,14 @@ if (pos) {
 **Dark**
 ![Dark effect](../../../assets/wiki/dark.gif)
 
-**Sparkles**
-![Sparkles effect](../../../assets/wiki/sparkles.gif)
+**Blaze**
+![Blaze effect](../../../assets/wiki/sparkles.gif)
 
-**Spiral**
-![Spiral effect](../../../assets/wiki/spiral.gif)
+**Double spiral**
+![Double spiral effect](../../../assets/wiki/spiral.gif)
 
-**Vortex**
-![Vortex effect](../../../assets/wiki/vortex.gif)
+**Magic Vortex**
+![Magic Vortex effect](../../../assets/wiki/vortex.gif)
 
 **Thormund**
 <video controls width="320">
