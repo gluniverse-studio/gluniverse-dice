@@ -23,6 +23,7 @@
     "@rollup/plugin-terser": "^1.0.0",
     "cannon-es": "github:JiDW/cannon-es#master",
     "cannon-es-debugger": "^1.0.0",
+    "dice-so-nice-quarks": "github:JiDW/dice-so-nice-quarks#v0.18.0-dsn.1",
     "rollup": "^4.47.1",
     "rollup-plugin-copy": "^3.5.0",
     "rollup-plugin-delete": "^3.0.1",

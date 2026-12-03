@@ -58,6 +58,14 @@ export class DiceSFX {
         return Promise.resolve();
     }
 
+    /**
+     * Returns the particle renderer of the board this effect plays on. Add your particle systems to it.
+     * @returns {Promise<BatchedRenderer>}
+     */
+    async particleRenderer(){
+        return this.box.particleRenderer();
+    }
+
     static async loadAsset(loader,url) {
         return new Promise((resolve, reject) => {
           loader.load(url, data=> resolve(data), null, reject);

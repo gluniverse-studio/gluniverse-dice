@@ -79,6 +79,10 @@ export class DiceBox {
 		this.throwWatch = null;
 		this._throwFrames = null;
 
+		this._particles = null;
+		this._particlesShown = false;
+		this._lastParticleUpdate = 0;
+
 		this._userLookWanted = false;
 		this._userLookBuild = null;
 	}
@@ -122,7 +126,7 @@ export class DiceBox {
 		const mouse = this.inputHandler?.mouse;
 		const starting = DiceSFXManager.starting;
 		return !!(this._preparingThrow || this.throwEngine.running || (this.throwEngine.rolling && !starting.length) || this.animationQueue?.arriving
-			|| DiceSFXManager.renderQueue.length || starting.some(entry => entry.draws) || this.fadingDice.length
+			|| DiceSFXManager.renderQueue.length || starting.some(entry => entry.draws) || this.fadingDice.length || this._particlesLive()
 			|| mouse?.constraintDown || mouse?.preRoll
 			|| performance.now() - this._physicsMovedAt < DiceBox.MOVING_TIME
 			|| this.persistentDiceList.some(mesh => mesh.userData?.lockedBy && mesh.userData.lockedBy !== game.user?.id));
@@ -441,6 +445,7 @@ export class DiceBox {
 		if (!Utils.removeTicker(this.animateThrow)) {
 			this.last_frame = 0;
 			this._lastDiceFrame = 0;
+			this._lastParticleUpdate = 0;
 			if (this.tabletopObjects) this.tabletopObjects._lastFrame = 0;
 			this.throwWatch?.measurePage();
 		}
@@ -453,7 +458,34 @@ export class DiceBox {
 	}
 
 	_needsLoop() {
-		return this.diceScene.animatedDiceDetected || (this.allowInteractivity && (this.throwEngine.deadDiceList.length + this.throwEngine.diceList.length) > 0) || DiceSFXManager.renderQueue.length > 0 || this.persistentDiceList.length > 0 || this.fadingDice.length > 0;
+		return this.diceScene.animatedDiceDetected || (this.allowInteractivity && (this.throwEngine.deadDiceList.length + this.throwEngine.diceList.length) > 0) || DiceSFXManager.renderQueue.length > 0 || DiceSFXManager.starting.some(entry => entry.draws) || this.persistentDiceList.length > 0 || this.fadingDice.length > 0 || this._particlesLive();
+	}
+
+	async particleRenderer() {
+		const { BatchedRenderer } = await import('dice-so-nice-quarks');
+		if (!this._particles) {
+			this._particles = new BatchedRenderer();
+			this.scene.add(this._particles);
+		}
+		return this._particles;
+	}
+
+	_particlesLive() {
+		const renderer = this._particles;
+		if (!renderer || (!renderer.systemToBatchIndex.size && !this._particlesShown)) return false;
+		//a system only used by another one ends its emission when that one is disposed, so we only count its particles
+		for (const system of renderer.systemToBatchIndex.keys()) {
+			if (!system.paused && (system.particleNum > 0 || !(system.emitEnded || system.onlyUsedByOther))) return true;
+		}
+		//a batch keeps showing the particles of a disposed system until its next update
+		for (const batch of renderer.batches) {
+			if (!batch.visible) continue;
+			if (!batch.systems.size) return true;
+			for (const system of batch.systems) {
+				if (!system.paused) return true;
+			}
+		}
+		return false;
 	}
 
 	async removePersistentDie(persistentId) {
@@ -632,6 +664,7 @@ export class DiceBox {
 		} else {
 			//the frame events must not get the idle time as delta when we draw again
 			this._lastDiceFrame = 0;
+			this._lastParticleUpdate = 0;
 			if (this.tabletopObjects) this.tabletopObjects._lastFrame = 0;
 		}
 
@@ -801,6 +834,9 @@ export class DiceBox {
 		await this.throwEngine.clearAll();
 		this._checkAnimated();
 		DiceSFXManager.clearQueue();
+		if (this._particles) {
+			for (const system of [...this._particles.systemToBatchIndex.keys()]) system.dispose();
+		}
 		//clean up any leaked throw metadata on persistent dice
 		for (const die of this.persistentDiceList) {
 			delete die.sim;
@@ -902,8 +938,17 @@ export class DiceBox {
 		else if (this.tabletopObjects) this.tabletopObjects._lastFrame = 0;
 		if (this.throwEngine && DiceEvents.framesWanted()) this._fireDiceFrame();
 		else this._lastDiceFrame = 0;
+		if (this._particlesLive()) this._updateParticles();
+		else this._lastParticleUpdate = 0;
 		this._placeSpots();
 		this.diceScene.renderScene();
+	}
+
+	_updateParticles() {
+		const now = performance.now();
+		this._particles.update(this._lastParticleUpdate ? (now - this._lastParticleUpdate) / 1000 : 0);
+		this._lastParticleUpdate = now;
+		this._particlesShown = this._particles.batches.some(batch => batch.visible);
 	}
 
 	_placeSpots() {
@@ -955,6 +1000,8 @@ export class DiceBox {
 			DiceEvents.despawn(mesh);
 		//no _afterShow, its hide timer would act on the new board
 		DiceSFXManager.clearQueue(false);
+		this._particles?.dispose();
+		this._particles = null;
 		this.diceScene.clearScene();
 		if (this.stats) this.stats.dom.remove();
 		this._throwFrames = null;

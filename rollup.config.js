@@ -34,14 +34,15 @@ const config = {
     api: 'module/api.js'
   },
   //three.js is loaded from the copy in libs, the one packages import, so the page has one instance of it
-  external: ['three'],
+  external: ['three', 'dice-so-nice-quarks'],
   output: {
     dir: 'dist',
     format: 'es',
     entryFileNames: '[name].js',
     chunkFileNames: '[name]-[hash].js',
     paths: {
-      three: './libs/three.module.min.js'
+      three: './libs/three.module.min.js',
+      'dice-so-nice-quarks': './libs/quarks.module.min.js'
     },
     sourcemap: true,
     manualChunks(id) {
@@ -166,4 +167,27 @@ const config = {
   }
 };
 
-export default config;
+//the particle engine, in libs next to three.js so packages can import it too
+const engine = {
+  input: 'dice-so-nice-quarks',
+  external: ['three'],
+  output: {
+    file: 'dist/libs/quarks.module.min.js',
+    format: 'es',
+    paths: {
+      three: './three.module.min.js'
+    }
+  },
+  plugins: [
+    nodeResolve({
+      browser: true
+    }),
+    isProduction && terser({
+      ecma: 2020,
+      keep_fnames: true
+    })
+  ].filter(Boolean)
+};
+
+//the main build empties dist, so it must stay first
+export default [config, engine];

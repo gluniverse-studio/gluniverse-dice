@@ -45,6 +45,7 @@ export const DiceSFXManager = {
     renderQueue : [],
     starting : [],
     garbageCollector : [],
+    clears : 0,
     GLTFLoader : null,
     TextureLoader: null,
     // Base delay (ms) before starting any SFX
@@ -93,10 +94,14 @@ export const DiceSFXManager = {
     playSFX : async function(sfx, box, dicemesh, hit = null){
         let id = sfx.specialEffect;
         const moment = sfx.moment ?? "result";
+        const clears = DiceSFXManager.clears;
         return new Promise(async (resolve)=>{
             const starting = { draws: typeof (DiceSFXManager.SFX_CLASS[id] ?? DiceSFXManager.SFX_MODE_CLASS[id])?.prototype?.render === "function" };
             DiceSFXManager.starting.push(starting);
-            const started = () => DiceSFXManager.starting.splice(DiceSFXManager.starting.indexOf(starting), 1);
+            const started = () => {
+                const index = DiceSFXManager.starting.indexOf(starting);
+                if(index !== -1) DiceSFXManager.starting.splice(index, 1);
+            };
             const options = Object.assign({}, sfx.options);
             if (sfx._messageId !== undefined) options._messageId = sfx._messageId;
             let sfxInstance;
@@ -121,7 +126,10 @@ export const DiceSFXManager = {
             const play = () => {
                 sfxInstance.play(options).then(result => {
                     started();
-                    if(result !== false){
+                    const kept = result !== false && (typeof sfxInstance.render === 'function' || sfxInstance.enableGC);
+                    if(kept && (DiceSFXManager.clears !== clears || box !== game.dice3d.box))
+                        sfxInstance.destroy?.();
+                    else if(kept){
                         if(typeof sfxInstance.render === 'function')
                             DiceSFXManager.renderQueue.push(sfxInstance);
                         if(sfxInstance.enableGC)
@@ -164,6 +172,7 @@ export const DiceSFXManager = {
             game.dice3d._afterShow();
     },
     clearQueue : function(afterShow = true){
+        DiceSFXManager.clears++;
         const queue = DiceSFXManager.renderQueue.splice(0);
         for(const sfxInstance of queue){
             if(typeof sfxInstance.destroy === 'function')

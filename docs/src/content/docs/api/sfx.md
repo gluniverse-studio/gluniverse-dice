@@ -241,6 +241,67 @@ static async init() {
 }
 ```
 
+### Particle effects
+
+Dice So Nice comes with a particle engine, a fork of [three.quarks](https://github.com/Alchemist0823/three.quarks). Import it from `../dice-so-nice/libs/quarks.module.min.js`, next to three.js.
+
+In `play()`, `await this.particleRenderer()` returns the particle renderer of the board. Add your particle systems to it. Dice So Nice updates them on every frame, so you don't need to call `update()`.
+
+This demo throws a burst of sparks from its die. With `autoDestroy`, the system removes itself from the scene after its last particle, and `render()` ends the effect when that happens. Keep `renderOrder: 1`, so the particles are drawn after the dice.
+
+```javascript
+import { DiceSFX } from '../dice-so-nice/api.js';
+import { AdditiveBlending, MeshBasicMaterial, TextureLoader } from '../dice-so-nice/libs/three.module.min.js';
+import { ConstantValue, IntervalValue, ParticleSystem, RenderMode, SizeOverLife, PiecewiseBezier, Bezier, SphereEmitter } from '../dice-so-nice/libs/quarks.module.min.js';
+
+class MySparks extends DiceSFX {
+    static id = 'MySparks';
+    static specialEffectName = 'My Sparks';
+    static material = null;
+
+    static async init() {
+        const map = await new TextureLoader().loadAsync('modules/my-module/textures/spark.webp');
+        this.material = new MeshBasicMaterial({ map, transparent: true, blending: AdditiveBlending, depthWrite: false });
+        this.material.userData.glow = true;
+    }
+
+    async play() {
+        const size = this.box.dicefactory.baseScale;
+        this.system = new ParticleSystem({
+            duration: 0.2,
+            looping: false,
+            autoDestroy: true,
+            shape: new SphereEmitter({ radius: size / 2 }),
+            startLife: new IntervalValue(0.5, 1),
+            startSpeed: new IntervalValue(size * 2, size * 4),
+            startSize: new IntervalValue(size / 4, size / 2),
+            emissionOverTime: new ConstantValue(0),
+            emissionBursts: [{ time: 0, count: new ConstantValue(80), cycle: 1, interval: 0, probability: 1 }],
+            behaviors: [new SizeOverLife(new PiecewiseBezier([[new Bezier(1, 0.66, 0.33, 0), 0]]))],
+            material: MySparks.material,
+            renderMode: RenderMode.BillBoard,
+            renderOrder: 1
+        });
+        this.system.emitter.position.copy(this.dicemesh.parent.position);
+        this.box.scene.add(this.system.emitter);
+        const renderer = await this.particleRenderer();
+        renderer.addSystem(this.system);
+    }
+
+    render() {
+        if (!this.system.emitter.parent) this.destroyed = true;
+    }
+
+    // also called when the dice are cleared
+    destroy() {
+        this.system.dispose();
+        this.destroyed = true;
+    }
+}
+```
+
+The emitter shapes, behaviors and settings of the engine are described in the [three.quarks documentation](https://docs.quarks.art).
+
 ### Shaking the dice
 
 An effect can also work on the whole 3D layer, the element `game.dice3d.canvas`. This one shakes the dice for a short moment with a CSS animation, then takes its class off so the layer is back as it was.
