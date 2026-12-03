@@ -951,7 +951,6 @@ export class DiceFactory {
 		});
 	}
 
-	//a key deleted and set again goes to the end of the object, so the first board keys are the looks drawn longest ago
 	touchBoardMaterials(materials){
 		const cache = this.baseMaterialCache;
 		const keys = [];

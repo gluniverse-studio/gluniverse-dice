@@ -17,8 +17,6 @@ export class PlayAnimationOutline extends DiceSFX {
         if (!outlined.includes(this.dicemesh))
             outlined.push(this.dicemesh);
         this.box.outlinePass.selectedObjects = outlined;
-        //three.js pulses the outline with cos(performance.now() * 0.01 / pulsePeriod)
-        //we end the effect on the faintest point of a pulse
         const period = 200 * Math.PI * this.box.outlinePass.pulsePeriod;
         const now = performance.now();
         const end = (Math.ceil(now / period + PlayAnimationOutline.pulses - 1) + 0.5) * period;

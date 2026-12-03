@@ -1646,6 +1646,10 @@
     gap: 8px;
 }
 
+.dice-library-dialog-app .dsn-use-for {
+    margin-right: 8px;
+}
+
 .dice-library-dialog-app .die-actions a {
     cursor: pointer;
     opacity: 0.6;

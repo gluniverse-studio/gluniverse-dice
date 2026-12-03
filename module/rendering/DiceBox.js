@@ -724,7 +724,6 @@ export class DiceBox {
 
 	prepareLooks(notation) {
 		const dice = notation.throws.flatMap(throwData => throwData.dice);
-		//the same data can be shown again, or come from another client
 		for (const die of dice) delete die.materialData;
 		if (!this.throwEngine || this.rolling || this._preparingThrow) return;
 		const next = async i => {
@@ -738,7 +737,6 @@ export class DiceBox {
 	async _prepareDie(die, { appearance, roleContext, diceLibrary }) {
 		const made = await this.throwEngine.createDiceMesh(die.type, this.dicefactory.getAppearanceForDice(appearance, die.type, die, roleContext), diceLibrary);
 		if (!made) return [];
-		//a colorset with lists picks a random color or texture for each die, so the throw has to reuse the one picked here to find this material
 		die.materialData = made.dicemesh.material?.userData?.materialData;
 		const materials = new Set();
 		made.dicemesh.traverse(object => object.isMesh && [object.material].flat().forEach(material => materials.add(material)));
@@ -750,7 +748,6 @@ export class DiceBox {
 		return keys;
 	}
 
-	//the normal map of the next die is read back from the gpu, and that read would wait for the uploads of this one
 	async _gpuDone() {
 		const gl = this.renderer.getContext();
 		const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);

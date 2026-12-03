@@ -251,7 +251,7 @@ if (pos) {
 | Effect | Description |
 |--------|-------------|
 | **White Glow** | The numbers of the die light up in white, with a glow around them |
-| **Dark** | A dark aura emanating from the die |
+| **Darkness** | The die goes dark, then its colors come back |
 | **Impact** | A shockwave ripple expanding from the die |
 | **Outline** | A glowing outline effect around the die |
 | **Blaze** | The table catches fire around the die, then the fire burns down to ash |
@@ -268,8 +268,8 @@ if (pos) {
 **Impact**
 ![Impact effect](../../../assets/wiki/impact.gif)
 
-**Dark**
-![Dark effect](../../../assets/wiki/dark.gif)
+**Darkness**
+![Darkness effect](../../../assets/wiki/dark.gif)
 
 **Blaze**
 ![Blaze effect](../../../assets/wiki/sparkles.gif)
