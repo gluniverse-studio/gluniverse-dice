@@ -11,13 +11,12 @@ import { ThrowEngine } from '../engine/ThrowEngine.js';
 import { BlobShadows } from '../engine/BlobShadows.js';
 import { Utils } from '../Utils.js';
 import { ShaderUtils } from '../engine/ShaderUtils.js';
-import { OutlinePass } from 'three/examples/jsm/postprocessing/OutlinePass.js';
+import { DiceOutlines } from './DiceOutlines.js';
 import Stats from 'stats-gl';
 
 import {
 	Color,
-	SRGBColorSpace,
-	Vector2
+	SRGBColorSpace
 } from 'three';
 
 
@@ -44,12 +43,7 @@ export class DiceBox {
 		this.last_frame = 0;
 		this.allowInteractivity = false;
 
-		//outline pass state for persistent dice selection (owned by DiceBox, not PersistentDiceManager)
-		this._highlightedSelectionMeshes = new Set();
-
-		//per-user outline passes for remote persistent dice (userId => {pass, meshes})
-		this._remoteOutlinePasses = new Map();
-		this._eligibleOutlinePass = null;
+		this.outlines = null;
 
 		this.immersiveDarkness = true;
 
@@ -135,7 +129,7 @@ export class DiceBox {
 	get pictureChanging() {
 		const mouse = this.inputHandler?.mouse;
 		return this._framesWanted > 0 || this.diceScene.animatedDiceDetected
-			|| !!this.outlinePass?.selectedObjects.length || !!this._eligibleOutlinePass?.selectedObjects.length
+			|| this.outlines.size > 0
 			|| DiceSFXManager.starting.length > 0 || mouse?.pendingThrowDice.length > 0
 			|| this.diceAnimating || performance.now() < this._drawUntil;
 	}
@@ -183,6 +177,7 @@ export class DiceBox {
 				autoscale: this.config.autoscale
 			});
 			await this.diceScene.initialize();
+			this.outlines = new DiceOutlines(this.diceScene);
 			this.followSceneLight();
 
 			// disable auto-reset so stats accumulate across bloom passes per frame
@@ -237,7 +232,7 @@ export class DiceBox {
 				this.persistentDiceManager.persistentDiceVisibility = this.config.visibility || "all";
 				this.persistentDiceManager.sfxContext = this;
 				this.persistentDiceManager.onSelectionChanged = () => this.updateSelectionOutlines();
-				this.persistentDiceManager.onRemoteThrowReplayed = (userId) => this._updateRemoteOutlines();
+				this.persistentDiceManager.onRemoteThrowReplayed = () => this.updateSelectionOutlines();
 
 				this.throwEngine = new ThrowEngine(this.diceScene, this.physicsWorker, this.dicefactory, this.soundManager);
 				this.throwEngine.sfxContext = this;
@@ -287,23 +282,9 @@ export class DiceBox {
 		this.diceScene.setupBloomPipeline();
 		if (!this.diceScene.finalComposer) return;
 
-		//board-specific: outline pass for persistent dice and SFX
-		const canvasSize = new Vector2(this.display.currentWidth, this.display.currentHeight);
-		this.outlinePass = new OutlinePass(canvasSize, this.scene, this.camera);
-		this.outlinePass.pulsePeriod = 1.5;
-
 		//drawn straight to the canvas, transparent things would be blended after the tone mapping, so they would not look the same
 		if (!this.dicefactory.glow && this.dicefactory.aa == "none")
-			this.diceScene.drawsDirect = () => !DiceSFXManager.renderQueue.length && !this.fadingDice.length
-				&& !this.diceScene.finalComposer.passes.some(pass => pass.selectedObjects?.length) && !this._seeThrough();
-
-		//insert outline pass before the pass that adds the glow
-		const blendIdx = this.diceScene.finalComposer.passes.indexOf(this.diceScene.blendingPass ?? this.diceScene.gammaPass);
-		if (blendIdx >= 0) {
-			this.diceScene.finalComposer.insertPass(this.outlinePass, blendIdx);
-			//in css pixels, see DiceScene.setComposerSize
-			this.outlinePass.setSize(this.display.currentWidth, this.display.currentHeight);
-		}
+			this.diceScene.drawsDirect = () => !DiceSFXManager.renderQueue.length && !this.fadingDice.length && !this._seeThrough();
 	}
 
 	async update(config) {
@@ -537,7 +518,7 @@ export class DiceBox {
 		let found = false;
 		const blobs = this.diceScene.blobShadows?.mesh;
 		this.scene.traverseVisible(object => {
-			if (found || !object.material || object === this.desk || object === blobs) return;
+			if (found || !object.material || object === this.desk || object === blobs || this.outlines.has(object)) return;
 			found = Array.isArray(object.material) ? object.material.some(DiceBox._seeThroughMaterial) : DiceBox._seeThroughMaterial(object.material);
 		});
 		return found;
@@ -980,21 +961,10 @@ export class DiceBox {
 
 	clearScene() {
 		if (!this.initialized) return;
-		//dispose board-specific outline passes
-		if (this.outlinePass)
-			this.outlinePass.dispose();
-		for (const [, entry] of this._remoteOutlinePasses) {
-			entry.pass.dispose();
-		}
-		this._remoteOutlinePasses.clear();
-		if (this._eligibleOutlinePass) {
-			this._eligibleOutlinePass.dispose();
-			this._eligibleOutlinePass = null;
-		}
-
 		for (const mesh of this.persistentDiceList) this.persistentDiceManager._forwardPendingBind(mesh);
 		for (const mesh of [...this.throwEngine.diceList, ...this.throwEngine.deadDiceList, ...this.persistentDiceList, ...this.fadingDice.map(entry => entry.mesh)])
 			DiceEvents.despawn(mesh);
+		this.outlines.dispose();
 		//no _afterShow, its hide timer would act on the new board
 		DiceSFXManager.clearQueue(false);
 		this._particles?.dispose();
@@ -1022,131 +992,24 @@ export class DiceBox {
 	}
 
 	updateSelectionOutlines() {
-		if (!this.outlinePass) return;
 		this.requestDraw();
-		const pass = this.outlinePass;
-
-		//remove our outlines, leave SFX outlines intact
-		if (this._highlightedSelectionMeshes.size > 0) {
-			pass.selectedObjects = pass.selectedObjects.filter(o => !this._highlightedSelectionMeshes.has(o));
-			this._highlightedSelectionMeshes.clear();
-		}
-
+		const outlines = this.outlines;
 		//hide outlines during pre-roll (chaotic rotation is enough visual signal)
-		if (this.inputHandler && this.inputHandler.mouse.preRoll) return;
-
-		//add current selection
-		for (const mesh of this.persistentDiceManager.getSelectedPersistentDice()) {
-			pass.selectedObjects.push(mesh);
-			this._highlightedSelectionMeshes.add(mesh);
+		outlines.selected = this.inputHandler?.mouse.preRoll ? [] : this.persistentDiceManager.getSelectedPersistentDice();
+		outlines.remote.clear();
+		for (const mesh of this.persistentDiceList) {
+			const userId = mesh.userData?.lockedBy;
+			const user = userId !== game.user?.id && game.users.get(userId);
+			if (user) outlines.remote.set(mesh, user.color.toString());
 		}
-
-		//update remote user outlines
-		this._updateRemoteOutlines();
+		outlines.update();
 	}
 
 	updateEligibleOutlines(meshes) {
 		if (!this.initialized) return;
-		if (!this.config.persistentDiceOutlines) return;
 		this.requestDraw();
-		if (!meshes?.length) {
-			if (this._eligibleOutlinePass) this._eligibleOutlinePass.selectedObjects = [];
-			return;
-		}
-		const pass = this._getOrCreateEligibleOutlinePass();
-		if (pass) pass.selectedObjects = [...meshes];
-	}
-
-	_getOrCreateEligibleOutlinePass() {
-		if (this._eligibleOutlinePass) return this._eligibleOutlinePass;
-
-		const canvasSize = new Vector2(this.display.innerWidth, this.display.innerHeight);
-		const pass = new OutlinePass(canvasSize, this.scene, this.camera);
-		pass.pulsePeriod = 3.0;
-		pass.edgeStrength = 2.5;
-		pass.edgeGlow = 0.4;
-		pass.visibleEdgeColor.set(0xffb347);
-		pass.hiddenEdgeColor.set(0xffb347);
-
-		const sfxIndex = this.diceScene.finalComposer.passes.indexOf(this.outlinePass);
-		if (sfxIndex >= 0) {
-			this.diceScene.finalComposer.insertPass(pass, sfxIndex + 1);
-		} else {
-			this.diceScene.finalComposer.addPass(pass);
-		}
-		pass.setSize(this.display.currentWidth, this.display.currentHeight);
-
-		this._eligibleOutlinePass = pass;
-		return pass;
-	}
-
-	_getOrCreateRemoteOutlinePass(userId) {
-		let entry = this._remoteOutlinePasses.get(userId);
-		if (entry) return entry;
-
-		const user = game.users.get(userId);
-		if (!user) return null;
-
-		const canvasSize = new Vector2(this.display.innerWidth, this.display.innerHeight);
-		const pass = new OutlinePass(canvasSize, this.scene, this.camera);
-		pass.pulsePeriod = 2.0;
-		pass.edgeStrength = 3.0;
-		pass.edgeGlow = 0.5;
-		pass.visibleEdgeColor.set(user.color.toString());
-		pass.hiddenEdgeColor.set(user.color.toString());
-
-		//insert after the SFX outline pass
-		const sfxIndex = this.diceScene.finalComposer.passes.indexOf(this.outlinePass);
-		if (sfxIndex >= 0) {
-			this.diceScene.finalComposer.insertPass(pass, sfxIndex + 1 + this._remoteOutlinePasses.size);
-		} else {
-			this.diceScene.finalComposer.addPass(pass);
-		}
-		pass.setSize(this.display.currentWidth, this.display.currentHeight);
-
-		entry = { pass, meshes: new Set() };
-		this._remoteOutlinePasses.set(userId, entry);
-		return entry;
-	}
-
-	_updateRemoteOutlines() {
-		//clear existing
-		for (const [, entry] of this._remoteOutlinePasses) {
-			entry.pass.selectedObjects = [];
-			entry.meshes.clear();
-		}
-
-		if (!this.config.persistentDiceOutlines) return;
-
-		//gather remotely-held dice by user
-		const activeUserIds = new Set();
-		for (const mesh of this.persistentDiceList) {
-			const userId = mesh.userData?.lockedBy;
-			if (!userId || userId === game.user?.id) continue;
-
-			activeUserIds.add(userId);
-			const entry = this._getOrCreateRemoteOutlinePass(userId);
-			if (!entry) continue;
-			entry.pass.selectedObjects.push(mesh);
-			entry.meshes.add(mesh);
-		}
-
-		//cleanup passes for users no longer holding dice
-		for (const userId of this._remoteOutlinePasses.keys()) {
-			if (!activeUserIds.has(userId)) {
-				this.removeRemoteOutlinePass(userId);
-			}
-		}
-	}
-
-	removeRemoteOutlinePass(userId) {
-		const entry = this._remoteOutlinePasses.get(userId);
-		if (!entry) return;
-		this.requestDraw();
-		const idx = this.diceScene.finalComposer.passes.indexOf(entry.pass);
-		if (idx >= 0) this.diceScene.finalComposer.passes.splice(idx, 1);
-		entry.pass.dispose();
-		this._remoteOutlinePasses.delete(userId);
+		this.outlines.eligible = meshes ?? [];
+		this.outlines.update();
 	}
 
 	//facade: replay a remote player's persistent dice throw

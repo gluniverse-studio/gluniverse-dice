@@ -32,7 +32,6 @@ The settings are:
 - **antialiasing** is **Anti-aliasing**: `"none"`, `"smaa"` or `"msaa"`
 - **useHighDPI** is **UHD Resolution Support**, true or false
 - **advancedGlass** is **Advanced Translucent Rendering**, true or false
-- **persistentDiceOutlines** is **Persistent Dice Outlines**, true or false
 
 Keep in mind that `"low"` turns **Realistic Lighting** off: the dice with a [material registered by a package](/foundryvtt-dice-so-nice/api/materials/#fallback) then show its fallback. `"low"` and `"medium"` also turn **Advanced Translucent Rendering** off, which translucent materials need.
 

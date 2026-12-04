@@ -1,6 +1,7 @@
 import { DiceMaterial } from './DiceMaterial.js';
+import { DiceSettings } from './DiceSettings.js';
 
-export class DiceLabelInk {
+export class DiceLabelInk extends DiceSettings {
 
     static inks = new Map();
 
@@ -20,6 +21,7 @@ export class DiceLabelInk {
      * @param {string} [group=null] - The group of the ink in the list, ex: the name of your package. Can be a localization key
      */
     constructor(id, name, group = null) {
+        super();
         this._id = id;
         this._name = name;
         this._group = group;
@@ -126,4 +128,10 @@ DiceLabelInk.register(new DiceLabelInk("holographic", "DICESONICE.InkHolographic
         vec3 holographic = 0.55 + 0.45 * cos( 6.2832 * ( hue + vec3( 0.0, 0.33, 0.67 ) ) );
         ink.color = holographic * mix( vec3( 1.0 ), ink.color, 0.35 );
     }`));
-DiceLabelInk.register(new DiceLabelInk("glowing", "DICESONICE.InkGlowing").setGlow());
+const glowing = new DiceLabelInk("glowing", "DICESONICE.InkGlowing").setGlow().setShader(/* glsl */`
+    uniform float dsnGlowingStrength;
+    void diceInk( inout DiceInk ink, in DiceInkInfo info ) {
+        ink.glow *= dsnGlowingStrength;
+    }`);
+glowing.addSettingRange({ id: "strength", name: "DICESONICE.InkGlowingStrength", defaultValue: 1, min: 0, max: 3, step: 0.1, uniform: "dsnGlowingStrength" });
+DiceLabelInk.register(glowing);

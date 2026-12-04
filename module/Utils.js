@@ -585,6 +585,7 @@ export class Utils {
 
             if (settings.labelInk && settings.labelInk !== "auto" && !DiceLabelInk.inks.has(settings.labelInk)) {
                 settings.labelInk = "auto";
+                delete settings.labelInkSettings;
             }
 
             if (settings.libraryDieId) {

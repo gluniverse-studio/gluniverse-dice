@@ -362,7 +362,6 @@ export class PersistentDice {
             await this.box.persistentDiceManager.removeRemoteConstraints(lockedMeshes);
             this.box.updateSelectionOutlines();
         }
-        this.box.removeRemoteOutlinePass(userId);
     }
 
     //fresh role context for a persistent die, with the raw player scopes it was created with (flag or socket) when we have them

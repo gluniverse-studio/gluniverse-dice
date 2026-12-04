@@ -107,6 +107,7 @@
                 <select data-labelInk data-dicetype="{{dicetype}}" name="appearance[{{dicetype}}][labelInk]">
                     {{#if roleMode}}{{selectOptions labelInkList selected=appearance.labelInk blank=inheritLabel}}{{else}}{{selectOptions labelInkList selected=appearance.labelInk}}{{/if}}
                 </select>
+                <a class="ink-control {{labelInkSettingsVisible}}" data-labelInk-options title='{{localize "DICESONICE.Options"}}'><i class="fas fa-cog"></i></a>
             </div>
         </div>
 
@@ -146,6 +147,9 @@
         </div>
         <div data-materialSettings-hidden>
             {{{materialSettings}}}
+        </div>
+        <div data-labelInkSettings-hidden>
+            {{{labelInkSettings}}}
         </div>
     </div>
 </div>

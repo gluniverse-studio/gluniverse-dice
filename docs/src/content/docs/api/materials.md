@@ -9,6 +9,18 @@ If you are not sure a material is what you need: a [colorset](/foundryvtt-dice-s
 
 Materials should be registered from the [`diceSoNiceReady` hook](/foundryvtt-dice-so-nice/api/hooks/#dicesoniceready).
 
+If your code can't import the classes of Dice So Nice from its `api.js` file (not an ES module, or a build tool that can't resolve the path), they are also in `dice3d.exports` inside the `diceSoNiceReady` hook: `DiceSystem`, `DiceMaterial`, `DiceLabelInk`, `DiceSFX` and `TabletopObject`.
+
+```javascript
+// at the top of your file
+import { DiceMaterial } from '../dice-so-nice/api.js';
+
+// or inside the hook
+Hooks.once('diceSoNiceReady', (dice3d) => {
+    const { DiceMaterial } = dice3d.exports;
+});
+```
+
 ## Adding a custom material
 
 ```javascript
@@ -69,7 +81,7 @@ A material can have its own settings, like a dice system. The methods are the sa
 
 Players change them with the cog button next to the **Material** field. The values are saved with their appearance, so they are shared with the other players.
 
-Your callbacks can read the values in `appearance.materialSettings`.
+Your callbacks can read the values in `appearance.materialSettings`. To use a value in your shader, give the setting the `uniform` option, see [Sending a setting to your shader](/foundryvtt-dice-so-nice/api/system-settings/#sending-a-setting-to-your-shader).
 
 If the player did not select your material directly (it comes from a colorset, a texture or a Dice Library die), the default values are used.
 
@@ -84,16 +96,13 @@ import { DiceMaterial } from '../dice-so-nice/api.js';
 
 Hooks.once('diceSoNiceReady', (dice3d) => {
     const ember = new DiceMaterial('my-module.ember', 'Ember')
-        .setBase('standard', { metalness: 0, roughness: 0.7 })
-        .setAnimated();
-    ember.addSettingRange({ id: 'glow', name: 'Glow', defaultValue: 50, min: 0, max: 100, step: 5 });
+        .setBase('standard', { metalness: 0, roughness: 0.6 });
+    ember.addSettingRange({ id: 'glow', name: 'Glow', defaultValue: 0.5, min: 0, max: 1, step: 0.1, uniform: 'emberGlow' });
 
-    ember.registerBeforeShaderCompileCallback((shader, material, diceType, appearance) => {
-        shader.uniforms.time = game.dice3d.uniforms.time;
-        shader.uniforms.glow = { value: appearance.materialSettings.glow / 100 };
+    ember.registerBeforeShaderCompileCallback((shader) => {
         shader.fragmentShader = shader.fragmentShader
-            .replace('#include <common>', '#include <common>\nuniform float time;\nuniform float glow;')
-            .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.0, 0.35, 0.0) * glow * (0.6 + 0.4 * sin(time * 3.0));');
+            .replace('#include <common>', '#include <common>\nuniform float emberGlow;')
+            .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.0, 0.35, 0.0) * emberGlow;');
     });
 
     dice3d.addMaterial(ember);
@@ -101,7 +110,7 @@ Hooks.once('diceSoNiceReady', (dice3d) => {
 ```
 
 :::note
-Use a uniform for your settings when you can, like the `glow` above. If you write the value directly in the shader source, a new shader program is compiled for each different value.
+Use a uniform for your settings when you can, like `emberGlow` above. If you write the value directly in the shader source, a new shader program is compiled for each different value.
 :::
 
 :::caution

@@ -103,7 +103,7 @@ It is useful where you only have the mesh, like in a [special effect](/foundryvt
 
 ### The look of a die
 
-`appearance` has the fields of the [appearance of a roll](/foundryvtt-dice-so-nice/api/customization/#specifying-a-custom-appearance), with the values used for this die: `colorset`, `system`, `foreground`, `background`, `outline`, `outlineWidth`, `edge`, `texture`, `material`, `labelInk` and `font`. It also has `materialSettings`, the [settings of its material](/foundryvtt-dice-so-nice/api/materials/#settings).
+`appearance` has the fields of the [appearance of a roll](/foundryvtt-dice-so-nice/api/customization/#specifying-a-custom-appearance), with the values used for this die: `colorset`, `system`, `foreground`, `background`, `outline`, `outlineWidth`, `edge`, `texture`, `material`, `labelInk` and `font`. It also has `materialSettings`, the [settings of its material](/foundryvtt-dice-so-nice/api/materials/#settings), and `labelInkSettings`, the [settings of its ink](/foundryvtt-dice-so-nice/api/inks/#settings).
 
 ```js
 // sparks in the color of the die that rolled a 20

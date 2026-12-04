@@ -131,6 +131,12 @@ export class DiceScene {
 		return needed;
 	}
 
+	static setPixelRatio(renderer, pixelRatio) {
+		renderer.setPixelRatio(pixelRatio);
+		//a page zoomed out has a pixel ratio below 1, and the capture of glass dice must not get bigger than the canvas
+		renderer.transmissionResolutionScale = Math.min(1, 1 / pixelRatio);
+	}
+
 	static initTextures(renderer, object) {
 		object.traverse(mesh => {
 			if (!mesh.isMesh) return;
@@ -286,7 +292,7 @@ export class DiceScene {
 	}
 
 	attach() {
-		this.renderer.setPixelRatio(this.pixelRatio());
+		DiceScene.setPixelRatio(this.renderer, this.pixelRatio());
 		if (!this.config.offscreen) this.container.appendChild(this.renderer.domElement);
 		this.renderer.shadowMap.enabled = this.dicefactory.shadows;
 		this.renderer.shadowMap.type = PCFShadowMap;
@@ -647,7 +653,7 @@ export class DiceScene {
 	}
 
 	//set up bloom, gamma correction, and AA post-processing pipeline
-	//consumers call this after initialize(). board adds outline pass on top.
+	//consumers call this after initialize()
 	setupBloomPipeline() {
 		if (!this.dicefactory.realisticLighting) return;
 
@@ -766,12 +772,7 @@ export class DiceScene {
 			if (this.blendingPass) this.blendingPass.enabled = hasEmissive;
 			else this.gammaPass.uniforms.bloom.value = hasEmissive;
 			game.dice3d.uniforms.globalBloom.value = 0;
-			//three.js draws the shadow map at each render of the scene, and the outline passes render the scene again with materials that read no shadow
-			const shadowMap = this.renderer.shadowMap;
-			shadowMap.autoUpdate = false;
-			shadowMap.needsUpdate = true;
 			this.finalComposer.render();
-			shadowMap.autoUpdate = true;
 		};
 	}
 

@@ -85,7 +85,19 @@ myDSNSystem.registerBeforeShaderCompileCallback((shader) => {
 });
 ```
 
-You can call it in `main()`, or in a function you add after `#include <common>`. It works with and without Realistic Lighting. On dice using a [3D model](/foundryvtt-dice-so-nice/api/3d-models/), it returns -1 everywhere. Every other die has `DICE_LABEL` defined in its shader, if you need an `#ifdef`.
+`diceLabelOutline()` works the same way, but its 0 is on the outer edge of the outline of the numbers, so it covers the numbers and their outline.
+
+```js
+// the outline of the numbers turns red, whatever its color
+myDSNSystem.registerBeforeShaderCompileCallback((shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <map_fragment>',
+        '#include <map_fragment>\nfloat outlineOnly = smoothstep(-0.1, 0.1, diceLabelOutline()) - smoothstep(-0.1, 0.1, diceLabel());\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.0, 0.0), outlineOnly);'
+    );
+});
+```
+
+You can call them in `main()`, or in a function you add after `#include <common>`. They work with and without Realistic Lighting. On dice using a [3D model](/foundryvtt-dice-so-nice/api/3d-models/), they return -1 everywhere. Every other die has `DICE_LABEL` defined in its shader, if you need an `#ifdef`.
 
 ## Materials
 The same two callbacks and `setAnimated()` are also available on a [custom material](/foundryvtt-dice-so-nice/api/materials/#custom-shaders). The callbacks of the material are called before the ones of the dice system.

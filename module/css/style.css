@@ -736,7 +736,7 @@
     background: repeating-linear-gradient(135deg, rgb(0 0 0 / 12%) 0 4px, transparent 4px 10px);
 }
 
-.dice-so-nice .dsn-appearance .dsn-locked :is(.dsn-picker-button > i, .material-control) {
+.dice-so-nice .dsn-appearance .dsn-locked :is(.dsn-picker-button > i, .material-control, .ink-control) {
     visibility: hidden;
 }
 
@@ -796,7 +796,7 @@
     cursor: default;
 }
 
-.dice-so-nice .tabAppearance a.system-control, .dice-so-nice .tabAppearance a.material-control, .dice-so-nice .tabAppearance a.library-control {
+.dice-so-nice .tabAppearance a.system-control, .dice-so-nice .tabAppearance a.material-control, .dice-so-nice .tabAppearance a.ink-control, .dice-so-nice .tabAppearance a.library-control {
     flex: 0;
     background: rgba(0, 0, 0, 0.05);
     border: 1px solid var(--color-border-light-tertiary);

@@ -1,6 +1,6 @@
 ---
 title: System Settings
-description: Framework for managing custom settings in DiceSystem, including boolean, string, color, file, and select types.
+description: Settings of dice systems, materials and inks, including boolean, string, color, file, select and range types, sending them to a shader, and setting types of your own.
 ---
 
 The `DiceSystem` class provides a robust framework for managing various types of settings related to dice systems. These settings work like native Dice So Nice settings like "texture" or "font style." They are also shared across users in the same way. They can be of different types, such as boolean, string, color, file, etc.
@@ -137,6 +137,85 @@ myDSNSystem.addSettingSelect({
 - The key is the `id` of the other setting. For a boolean setting, use `true` or `false`.
 - An array means any of these values: `showIf: { inside: ['shape', 'liquid'] }`.
 - With several keys, all of them have to match.
+
+## Sending a setting to your shader
+
+Give a setting the `uniform` option, with the name of a uniform of your shader. Dice So Nice creates the uniform and gives it the value of the setting for each die, so you only declare it in your GLSL.
+
+In this example, the three settings of an ink are sent to its shader:
+
+```javascript
+import { DiceLabelInk } from '../dice-so-nice/api.js';
+
+Hooks.once('diceSoNiceReady', (dice3d) => {
+    const lava = new DiceLabelInk('my-module.lava', 'Lava').setGlow().setShader(`
+        uniform float lavaHeat;
+        uniform vec3 lavaTint;
+        uniform sampler2D lavaPattern;
+        void diceInk(inout DiceInk ink, in DiceInkInfo info) {
+            vec3 pattern = texture2D(lavaPattern, info.position.xy * 0.5 + 0.5).rgb;
+            ink.color = lavaTint * pattern;
+            ink.glow *= lavaHeat;
+        }`);
+    lava.addSettingRange({ id: 'heat', name: 'Heat', defaultValue: 1, min: 0, max: 2, step: 0.1, uniform: 'lavaHeat' });
+    lava.addSettingColor({ id: 'tint', name: 'Tint', defaultValue: '#ff6600', uniform: 'lavaTint' });
+    lava.addSettingFile({ id: 'pattern', name: 'Pattern', uniform: 'lavaPattern' });
+    dice3d.addLabelInk(lava);
+});
+```
+
+Here is what a shader receives for each type of setting:
+- a range or a select: a `float`. The keys of the options of a select must then be numbers
+- a boolean: a `float`, 1 or 0
+- a color: a `vec3`, in the same color space as the colors of the die
+- a file: a `sampler2D` with the picture, white when there is no picture
+
+On a material or a dice system, declare the uniform in your shader callback, see [Materials](/foundryvtt-dice-so-nice/api/materials/#custom-shaders).
+
+## Your own setting types
+
+To add a type of setting, extend `DiceSystem`, `DiceMaterial` or `DiceLabelInk` and add the setting with `addSetting(type, options)`. The options are the ones of the methods above, and any other field you give is kept on the setting. Then override these methods for your type, and call `super` for the other types:
+- `renderSetting(setting, input)` returns the field, as HTML or as an element. `input` has the `name` the field must have, its `value` and the `label` of the line. Dice So Nice draws the label and the line around your field
+- (Optional) `activateSetting(setting, element)` adds your listeners. It is called once for each line, the first time the settings dialog shows it. `element` contains your field
+- (Optional) `settingUniform(setting, value)` returns the value sent with the `uniform` option: a number, a three.js `Color` or a `Vector`
+
+The field must be one form field (`input`, `select` or `textarea`) with the name of `input.name`, and its value a text, a number or a boolean.
+
+In this example, an angle is typed in degrees and sent to the shader in radians. `withAngle` adds the type to any of the three classes, so `withAngle(DiceMaterial)` and `withAngle(DiceSystem)` work the same way.
+
+```javascript
+import { DiceLabelInk } from '../dice-so-nice/api.js';
+
+const ANGLE = 'my-module.angle';
+const withAngle = Base => class extends Base {
+    renderSetting(setting, input) {
+        if (setting.type !== ANGLE) return super.renderSetting(setting, input);
+        const field = document.createElement('input');
+        Object.assign(field, { type: 'number', name: input.name, value: input.value, min: 0, max: 360, step: 15 });
+        return field;
+    }
+
+    activateSetting(setting, element) {
+        if (setting.type !== ANGLE) return super.activateSetting(setting, element);
+        element.querySelector('input').addEventListener('change', event => event.target.value = Math.round(event.target.value / 15) * 15);
+    }
+
+    settingUniform(setting, value) {
+        return setting.type === ANGLE ? value * Math.PI / 180 : super.settingUniform(setting, value);
+    }
+};
+
+Hooks.once('diceSoNiceReady', (dice3d) => {
+    const stripes = new (withAngle(DiceLabelInk))('my-module.stripes', 'Stripes').setShader(`
+        uniform float stripesAngle;
+        void diceInk(inout DiceInk ink, in DiceInkInfo info) {
+            vec2 direction = vec2(cos(stripesAngle), sin(stripesAngle));
+            ink.color *= 0.4 + 0.6 * step(0.5, fract(6.0 * dot(info.position.xy, direction)));
+        }`);
+    stripes.addSetting(ANGLE, { id: 'angle', name: 'Angle', defaultValue: 45, uniform: 'stripesAngle' });
+    dice3d.addLabelInk(stripes);
+});
+```
 
 ## Localization
 

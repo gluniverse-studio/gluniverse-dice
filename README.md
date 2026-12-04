@@ -89,6 +89,7 @@ Built on [Three.js](https://threejs.org/), [cannon-es](https://pmndrs.github.io/
 - **LyncsCwtsh:** For the `Spectrum` system.
 - **MajorVictory:** For all the other themes in this module!
 - Additional sound effects from https://www.zapsplat.com
+- **Kenney:** For various textures and assets (CC0) on https://kenney.nl
 
 Many thanks to the people who continue to support us on Discord, to the amazing system and module developers who integrate our module, and to the artists who have let us integrate their textures in Dice So Nice!
 

@@ -180,10 +180,10 @@ export class ThrowPipeline {
         if (window.ui.sidebar.popouts.chat) {
             messageElementPopout = window.ui.sidebar.popouts.chat.element.querySelector(`.message[data-message-id="${chatMessage.id}"]`);
         }
+        const notificationElement = document.querySelector(`#chat-notifications .message[data-message-id="${chatMessage.id}"]`);
 
         if (!stillPending) {
             // Guard the fallback with _shouldShowNotifications() to avoid double-firing the notification pip (#538).
-            const notificationElement = document.querySelector(`#chat-notifications .message[data-message-id="${chatMessage.id}"]`);
             if (notificationElement) {
                 notificationElement.classList.remove("dsn-hide");
                 notificationElement._lifeSpan = 0;
@@ -220,8 +220,8 @@ export class ThrowPipeline {
                 });
             }
 
-            if (messageElementPopout) {
-                messageElementPopout.querySelectorAll(revealSelector).forEach(el => {
+            for (const element of [messageElementPopout, notificationElement]) {
+                element?.querySelectorAll(revealSelector).forEach(el => {
                     el.classList.remove("dsn-hide");
                     el.removeAttribute("data-dsn-anim-id");
                 });

@@ -605,7 +605,7 @@ export class DiceEditorPreview {
         if (!width || !height || !this.dieMesh) return;
         const renderer = this.diceScene.renderer;
         //the renderer is shared by every preview: it takes the size of the one it draws
-        if (renderer.getPixelRatio() !== pixelRatio) renderer.setPixelRatio(pixelRatio);
+        if (renderer.getPixelRatio() !== pixelRatio) DiceScene.setPixelRatio(renderer, pixelRatio);
         const size = renderer.getSize(DiceEditorPreview._rendererSize);
         if (size.x !== width || size.y !== height) renderer.setSize(width, height, false);
         this.diceScene.renderScene();

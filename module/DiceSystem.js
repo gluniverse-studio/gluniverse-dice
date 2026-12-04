@@ -148,7 +148,7 @@ export class DiceSystem extends DiceSettings {
      * until they save their own dice settings.
      * @param {string} roleId - a role id ("basic", "hope", "fire"...)
      * @param {Object} [scope] - `{ global?: {...}, d4?: {...}, ... }` to limit the system to some die types, or to add
-     *   look fields (colorset, texture, material, font, labelInk, labelColor, diceColor, outlineColor, outlineWidth, edgeColor, textureRelief, labelRelief, systemSettings).
+     *   look fields (colorset, texture, material, materialSettings, font, labelInk, labelInkSettings, labelColor, diceColor, outlineColor, outlineWidth, edgeColor, textureRelief, labelRelief, systemSettings).
      *   Every slot uses this system. Without scope, the global slot does.
      */
     setRoleDefaults(roleId, scope = {}) {

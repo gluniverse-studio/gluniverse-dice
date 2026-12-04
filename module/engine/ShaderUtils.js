@@ -1,5 +1,6 @@
-import { DataTexture, Material, RedFormat, ShaderChunk, Vector2 } from 'three';
+import { DataTexture, LinearFilter, Material, NoColorSpace, RedFormat, ShaderChunk, Texture, Vector2 } from 'three';
 import { DiceLabelInk } from '../DiceLabelInk.js';
+import { DiceLibrary } from './DiceLibrary.js';
 import { DiceMaterial } from '../DiceMaterial.js';
 import { DiceSystem } from '../DiceSystem.js';
 import { DiceShapeLibrary } from './DiceShapeLibrary.js';
@@ -9,6 +10,8 @@ export class ShaderUtils {
 	//the strength of glowing numbers on the die. What they send to the glow pass is game.dice3d.uniforms.labelGlow
 	static LABEL_GLOW = 0.4;
 	static _noLabels = null;
+	static _noPicture = null;
+	static _pictures = new Map();
 	static animatedAtCompile = 0;
 	static OBJECT_BLOOM_TYPES = new Set(["MeshStandardMaterial", "MeshPhysicalMaterial", "MeshPhongMaterial", "MeshLambertMaterial", "MeshToonMaterial"]);
 	static _objectBloomMaterials = new WeakSet();
@@ -25,6 +28,68 @@ export class ShaderUtils {
 				material.userData.uniforms[name] = { value: ShaderUtils.copyUniformValue(value) };
 			}
 		}
+	}
+
+	static addSettingUniforms(material, owner, values, realisticLighting) {
+		for (const setting of owner?.settings ?? []) {
+			if (!setting.uniform) continue;
+			const saved = values?.[setting.id] ?? setting.defaultValue;
+			let value = setting.type == DiceSystem.SETTING_TYPE.FILE ? ShaderUtils._settingPicture(material, saved) : owner.settingUniform(setting, saved);
+			//the colors of a die are only decoded from sRGB with realistic lighting. Without it the shader gets the numbers of the hex code
+			if (value?.isColor && !realisticLighting) value = value.clone().convertLinearToSRGB();
+			material.userData.uniforms ??= {};
+			material.userData.uniforms[setting.uniform] = { value };
+		}
+	}
+
+	static _settingPicture(material, path) {
+		if (!path) return ShaderUtils.noPicture();
+		let picture = ShaderUtils._pictures.get(path);
+		if (!picture) {
+			const loaded = DiceLibrary.getLoadedImage(path)?.source;
+			const texture = new Texture(loaded ?? ShaderUtils.noPicture().image);
+			texture.generateMipmaps = false;
+			texture.minFilter = LinearFilter;
+			texture.colorSpace = NoColorSpace;
+			texture.needsUpdate = true;
+			picture = { texture, users: 0 };
+			ShaderUtils._pictures.set(path, picture);
+			if (!loaded) DiceLibrary.loadImage(path).then(found => {
+				if (!found?.source) return;
+				//on the gpu, three.js made the texture at the size of the white pixel and never resizes it
+				texture.dispose();
+				texture.image = found.source;
+				texture.needsUpdate = true;
+				game.dice3d.box?.requestDraw();
+			}, () => { });
+		}
+		picture.users++;
+		(material.userData.settingPictures ??= []).push(path);
+		return picture.texture;
+	}
+
+	static freeSettingPictures(material) {
+		const paths = material.userData.settingPictures ?? [];
+		delete material.userData.settingPictures;
+		for (const path of paths) {
+			const picture = ShaderUtils._pictures.get(path);
+			if (--picture.users) continue;
+			picture.texture.dispose();
+			ShaderUtils._pictures.delete(path);
+		}
+	}
+
+	static noPicture() {
+		if (!ShaderUtils._noPicture) {
+			const white = new OffscreenCanvas(1, 1);
+			const context = white.getContext("2d");
+			context.fillStyle = "#ffffff";
+			context.fillRect(0, 0, 1, 1);
+			ShaderUtils._noPicture = new Texture(white);
+			ShaderUtils._noPicture.colorSpace = NoColorSpace;
+			ShaderUtils._noPicture.needsUpdate = true;
+		}
+		return ShaderUtils._noPicture;
 	}
 
 	static applyDiceSoNiceShader(shader) {
@@ -329,14 +394,71 @@ export class ShaderUtils {
 				field = /* glsl */`texture2D( diceLabelMap, vMapUv ).r`;
 			}
 		}
+		if (field) {
+			shader.uniforms.dsnLabelOutline = uniforms?.dsnLabelOutline ?? { value: 0 };
+			declarations += /* glsl */`
+				uniform float dsnLabelOutline;
+				#ifdef DSN_LABEL_OUTLINE_FACES
+					uniform vec4 dsnLabelOutlineFaces[ 8 ];
+				#endif
+				#ifdef DSN_LABEL_OUTLINE_CORNERS
+					uniform vec4 dsnLabelOutlineCorners;
+				#endif`;
+		}
+		shader.vertexShader = /* glsl */`
+			#if defined( DSN_INK ) || defined( DSN_LABEL_OUTLINE_CORNERS )
+				varying vec3 vDsnInkPosition;
+			#endif
+			#if defined( DSN_INK_FACES ) || defined( DSN_LABEL_OUTLINE_FACES )
+				attribute float dsnFaceKey;
+				flat varying float vDsnFaceKey;
+			#endif
+			${shader.vertexShader}
+		`.replace(
+			/* glsl */`#include <begin_vertex>`,
+			/* glsl */`#include <begin_vertex>
+			#if defined( DSN_INK ) || defined( DSN_LABEL_OUTLINE_CORNERS )
+				vDsnInkPosition = normalize( position );
+			#endif
+			#if defined( DSN_INK_FACES ) || defined( DSN_LABEL_OUTLINE_FACES )
+				vDsnFaceKey = dsnFaceKey;
+			#endif`
+		);
 		//declared at the top so that a function placed after #include <common> can call it
 		shader.fragmentShader = /* glsl */`
 			${field ? "#define DICE_LABEL" : ""}
 			${declarations}
+			#if defined( DSN_INK ) || defined( DSN_LABEL_OUTLINE_CORNERS )
+				varying vec3 vDsnInkPosition;
+			#endif
+			#if defined( DSN_INK_FACES ) || defined( DSN_LABEL_OUTLINE_FACES )
+				flat varying float vDsnFaceKey;
+			#endif
 			float diceLabel();
+			float diceLabelOutline();
 			${shader.fragmentShader}
 		`.replace(/* glsl */`void main() {`, /* glsl */`float diceLabel() {
 				return ${field ? `${field} * 2.0 - 1.0` : "-1.0"};
+			}
+			#if defined( DSN_INK_CORNERS ) || defined( DSN_LABEL_OUTLINE_CORNERS )
+				//the corners of the d4 that show 1, 2, 3 and 4: a label is drawn by the corner of its value
+				float dsnD4Corner( vec4 values ) {
+					vec4 near = vec4(
+						${DiceShapeLibrary.D4_CORNERS.map(corner => `dot( vDsnInkPosition, vec3( ${corner.map(value => value < 0 ? "- 1.0" : "1.0").join(", ")} ) )`).join(",\n\t\t\t\t\t\t")}
+					);
+					float best = max( max( near.x, near.y ), max( near.z, near.w ) );
+					return near.x == best ? values.x : near.y == best ? values.y : near.z == best ? values.z : values.w;
+				}
+			#endif
+			float diceLabelOutline() {
+				${field ? /* glsl */`#if defined( DSN_LABEL_OUTLINE_FACES )
+					int key = int( vDsnFaceKey + 0.5 );
+					return diceLabel() + ( key < 32 ? dsnLabelOutlineFaces[ key / 4 ][ key % 4 ] : dsnLabelOutline );
+				#elif defined( DSN_LABEL_OUTLINE_CORNERS )
+					return diceLabel() + dsnD4Corner( dsnLabelOutlineCorners );
+				#else
+					return diceLabel() + dsnLabelOutline;
+				#endif` : "return -1.0;"}
 			}
 			void main() {`);
 	}
@@ -452,31 +574,14 @@ export class ShaderUtils {
 		const call = (name, args, used = () => true) => inks.map((ink, i) => used(ink) ? /* glsl */`if ( dsnInkCode == ${i + 1} ) ${name}${i + 1}( ${args} );` : "").filter(Boolean).join(" else ");
 		const light = call("dsnInkLight", "dsnInkLit, dsnInkValue, dsnInkInfo", ink => ink._uses("diceInkLight"));
 		shader.uniforms.dsnInkTime = game.dice3d.uniforms.time;
-		shader.vertexShader = /* glsl */`
-			varying vec3 vDsnInkPosition;
-			#ifdef DSN_INK_FACES
-				attribute float dsnFaceKey;
-				flat varying float vDsnFaceKey;
-			#endif
-			${shader.vertexShader}
-		`.replace(
-			/* glsl */`#include <begin_vertex>`,
-			/* glsl */`#include <begin_vertex>
-			vDsnInkPosition = normalize( position );
-			#ifdef DSN_INK_FACES
-				vDsnFaceKey = dsnFaceKey;
-			#endif`
-		);
 		shader.fragmentShader = /* glsl */`
 			uniform vec4 dsnInk;
 			uniform float dsnInkTime;
-			varying vec3 vDsnInkPosition;
 			#if defined( DSN_INK_FACES ) || defined( DSN_INK_CORNERS )
 				uniform vec4 dsnInkSlots[ 4 ];
 			#endif
 			#ifdef DSN_INK_FACES
 				uniform vec4 dsnInkFaces[ 8 ];
-				flat varying float vDsnFaceKey;
 			#endif
 			#ifdef DSN_INK_CORNERS
 				uniform vec4 dsnInkCorners;
@@ -514,12 +619,7 @@ export class ShaderUtils {
 				int dsnInkKey = int( vDsnFaceKey + 0.5 );
 				vec4 dsnInkSlot = dsnInkSlots[ dsnInkKey < 32 ? int( dsnInkFaces[ dsnInkKey / 4 ][ dsnInkKey % 4 ] ) : 0 ];
 			#elif defined( DSN_INK_CORNERS )
-				//the corners of the d4 that show 1, 2, 3 and 4: a label is drawn by the corner of its value
-				vec4 dsnInkNear = vec4(
-					${DiceShapeLibrary.D4_CORNERS.map(corner => `dot( vDsnInkPosition, vec3( ${corner.map(value => value < 0 ? "- 1.0" : "1.0").join(", ")} ) )`).join(",\n\t\t\t\t\t")}
-				);
-				float dsnInkBest = max( max( dsnInkNear.x, dsnInkNear.y ), max( dsnInkNear.z, dsnInkNear.w ) );
-				vec4 dsnInkSlot = dsnInkSlots[ int( dsnInkNear.x == dsnInkBest ? dsnInkCorners.x : dsnInkNear.y == dsnInkBest ? dsnInkCorners.y : dsnInkNear.z == dsnInkBest ? dsnInkCorners.z : dsnInkCorners.w ) ];
+				vec4 dsnInkSlot = dsnInkSlots[ int( dsnD4Corner( dsnInkCorners ) ) ];
 			#else
 				vec4 dsnInkSlot = dsnInk;
 			#endif

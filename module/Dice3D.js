@@ -6,6 +6,7 @@ import { DiceMaterial } from './DiceMaterial.js';
 import { DiceLabelInk } from './DiceLabelInk.js';
 import { SoundManager } from './engine/SoundManager.js';
 import { DiceScene } from './engine/DiceScene.js';
+import { ShaderUtils } from './engine/ShaderUtils.js';
 import { DiceSFXManager } from './sfx/DiceSFXManager.js';
 import { Utils } from './Utils.js';
 import { ThinFilmFresnelMap } from './libs/ThinFilmFresnelMap.js';
@@ -13,6 +14,7 @@ import { Color, Plane, Raycaster, TextureLoader, Vector2, Vector3 } from 'three'
 import { DiceTourMain } from './tours/DiceTourMain.js';
 import { DiceSFX } from './sfx/DiceSFX.js';
 import { DiceSystem } from './DiceSystem.js';
+import { TabletopObject } from './TabletopObject.js';
 import { DiceLibrary } from './engine/DiceLibrary.js';
 import { CustomDiceTerms } from './engine/CustomDiceTerms.js';
 import { PendingThrowManager } from './interaction/PendingThrowManager.js';
@@ -417,7 +419,12 @@ export class Dice3D {
             "Utils": Utils,
             "DiceColors": DiceColors,
             "TEXTURELIST": TEXTURELIST,
-            "COLORSETS": COLORSETS
+            "COLORSETS": COLORSETS,
+            "DiceSystem": DiceSystem,
+            "DiceMaterial": DiceMaterial,
+            "DiceLabelInk": DiceLabelInk,
+            "DiceSFX": DiceSFX,
+            "TabletopObject": TabletopObject
         };
 
         this._iridescenceLookUp = null;
@@ -697,6 +704,7 @@ export class Dice3D {
 
         this.box.clearScene();
         oldBox.physicsWorker.terminate();
+        for (const material of Object.values(this.DiceFactory.baseMaterialCache)) ShaderUtils.freeSettingPictures(material);
         this._buildCanvas();
         this._buildDiceBox();
         this.box.debugMode = oldBox.debugMode;
@@ -1088,7 +1096,7 @@ export class Dice3D {
 
     /**
      * Get the display quality of this client
-     * @returns {Object} `{ imageQuality, bumpMapping, shadowQuality, glow, antialiasing, useHighDPI, advancedGlass, persistentDiceOutlines, temporary, automatic }`.
+     * @returns {Object} `{ imageQuality, bumpMapping, shadowQuality, glow, antialiasing, useHighDPI, advancedGlass, temporary, automatic }`.
      *   imageQuality is the Image Quality of the player's settings, or the one used on this computer when the player selected Automatic. While a quality of setQuality is used, it is "low", "medium" or "high" when the values are the ones of that preset, "custom" otherwise.
      *   temporary is true while a quality of setQuality is used
      *   automatic is true when the player selected Automatic

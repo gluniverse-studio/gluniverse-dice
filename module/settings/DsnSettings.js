@@ -29,7 +29,6 @@ export class DsnSettings {
             useHighDPI: quality.useHighDPI,
             antialiasing: quality.antialiasing,
             glow: quality.glow,
-            persistentDiceOutlines: quality.persistentDiceOutlines,
             advancedGlass: quality.advancedGlass,
             ambiance: "foyer_1k",
             showOthersSFX: true,
@@ -44,7 +43,7 @@ export class DsnSettings {
         };
     }
 
-    static QUALITY_KEYS = ["bumpMapping", "shadowQuality", "glow", "antialiasing", "useHighDPI", "advancedGlass", "persistentDiceOutlines"];
+    static QUALITY_KEYS = ["bumpMapping", "shadowQuality", "glow", "antialiasing", "useHighDPI", "advancedGlass"];
 
     static AUTO_LEVELS = ["low", "medium", "high"];
 
@@ -110,14 +109,14 @@ export class DsnSettings {
     static qualityPreset(name) {
         switch (name) {
             case "low":
-                return { bumpMapping: false, shadowQuality: "low", glow: false, antialiasing: "none", useHighDPI: false, persistentDiceOutlines: false, advancedGlass: false };
+                return { bumpMapping: false, shadowQuality: "low", glow: false, antialiasing: "none", useHighDPI: false, advancedGlass: false };
             case "medium":
-                return { bumpMapping: true, shadowQuality: "medium", glow: false, antialiasing: "none", useHighDPI: false, persistentDiceOutlines: false, advancedGlass: false };
+                return { bumpMapping: true, shadowQuality: "medium", glow: false, antialiasing: "none", useHighDPI: false, advancedGlass: false };
             case "high":
                 return {
                     bumpMapping: true, shadowQuality: "high", glow: true,
                     antialiasing: game.canvas.app.renderer.context.webGLVersion === 2 ? "msaa" : "smaa",
-                    useHighDPI: true, persistentDiceOutlines: true, advancedGlass: true
+                    useHighDPI: true, advancedGlass: true
                 };
         }
     }

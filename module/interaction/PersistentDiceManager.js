@@ -31,9 +31,9 @@ export class PersistentDiceManager {
 
 		//callback for persistent dice multiplayer sync (set by Dice3D via DiceBox)
 		this.onPersistentEvent = null;
-		//callback when selection changes (DiceBox updates outline passes)
+		//callback when selection changes (DiceBox updates the outlines)
 		this.onSelectionChanged = null;
-		//callback at end of replayRemoteThrow (DiceBox triggers updateRemoteOutlines)
+		//callback at end of replayRemoteThrow (DiceBox updates the outlines)
 		this.onRemoteThrowReplayed = null;
 		//callback to route persistent throws through the animation queue (set by Dice3D)
 		this.onQueueThrow = null;

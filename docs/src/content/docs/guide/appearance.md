@@ -25,11 +25,9 @@ While no die is open, the title over the fields reads **All dice**. These fields
   - **Paint** - Painted numbers.
   - **Metal** - Metal numbers, in the **Label Color**.
   - **Holographic** - The color of the numbers changes with the view angle.
-  - **Glowing** - The numbers glow in their color, like on the *Thunder* theme.
+  - **Glowing** - Makes the labels glow. You can customize the strength.
 - **Outline Width** - The width of the outline around the numbers. At 0%, the numbers have no outline.
 - **Font** - Select a font for the dice labels. **Theme's font** uses the font of the theme. Dice So Nice! uses Foundry VTT's font system, so any font added via Foundry's Font Manager will be available here. The stamp button next to it, **Numbers relief**, turns the relief of the numbers on (lit) or off.
-
-The relief and the **Glowing** ink only show with **Realistic Lighting**, in the [Display](/foundryvtt-dice-so-nice/guide/performance/#rendering-settings) tab.
 
 ## Picture Lists
 

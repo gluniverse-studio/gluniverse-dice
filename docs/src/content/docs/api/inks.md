@@ -43,6 +43,8 @@ A third argument puts your ink in a group of the list, for example the name of y
 - **view** (`vec3`) the direction of the camera, in view space. `dot(info.normal, info.view)` is 1 when you look straight at the face
 - **time** (`float`) the time in seconds, for [animated inks](#animated-inks)
 
+Your function can also call [`diceLabelOutline()`](/foundryvtt-dice-so-nice/api/shaders/#the-numbers-of-a-die) to detect the labels with their outline included.
+
 For example, this is the default `holographic` ink:
 
 ```glsl
@@ -104,6 +106,16 @@ Hooks.on('diceSoNiceDiceResult', ({ dice, result }) => {
 A die can have several inks, and they are all in the same shader. Prefix the names of your uniforms and of your other functions to avoid conflicts.
 :::
 
+## Settings
+
+An ink can have its own settings. They are added with the same methods as the [System Settings](/foundryvtt-dice-so-nice/api/system-settings/). To read a value in your GLSL, give the setting the `uniform` option, see [Sending a setting to your shader](/foundryvtt-dice-so-nice/api/system-settings/#sending-a-setting-to-your-shader).
+
+In an appearance, the values are in `labelInkSettings`, next to `labelInk`:
+
+```javascript
+roll.dice[0].options.appearance = { labelInk: 'my-module.lava', labelInkSettings: { heat: 1.5, tint: '#33ccff', pattern: 'ui/parchment.jpg' } };
+```
+
 ## After the lighting
 
 (Optional) Your code can also have a `diceInkLight` function. It is called once the numbers are lit, with the color that is about to be drawn. This is useful for numbers that ignore the lights of the scene, for example.
@@ -130,4 +142,4 @@ If the ink of a look is not registered, for example because its package was disa
 
 ## Without Realistic Lighting
 
-The dice use simpler materials: the metalness and the roughness show less, and there is no clearcoat and no glow.
+The dice use simpler materials: the metalness and the roughness show less, and there is no clearcoat. Numbers that glow still light up in their color, but with no halo around them.

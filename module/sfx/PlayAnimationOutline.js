@@ -1,4 +1,5 @@
 import { DiceSFX } from './DiceSFX.js';
+import { DiceOutlines } from '../rendering/DiceOutlines.js';
 
 export class PlayAnimationOutline extends DiceSFX {
     static id = "PlayAnimationOutline";
@@ -8,16 +9,14 @@ export class PlayAnimationOutline extends DiceSFX {
 
     /**@override play */
     async play() {
-        if(!this.box.outlinePass || this.dicemesh.die?._ended)
+        if(this.dicemesh.die?._ended)
             return false;
         //the manager never calls destroy() for this effect, so the die does it when it leaves the board
-        //otherwise the outline pass is still running for nothing
+        //otherwise the outline is still drawn for nothing
         this.dicemesh.die?._holdValues("outline", this, () => null);
-        const outlined = this.box.outlinePass.selectedObjects.filter(obj => obj.die?.onBoard !== false);
-        if (!outlined.includes(this.dicemesh))
-            outlined.push(this.dicemesh);
-        this.box.outlinePass.selectedObjects = outlined;
-        const period = 200 * Math.PI * this.box.outlinePass.pulsePeriod;
+        this.box.outlines.effects.add(this.dicemesh);
+        this.box.outlines.update();
+        const period = 200 * Math.PI * DiceOutlines.KINDS.selected.pulse;
         const now = performance.now();
         const end = (Math.ceil(now / period + PlayAnimationOutline.pulses - 1) + 0.5) * period;
         this.timeout = setTimeout(() => {
@@ -29,7 +28,8 @@ export class PlayAnimationOutline extends DiceSFX {
     destroy(){
         clearTimeout(this.timeout);
         this.dicemesh.die?._releaseValues("outline", this);
-        this.box.outlinePass.selectedObjects = this.box.outlinePass.selectedObjects.filter(obj => obj != this.dicemesh || this.box._highlightedSelectionMeshes.has(obj));
+        this.box.outlines.effects.delete(this.dicemesh);
+        this.box.outlines.update();
         this.destroyed = true;
     }
 }

@@ -71,11 +71,13 @@ export class BoardDie {
 			material: drawn.material,
 			labelInk: drawn.labelInk,
 			font: drawn.font,
-			materialSettings: { ...drawn.materialSettings }
+			materialSettings: { ...drawn.materialSettings },
+			labelInkSettings: { ...drawn.labelInkSettings }
 		});
 		if (drawn.libraryDieId) {
 			look.libraryDieId = drawn.libraryDieId;
 			look.libraryDieOwner = drawn.libraryDieOwner;
+			look.colorset = "custom";
 		}
 		return look;
 	}

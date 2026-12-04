@@ -47,6 +47,7 @@ export class DiceFactory {
 
 	//static: the factory is rebuilt, but the images are only loaded once, by addMaterial
 	static materialImages = new Map();
+	static _pictureWaits = new Map();
 
 	static painter = DicePainter;
 
@@ -577,10 +578,16 @@ export class DiceFactory {
 
 	async preloadPresets(waitForLoad = true, userID = null, config = {}, documentUuid = null){
 		let activePresets = [];
+		const settingOwners = [];
+		const collectSettings = (appearance) => {
+			if(!appearance) return;
+			settingOwners.push([this.systems.get(appearance.system), appearance.systemSettings], [DiceLabelInk.inks.get(appearance.labelInk), appearance.labelInkSettings], [DiceMaterial.materials.get(appearance.material), appearance.materialSettings]);
+		};
 		const collectFromScope = (scope) => {
 			if(!scope || typeof scope !== "object") return;
 			for(const dieType in scope){
 				if(!scope.hasOwnProperty(dieType)) continue;
+				collectSettings(scope[dieType]);
 				const system = scope[dieType]?.system;
 				if(!system) continue;
 				if(dieType != "global")
@@ -607,6 +614,7 @@ export class DiceFactory {
 			if(!foundry.utils.isEmpty(appearance)){
 				for (let scope in appearance) {
 					if (appearance.hasOwnProperty(scope)) {
+						collectSettings(appearance[scope]);
 						if(scope != "global")
 							activePresets.push(this.getPresetBySystem(scope, appearance[scope].system));
 						else if(this.systems.has(appearance[scope].system)){
@@ -626,6 +634,7 @@ export class DiceFactory {
 			appearance = foundry.utils.duplicate(appearance);
 			for (let scope in appearance) {
 				if (!appearance.hasOwnProperty(scope)) continue;
+				collectSettings(appearance[scope]);
 				if (scope != "global")
 					activePresets.push(this.getPresetBySystem(scope, appearance[scope].system));
 				else if (appearance[scope].system && this.systems.has(appearance[scope].system)) {
@@ -663,6 +672,9 @@ export class DiceFactory {
 				}
 			}
 		});
+		const pictures = this._loadSettingPictures(settingOwners);
+		if(pictures)
+			promiseArray.push(pictures);
 
 		if(waitForLoad)
 			await Promise.all(promiseArray);
@@ -1016,6 +1028,37 @@ export class DiceFactory {
 		return taken;
 	}
 
+	_settingOwners(appearance, materialData) {
+		const owners = [[this.systems.get(appearance.system), appearance.systemSettings], [DiceLabelInk.inks.get(materialData.labelInk), materialData.labelInkSettings]];
+		if(!foundry.utils.isEmpty(materialData.materialSettings))
+			owners.push([DiceMaterial.materials.get(materialData.material), materialData.materialSettings]);
+		for(const override of Object.values(materialData.perFaceOverrides ?? {}))
+			owners.push([DiceLabelInk.inks.get(override.labelInk), null]);
+		return owners;
+	}
+
+	_loadSettingPictures(owners) {
+		const waits = new Set();
+		for(const [owner, values] of owners) {
+			for(const setting of owner?.settings ?? []) {
+				const path = values?.[setting.id] ?? setting.defaultValue;
+				if(setting.type == DiceSystem.SETTING_TYPE.FILE && setting.uniform && path && !DiceLibrary.getLoadedImage(path))
+					waits.add(DiceFactory._pictureWait(path));
+			}
+		}
+		waits.delete(true);
+		return waits.size ? Promise.all(waits) : null;
+	}
+
+	static _pictureWait(path) {
+		if(!DiceFactory._pictureWaits.has(path)) {
+			const loaded = DiceLibrary.loadImage(path).catch(() => null);
+			const wait = Promise.race([loaded, new Promise(resolve => setTimeout(resolve, 4500))]);
+			DiceFactory._pictureWaits.set(path, wait.then(() => DiceFactory._pictureWaits.set(path, true)));
+		}
+		return DiceFactory._pictureWaits.get(path);
+	}
+
 	static _disposeTextures(mat){
 		if(mat.map instanceof CanvasTexture)
 			mat.map.dispose();
@@ -1028,6 +1071,7 @@ export class DiceFactory {
 		//chrome/iridescent reuse a height texture for metalnessMap, stored on userData
 		if(mat.userData?.heightMap instanceof CanvasTexture)
 			mat.userData.heightMap.dispose();
+		ShaderUtils.freeSettingPictures(mat);
 		mat.userData?.labelMap?.dispose();
 		const detailNormalMap = mat.userData?.uniforms?.detailNormalMap?.value;
 		if(detailNormalMap instanceof CanvasTexture || detailNormalMap?.isDataTexture)
@@ -1222,6 +1266,10 @@ export class DiceFactory {
 				}
 			});
 
+			const missing = [...materialList].some(uniqueMaterial => !this.baseMaterialCache[scopedTextureCache.type+this.materialKey(type, appearance)+uniqueMaterial.uuid]);
+			const pictures = missing && this._loadSettingPictures([[this.systems.get(appearance.system), appearance.systemSettings]]);
+			if(pictures) await pictures;
+
 			//then we process each material or get the cached one
 			for(let uniqueMaterial of materialList){
 				let material;
@@ -1231,6 +1279,8 @@ export class DiceFactory {
 				} else {
 					material = uniqueMaterial.clone();
 					ShaderUtils.addUniforms(material, this.systems.get(appearance.system));
+					//a 3D model keeps the linear colors of its file, with and without realistic lighting
+					ShaderUtils.addSettingUniforms(material, this.systems.get(appearance.system), appearance.systemSettings, true);
 					material = this.systems.get(appearance.system).processMaterial(type, material, appearance);
 					if(this.realisticLighting) ToksvigPass.applyTo(material, scopedTextureCache.renderer);
 					if(this.realisticLighting && material.isMeshStandardMaterial && material.normalMap && material.metalness > 0)
@@ -1264,6 +1314,8 @@ export class DiceFactory {
 			//the material prepared for this die was disposed since, ex: its library die was saved. Its data can be outdated
 			if(!materialData || !this.baseMaterialCache[cacheKey(materialData)])
 				materialData = this.generateMaterialData(diceobj, appearance, diceLibrary);
+			const pictures = !this.baseMaterialCache[cacheKey(materialData)] && this._loadSettingPictures(this._settingOwners(appearance, materialData));
+			if(pictures) await pictures;
 
 			let baseMaterialCacheString = cacheKey(materialData);
 			let material;
@@ -1274,13 +1326,22 @@ export class DiceFactory {
 				material = this.createMaterial(scopedTextureCache, baseMaterialCacheString, diceobj, materialData, tileSize);
 				const registered = DiceMaterial.materials.get(material.userData.registeredMaterial);
 				ShaderUtils.addUniforms(material, registered, this.systems.get(appearance.system));
+				ShaderUtils.addSettingUniforms(material, registered, materialData.materialSettings, this.realisticLighting);
+				ShaderUtils.addSettingUniforms(material, this.systems.get(appearance.system), appearance.systemSettings, this.realisticLighting);
 				registered?._processMaterial(type, material, appearance);
 				//send to the system for processing
 				material = this.systems.get(appearance.system).processMaterial(type, material, appearance);
 				material.onBeforeCompile = ShaderUtils.applyDiceSoNiceShader;
 			}
-			//only an ink per face reads the face keys: the geometry gets them with the first such die
-			if(material.defines?.DSN_INK_FACES !== undefined && !geom.getAttribute("dsnFaceKey"))
+			//outlines per face or per value of a d4 compile a program of their own, so only a die whose shader can call diceLabelOutline() gets them
+			const outlines = material.userData.labelOutlines;
+			if(outlines && material.defines?.[outlines] === undefined && (material.userData.inks?.some(id => DiceLabelInk.inks.get(id)._uses("diceLabelOutline"))
+				|| DiceMaterial.materials.get(material.userData.registeredMaterial)?._registeredBeforeShaderCompileCallbacks.length
+				|| this.systems.get(appearance.system)._registeredBeforeShaderCompileCallbacks.length
+				|| Hooks.events.diceSoNiceShaderOnBeforeCompile?.length))
+				material.defines = { ...material.defines, [outlines]: "" };
+			//only an ink or an outline per face reads the face keys: the geometry gets them with the first such die
+			if((material.defines?.DSN_INK_FACES !== undefined || material.defines?.DSN_LABEL_OUTLINE_FACES !== undefined) && !geom.getAttribute("dsnFaceKey"))
 				geom.setAttribute("dsnFaceKey", new BufferAttribute(mesh.faceKeys(), 1));
 
 			dicemesh = new Mesh(geom, material);
@@ -1289,17 +1350,6 @@ export class DiceFactory {
 				dicemesh.scale.set(s, s, s);
 			}
 
-			//TODO: Find if this entire block is still needed
-			//I think not
-			if (diceobj.color) {
-				dicemesh.material[0].color = new Color(diceobj.color);
-				if(this.realisticLighting)
-					dicemesh.material[0].color.convertLinearToSRGB();
-				//dicemesh.material[0].emissive = new Color(diceobj.color);
-				dicemesh.material[0].emissiveIntensity = diceobj.emissiveIntensity ? diceobj.emissiveIntensity : 1;
-				dicemesh.material[0].needsUpdate = true;
-				console.log("[Dice So Nice][Debug] If you see this message, please report it to the module author <3");
-			}
 			dicemesh.layers.enableAll();
 		}
 
@@ -1432,7 +1482,7 @@ export class DiceFactory {
 		let contextBump = canvasBump?.getContext("2d", {alpha: true}) ?? DicePainter.NOTHING;
 		contextBump.globalAlpha = 0;
 
-		let canvasEmissive = this.realisticLighting ? document.createElement("canvas") : null;
+		let canvasEmissive = this.realisticLighting || ownEmissive ? document.createElement("canvas") : null;
 		let contextEmissive = canvasEmissive?.getContext("2d") ?? DicePainter.NOTHING;
 
 		let canvasLabel = document.createElement("canvas");
@@ -1573,26 +1623,19 @@ export class DiceFactory {
 					mat.normalMap = sobelNormalMap;
 					mat.normalScale = new Vector2(nScale, nScale);
 				}
-
+			} else {
+				//not enumerable: clone() copies userData through JSON, and on a texture JSON makes an array of all its bytes
+				Object.defineProperty(mat.userData, "labelMap", { value: NormalMapPass.labelField(scopedTextureCache.renderer, labelTexture, layout.tileSize, game.dice3d.box.anisotropy), writable: true, configurable: true });
+			}
+			if(this.realisticLighting || ownEmissive) {
 				let emissiveMap = new CanvasTexture(canvasEmissive);
 				if(this.realisticLighting)
 					emissiveMap.colorSpace = SRGBColorSpace;
 				emissiveMap.flipY = false;
 				mat.emissiveMap = emissiveMap;
 
-				if(ownEmissive) {
-					mat.emissiveIntensity = diceobj.emissiveIntensity ? diceobj.emissiveIntensity:1;
-					mat.emissive = new Color(diceobj.emissive);
-				} else if(materialData.emissiveLabels) {
-					mat.emissiveIntensity = 0.7;
-					//the ink shader draws the glow of the labels
-					mat.emissive = new Color(0x000000);
-				} else {
-					mat.emissiveIntensity = diceobj.emissiveIntensity ? diceobj.emissiveIntensity:1;
-					mat.emissive = new Color(diceobj.emissive);
-				}
-				if(this.realisticLighting)
-					mat.emissive.convertLinearToSRGB();
+				mat.emissiveIntensity = diceobj.emissiveIntensity ? diceobj.emissiveIntensity:1;
+				mat.emissive = new Color(diceobj.emissive).convertLinearToSRGB();
 
 				if(materialData.perFaceOverrides) {
 					const baseHasEmissive = !!materialData.baseEmissive || materialData.baseInkGlow;
@@ -1614,12 +1657,7 @@ export class DiceFactory {
 					//d4 per-vertex glow: inner loop already skipped contextEmissive for
 					//non-glow vertices, so canvasEmissive is the selective glow map.
 					const selective = glowFaces.size > 0 && (diceobj.shape == 'd4' || glowFaces.size < shapeFaceCount);
-					if(diceobj.shape == 'd4' && glowFaces.size > 0 && ownEmissive) {
-						mat.userData.emissiveMapFull = emissiveMap;
-						mat.userData.emissiveMapGlow = emissiveMap;
-					} else if(selective && ownEmissive) {
-						mat.userData.emissiveMapFull = emissiveMap;
-
+					if(selective && ownEmissive && diceobj.shape != 'd4') {
 						let canvasGlow = document.createElement("canvas");
 						canvasGlow.width = canvasEmissive.width;
 						canvasGlow.height = canvasEmissive.height;
@@ -1637,11 +1675,7 @@ export class DiceFactory {
 							}
 						}
 
-						let glowMap = new CanvasTexture(canvasGlow);
-						glowMap.colorSpace = SRGBColorSpace;
-						glowMap.flipY = false;
-						mat.userData.emissiveMapGlow = glowMap;
-						mat.emissiveMap = glowMap;
+						emissiveMap.image = canvasGlow;
 					}
 					if(selective) {
 						mat.emissiveIntensity = materialData.baseEmissive ? (diceobj.emissiveIntensity || 1) : 0.7;
@@ -1652,9 +1686,6 @@ export class DiceFactory {
 						}
 					}
 				}
-			} else {
-				//not enumerable: clone() copies userData through JSON, and on a texture JSON makes an array of all its bytes
-				Object.defineProperty(mat.userData, "labelMap", { value: NormalMapPass.labelField(scopedTextureCache.renderer, labelTexture, layout.tileSize, game.dice3d.box.anisotropy), writable: true, configurable: true });
 			}
 		}
 		labelTexture.dispose();
@@ -1703,6 +1734,7 @@ export class DiceFactory {
 		this._applyInk(mat, materialData, faces, scopedTextureCache, diceobj.shape == 'd4', ownEmissive);
 		if(materialSelected.registered && !materialSelected.fallback)
 			mat.userData.registeredMaterial = materialSelected.registered;
+		this._applyLabelOutline(mat, materialData, faces, layout, diceobj.shape == 'd4');
 		const metal = ["metal", "chrome", "iridescent"].includes(shownMaterial) || (mat.userData.registeredMaterial && mat.metalness > 0) || mat.userData.inks?.some(id => DiceLabelInk.inks.get(id)._uses("metalness"));
 		if(this.realisticLighting && mat.isMeshStandardMaterial && metal)
 			mat.defines = { ...mat.defines, DSN_RELIEF_REFLECTION: "" };
@@ -1743,16 +1775,16 @@ export class DiceFactory {
 		//the ink of a slot, 1 if its numbers glow, 1 for a picture
 		const slots = [[null, 0, 0]];
 		const slotOf = new Map();
-		//a lambert material has no highlight: only the color of an ink shows on it
-		const drawn = ink => mat.isMeshStandardMaterial || mat.isMeshPhongMaterial || (mat.isMeshLambertMaterial && ink._uses("color", "diceInkLight"));
+		//a lambert material has no highlight: only the color of an ink shows on it, and its glow without realistic lighting
+		const drawn = (ink, glow) => mat.isMeshStandardMaterial || mat.isMeshPhongMaterial || (mat.isMeshLambertMaterial && (ink._uses("color", "diceInkLight") || (glow && !this.realisticLighting && ink._uses("glow"))));
 		const slot = (id, glow, picture = false) => {
 			if(picture == "pack") return 0;
-			glow = glow && !ownEmissive && this.realisticLighting;
+			glow = glow && !ownEmissive;
 			const key = id + (glow ? "|glow" : "") + (picture ? "|picture" : "");
 			if(!slotOf.has(key)) {
 				let ink = id == materialInk ? null : DiceLabelInk.inks.get(id);
 				//a picture keeps its look, only the clear coat and the glow of its ink show on it
-				if(!ink?.shader || !drawn(ink) || (picture && !ink._uses("clearcoat", "glow")))
+				if(!ink?.shader || !drawn(ink, glow) || (picture && !ink._uses("clearcoat", "glow")))
 					ink = null;
 				const free = (glow || ink) && slots.length < 4;
 				if(free)
@@ -1805,6 +1837,8 @@ export class DiceFactory {
 			//three.js doesn't know the code of the inks, and the defines are in its program key
 			mat.defines.DSN_INK_SET = DiceSystem.generateHash(inks.map(ink => ink.shader).join());
 			ShaderUtils.addUniforms(mat, ...inks);
+			for(const ink of inks)
+				ShaderUtils.addSettingUniforms(mat, ink, ink.id == materialData.labelInk ? materialData.labelInkSettings : null, this.realisticLighting);
 			if(inks.some(ink => ink.animated))
 				mat.userData.animated = true;
 		}
@@ -1829,6 +1863,52 @@ export class DiceFactory {
 		if(inks.some(ink => ink._uses("metalness")) && mat.isMeshPhongMaterial && !mat.envMap && scopedTextureCache.textureCube?.isCubeTexture) {
 			mat.defines.DSN_INK_CUBE = "";
 			mat.userData.uniforms.dsnInkCube = { value: scopedTextureCache.textureCube };
+		}
+	}
+
+	//diceLabelOutline() is diceLabel() plus the half width of the outline stroke, in units of the label field
+	_applyLabelOutline(mat, materialData, faces, layout, d4) {
+		const labelled = faces.filter(face => !face.edge && face.look.faceLabels?.[face.label] !== undefined);
+		if(!labelled.length)
+			return;
+		const band = NormalMapPass._band(layout.tileSize);
+		const size = labelled.reduce((sum, face) => sum + Math.sqrt(face.frame[2] * face.frame[3]), 0) / labelled.length * layout.labelFactor;
+		//the field reads -1 everywhere past its band, so a wider outline stops one texel inside it
+		const offset = (outline, back, width) => outline != "none" && outline != back && width > 0 ? Math.min(2.5 * width * size / 256 / band, 1 - 1 / band) : 0;
+		const isPicture = label => !materialData.isGhost && label?.source instanceof HTMLImageElement;
+		const die = offset(materialData.outline, materialData.background, materialData.outlineWidth ?? 1);
+		const keys = new Array(32).fill(die);
+		let values;
+		if(d4) {
+			const pictures = labelled.every(face => [face.look.faceLabels[face.label]].flat().every(isPicture));
+			values = [1, 2, 3, 4].map(value => {
+				const override = materialData.perFaceOverrides?.[value];
+				return pictures || (!materialData.isGhost && override?.labelImageObj) ? 0 : offset(override?.outline ?? materialData.outline, materialData.background, override?.outlineWidth ?? materialData.outlineWidth ?? 1);
+			});
+		} else {
+			values = labelled.map(face => {
+				const data = face.look.faceMaterialData;
+				const value = isPicture(face.look.faceLabels[face.label]) ? 0 : offset(data.outline, face.look.backcolor, data.outlineWidth ?? 1);
+				if(face.key < keys.length)
+					keys[face.key] = value;
+				return value;
+			});
+		}
+		const differ = values.some(value => value !== values[0]);
+		const value = differ ? die : values[0];
+		if(value) {
+			mat.userData.uniforms ??= {};
+			mat.userData.uniforms.dsnLabelOutline = { value };
+		}
+		if(!differ)
+			return;
+		mat.userData.uniforms ??= {};
+		if(d4) {
+			mat.userData.labelOutlines = "DSN_LABEL_OUTLINE_CORNERS";
+			mat.userData.uniforms.dsnLabelOutlineCorners = { value: new Vector4(...values) };
+		} else {
+			mat.userData.labelOutlines = "DSN_LABEL_OUTLINE_FACES";
+			mat.userData.uniforms.dsnLabelOutlineFaces = { value: [0, 4, 8, 12, 16, 20, 24, 28].map(i => new Vector4(...keys.slice(i, i + 4))) };
 		}
 	}
 
@@ -1971,12 +2051,15 @@ export class DiceFactory {
 		context.globalCompositeOperation = 'source-over';
 		context.textAlign = "center";
 		context.textBaseline = "middle";
+		context.lineJoin = "round";
 
 		contextBump.textAlign = "center";
 		contextBump.textBaseline = "middle";
+		contextBump.lineJoin = "round";
 
 		contextEmissive.textAlign = "center";
 		contextEmissive.textBaseline = "middle";
+		contextEmissive.lineJoin = "round";
 
 		contextLabel.textAlign = "center";
 		contextLabel.textBaseline = "middle";
@@ -2403,10 +2486,12 @@ export class DiceFactory {
 			materialSettings: {...(settings.material ? settings.materialSettings : appearances.global.materialSettings)},
 			textureRelief: settings.textureRelief ?? appearances.global.textureRelief ?? true,
 			labelRelief: settings.labelRelief ?? appearances.global.labelRelief ?? true,
-			labelInk: settings.labelInk ?? appearances.global.labelInk
+			labelInk: settings.labelInk ?? appearances.global.labelInk,
+			labelInkSettings: {...(settings.labelInk != null ? settings.labelInkSettings : appearances.global.labelInkSettings)}
 		};
 		const slotMaterial = appearance.material;
 		const slotInk = appearance.labelInk;
+		const slotInkSettings = appearance.labelInkSettings;
 
 		const pack = this.namedPack(dicetype, appearance.system);
 		let named = pack.namedSystem;
@@ -2444,6 +2529,8 @@ export class DiceFactory {
 		//the colorset changed the material, the saved settings are not for this one
 		if(appearance.material !== slotMaterial)
 			appearance.materialSettings = {};
+		if(appearance.labelInk !== slotInk)
+			appearance.labelInkSettings = {};
 
 		let suppressLibraryDie = false;
 		if(dicenotation){
@@ -2476,6 +2563,7 @@ export class DiceFactory {
 				colorsetData.textureRelief = appearance.textureRelief;
 				colorsetData.labelRelief = appearance.labelRelief;
 				colorsetData.labelInk = slotInk;
+				colorsetData.labelInkSettings = slotInkSettings;
 				appearance = colorsetData;
 			}
 
@@ -2483,6 +2571,7 @@ export class DiceFactory {
 			if(dicenotation.options.appearance){
 				const previousSystem = appearance.system;
 				const previousMaterial = appearance.material;
+				const previousInk = appearance.labelInk;
 				foundry.utils.mergeObject(appearance, dicenotation.options.appearance,{applyOperators:true});
 				if(this.systems.has(dicenotation.options.appearance.system))
 					named = dicenotation.options.appearance.system;
@@ -2505,6 +2594,8 @@ export class DiceFactory {
 						foundry.utils.mergeObject(appearance, dicenotation.options.appearance, {applyOperators:true});
 					}
 				}
+				if(appearance.labelInk !== previousInk && !dicenotation.options.appearance.labelInkSettings)
+					appearance.labelInkSettings = {};
 			}
 			if(dicenotation.options.ghost){
 				appearance.isGhost = true;
@@ -2788,6 +2879,16 @@ export class DiceFactory {
 			cacheExtra += JSON.stringify(materialData.materialSettings);
 		}
 		appearance.materialSettings = materialData.materialSettings;
+
+		materialData.labelInkSettings = {};
+		const inkSettings = DiceLabelInk.inks.get(materialData.labelInk).settings;
+		if(inkSettings.length){
+			const slotSettings = materialData.labelInk === appearance.labelInk && !materialData.libraryDieId ? appearance.labelInkSettings : null;
+			for(const setting of inkSettings)
+				materialData.labelInkSettings[setting.id] = slotSettings?.[setting.id] ?? setting.defaultValue;
+			cacheExtra += JSON.stringify(materialData.labelInkSettings);
+		}
+		appearance.labelInkSettings = materialData.labelInkSettings;
 
 		materialData.mesh = this.resolveMesh(diceobj.shape, appearance)?.name;
 		materialData.cacheString = materialData.mesh+appearance.system+materialData.background+materialData.foreground+materialData.outline+materialData.texture.name+(materialData.texture.composite||'')+materialData.edge+materialData.material+materialData.font+materialData.isGhost+materialData.emissiveLabels+materialData.labelComposite+materialData.backgroundComposite+cacheExtra+(materialData.textureRelief ? "" : "flatTexture")+(materialData.labelRelief ? "" : "flatLabels")+((materialData.outlineWidth ?? 1) != 1 ? "|outline"+Number(materialData.outlineWidth) : "")+(materialData.labelInk != materialInk ? "|ink"+materialData.labelInk : "");

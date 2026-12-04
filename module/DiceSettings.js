@@ -1,4 +1,5 @@
-//settings shared by DiceSystem and DiceMaterial
+import { Color } from 'three';
+
 export class DiceSettings {
 
     //setting scoping is currently useless as there's no good way for the user to set a "local" setting if they are not using this dice set
@@ -27,13 +28,13 @@ export class DiceSettings {
     }
 
     get settings() {
-        const objValues = Object.values(DiceSettings.SETTING_TYPE);
-        return this._settings.filter((setting) => objValues.includes(setting.type));
+        const formatting = Object.values(DiceSettings.SETTING_FORMATING);
+        return this._settings.filter((setting) => !formatting.includes(setting.type));
     }
 
     /**
      * Used by all the addSetting methods below.
-     * @param {string} type - a SETTING_TYPE or SETTING_FORMATING value
+     * @param {string} type - a SETTING_TYPE or SETTING_FORMATING value, or a setting type of a package, see addSetting
      * @param {string|null} id - key of the value in the saved settings. null for a separator or HTML
      * @param {string} name - label in the settings dialog. For HTML, the HTML itself
      * @param {number} scope - a SETTING_SCOPE value, see the note at the top
@@ -42,10 +43,6 @@ export class DiceSettings {
      */
     _createSetting(type, id, name, scope, defaultValue, additionalProperties = {}) {
         //field checks
-        if (!Object.values(DiceSettings.SETTING_TYPE).includes(type) && !Object.values(DiceSettings.SETTING_FORMATING).includes(type)) {
-            throw new Error(`[DiceSystem._createSetting] Invalid setting type: ${type}`);
-        }
-
         if (!Object.values(DiceSettings.SETTING_SCOPE).includes(scope) && !Object.values(DiceSettings.SETTING_SCOPE).includes(scope)) {
             throw new Error(`[DiceSystem._createSetting] Invalid setting scope: ${scope}`);
         }
@@ -89,9 +86,10 @@ export class DiceSettings {
      * @param {string} args.id - key of the value in the saved settings, ex: "glow"
      * @param {string} args.name - label in the settings dialog, can be a localization key
      * @param {boolean} [args.defaultValue=false]
+     * @param {string} [args.uniform] - name of a uniform of your shader that gets the value, 1 or 0: `uniform float name;`
      */
-    addSettingBoolean({ id, name, scope = DiceSettings.SETTING_SCOPE.SHARED, defaultValue = false, showIf }) {
-        this._createSetting("boolean", id, name, scope, defaultValue, { showIf });
+    addSettingBoolean({ id, name, scope = DiceSettings.SETTING_SCOPE.SHARED, defaultValue = false, showIf, uniform }) {
+        this._createSetting("boolean", id, name, scope, defaultValue, { showIf, uniform });
     }
 
     /**
@@ -100,9 +98,10 @@ export class DiceSettings {
      * @param {string} args.id - key of the value in the saved settings
      * @param {string} args.name - label in the settings dialog, can be a localization key
      * @param {string} [args.defaultValue="#ffffff"] - hex code
+     * @param {string} [args.uniform] - name of a uniform of your shader that gets the color, in the color space of the dice colors: `uniform vec3 name;`
      */
-    addSettingColor({ id, name, scope = DiceSettings.SETTING_SCOPE.SHARED, defaultValue = "#ffffff", showIf }) {
-        this._createSetting("color", id, name, scope, defaultValue, { showIf });
+    addSettingColor({ id, name, scope = DiceSettings.SETTING_SCOPE.SHARED, defaultValue = "#ffffff", showIf, uniform }) {
+        this._createSetting("color", id, name, scope, defaultValue, { showIf, uniform });
     }
 
     /**
@@ -114,22 +113,24 @@ export class DiceSettings {
      * @param {number} [args.min=0]
      * @param {number} [args.max=100]
      * @param {number} [args.step=1]
+     * @param {string} [args.uniform] - name of a uniform of your shader that gets the value: `uniform float name;`
      */
-    addSettingRange({ id, name, scope = DiceSettings.SETTING_SCOPE.SHARED, defaultValue = 0, min = 0, max = 100, step = 1, showIf }) {
-        this._createSetting("range", id, name, scope, defaultValue, { min, max, step, showIf });
+    addSettingRange({ id, name, scope = DiceSettings.SETTING_SCOPE.SHARED, defaultValue = 0, min = 0, max = 100, step = 1, showIf, uniform }) {
+        this._createSetting("range", id, name, scope, defaultValue, { min, max, step, showIf, uniform });
     }
 
     /**
-     * A file field.
+     * A picture, picked with the file picker of Foundry. The value is its path.
      * @param {Object} args
      * @param {string} args.id - key of the value in the saved settings
      * @param {string} args.name - label in the settings dialog, can be a localization key
-     * @param {string} [args.defaultValue=""]
+     * @param {string} [args.defaultValue=""] - a path, ex: "ui/parchment.jpg"
+     * @param {string} [args.uniform] - name of a uniform of your shader that gets the picture, white when there is none: `uniform sampler2D name;`
      */
-    addSettingFile({ id, name, scope = DiceSettings.SETTING_SCOPE.SHARED, defaultValue = "", showIf }) {
+    addSettingFile({ id, name, scope = DiceSettings.SETTING_SCOPE.SHARED, defaultValue = "", showIf, uniform }) {
         // Make sure defaultValue is a string)
         defaultValue = defaultValue || "";
-        this._createSetting("file", id, name, scope, defaultValue, { showIf });
+        this._createSetting("file", id, name, scope, defaultValue, { showIf, uniform });
     }
 
     /**
@@ -139,9 +140,10 @@ export class DiceSettings {
      * @param {string} args.name - label in the settings dialog, can be a localization key
      * @param {string|null} [args.defaultValue=null] - one of the keys of options
      * @param {Object} [args.options={}] - { value: label }, ex: { d6: "D6", d20: "D20" }
+     * @param {string} [args.uniform] - name of a uniform of your shader that gets the picked value: `uniform float name;`. The keys of options must then be numbers
      */
-    addSettingSelect({ id, name, scope = DiceSettings.SETTING_SCOPE.SHARED, defaultValue = null, options = {}, showIf }) {
-        this._createSetting("select", id, name, scope, defaultValue, { options, showIf });
+    addSettingSelect({ id, name, scope = DiceSettings.SETTING_SCOPE.SHARED, defaultValue = null, options = {}, showIf, uniform }) {
+        this._createSetting("select", id, name, scope, defaultValue, { options, showIf, uniform });
     }
 
     /**
@@ -155,6 +157,58 @@ export class DiceSettings {
         // Make sure defaultValue is a string
         defaultValue = defaultValue || "";
         this._createSetting("string", id, name, scope, defaultValue, { showIf });
+    }
+
+    /**
+     * A setting of a type of your own. Its line in the settings dialog shows the field your class returns in renderSetting.
+     * Any other field of args is kept on the setting, ex: min and max.
+     * @param {string} type - prefix it with your package id, ex: "my-module.angle"
+     * @param {Object} args
+     * @param {string} args.id - key of the value in the saved settings
+     * @param {string} args.name - label in the settings dialog, can be a localization key
+     * @param {*} [args.defaultValue=null] - a text, a number or a boolean
+     * @param {string} [args.uniform] - name of a uniform of your shader that gets what settingUniform returns
+     */
+    addSetting(type, { id, name, scope = DiceSettings.SETTING_SCOPE.SHARED, defaultValue = null, showIf, uniform, ...more }) {
+        this._createSetting(type, id, name, scope, defaultValue, { ...more, showIf, uniform });
+    }
+
+    /**
+     * Override it to draw the field of a setting type of your own. Add your listeners in activateSetting.
+     * The field must be one form field (input, select, textarea) with the name given, its value a text, a number or a boolean.
+     * Dice So Nice draws the label and the line around it.
+     * @param {Object} setting - the setting as added with addSetting, ex: setting.type, setting.id
+     * @param {Object} input - name: the name of the field, value: its current value, label: the label of the line
+     * @return {string|HTMLElement} the field, as HTML or as an element
+     */
+    renderSetting(setting, input) {
+        return "";
+    }
+
+    /**
+     * Override it to add listeners to the field of a setting type of your own. Called once for each line, the first time the settings dialog shows it.
+     * @param {Object} setting - the setting as added with addSetting
+     * @param {HTMLElement} element - the element that contains the field
+     */
+    activateSetting(setting, element) {
+    }
+
+    /**
+     * The value a setting sends to its uniform. Override it for a setting type of your own, call super for the others.
+     * A range or a select gives a number, a checkbox 1 or 0, a color a three.js Color.
+     * @param {Object} setting - the setting as added with addSetting
+     * @param {*} value - the value of the setting for the die
+     * @return {number|Color|Vector2|Vector3|Vector4} the value of the uniform
+     */
+    settingUniform(setting, value) {
+        switch (setting.type) {
+            case DiceSettings.SETTING_TYPE.COLOR:
+                return new Color(value);
+            case DiceSettings.SETTING_TYPE.BOOLEAN:
+                return value ? 1 : 0;
+            default:
+                return Number(value);
+        }
     }
 
     getDefaultSettings() {
@@ -250,8 +304,7 @@ export class DiceSettings {
                     <div class="form-group">
                         <label>${label}</label>
                         <div class="form-fields">
-                            <input type="file" name="${inputName}" value="{{${setting.id}.value}}"
-                                data-edit="${inputName}" data-${setting.id} />
+                            <file-picker type="image" name="${inputName}" value="{{${setting.id}.value}}"></file-picker>
                         </div>
                     </div>
                 `;
@@ -287,6 +340,20 @@ export class DiceSettings {
                 break;
             case DiceSettings.SETTING_FORMATING.HTML:
                 line.content = setting.name;
+                break;
+            default:
+                line.content = `
+                    <div class="form-group">
+                        <label>${label}</label>
+                        <div class="form-fields" data-setting-field="${inputGroup}" data-setting-name="${inputName}" data-setting-value="{{${setting.id}.json}}"></div>
+                    </div>
+                `;
+
+                line.data = {
+                    value,
+                    name,
+                    json: JSON.stringify(value ?? null)
+                };
                 break;
         }
 
