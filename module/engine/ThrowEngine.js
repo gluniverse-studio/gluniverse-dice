@@ -22,6 +22,7 @@ const SPAWN_DROP_VELOCITY = -10 * LEGACY_TO_METERS;
 const COIN_LIFT_VELOCITY = 3000 * LEGACY_TO_METERS;
 const SPAWN_PLANAR_JITTER = 100 * LEGACY_TO_METERS;
 const SPAWN_SPREAD = 0.15;
+const GRAVITY = 9.8 * 800 * LEGACY_TO_METERS;
 
 //owns throw orchestration: vector computation, physics simulation, face swapping,
 //animation buffer replay, ephemeral dice spawning, SFX triggering on throw completion
@@ -166,6 +167,14 @@ export class ThrowEngine {
 					z: 1,
 					a: Math.random()
 				};
+			}
+
+			//from outside a tray, the die flies over the rim: it gets the speed to cross it before it falls on the desk
+			if (outside && !launch.from) {
+				const fall = (velocity.y + Math.sqrt(velocity.y ** 2 + 2 * GRAVITY * pos.y)) / GRAVITY;
+				const reach = (outside + this.diceScene.display.scale) / fall / Math.max(Math.abs(velvec.x), Math.abs(velvec.y));
+				velocity.x += velvec.x * reach;
+				velocity.z += velvec.y * reach;
 			}
 
 			notationVectors.dice[i].vectors = {
