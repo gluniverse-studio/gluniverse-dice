@@ -1,4 +1,5 @@
 import { DsnSettings } from '../settings/DsnSettings.js';
+import { TrayTextures } from '../rendering/TrayTextures.js';
 
 //the part of the board where the dice roll on this screen: a place, a shape, and the look of a tray or nothing
 //rect is in fractions of the board, so the area follows the size of the window. A null rect is the whole board
@@ -13,17 +14,40 @@ export class RollArea {
 
     static SHOW = ["always", "rolls"];
 
+    //rimWidth and radius in CSS pixels, designSize a part of the smaller side of the floor
+    static DEFAULT_TRAY = Object.freeze({
+        surface: "felt", color: "#1f4d36", image: "",
+        rim: "wood", rimColor: "#4a2f1b", rimWidth: 16, radius: 10,
+        design: "none", designImage: "", designColor: "#d8b25a", designSize: 0.55, designOpacity: 0.7
+    });
+
     static shapes = new Map();
+
+    //{ id, name, texture?, roughness, metalness, sounds }: texture as in TrayTextures.texture, sounds an id of SoundManager.impactSounds played when a die hits the rim
+    static rims = new Map();
+
+    //{ id, name, draw?: (ctx, size) in white, src?: a picture used as a stencil }
+    static designs = new Map();
 
     static addShape(shape) {
         if (!shape?.id || RollArea.shapes.has(shape.id)) return;
         RollArea.shapes.set(shape.id, shape);
     }
 
+    static addRim(rim) {
+        if (!rim?.id || RollArea.rims.has(rim.id)) return;
+        RollArea.rims.set(rim.id, rim);
+    }
+
+    static addDesign(design) {
+        if (!design?.id || RollArea.designs.has(design.id)) return;
+        RollArea.designs.set(design.id, design);
+    }
+
     constructor({ rect = null, shape = "rect", tray = null, show = "always" } = {}) {
         this.rect = RollArea.normalizeRect(rect);
         this.shape = RollArea.shapes.has(shape) ? shape : "rect";
-        this.tray = tray ?? null;
+        this.tray = tray ? RollArea.normalizeTray(tray) : null;
         this.show = RollArea.SHOW.includes(show) ? show : "always";
     }
 
@@ -42,6 +66,27 @@ export class RollArea {
         if (mode === "mine") return new RollArea(mine ?? {});
         const table = game.settings.get("dice-so-nice", "tableTray");
         return new RollArea(table ?? {});
+    }
+
+    static normalizeTray(tray) {
+        const t = { ...RollArea.DEFAULT_TRAY, ...tray };
+        const d = RollArea.DEFAULT_TRAY;
+        const color = (value, fallback) => /^#[0-9a-f]{6}$/i.test(value) ? value : fallback;
+        const number = (value, min, max, fallback) => Number.isFinite(Number(value)) ? Math.min(max, Math.max(min, Number(value))) : fallback;
+        return {
+            surface: String(t.surface || d.surface),
+            color: color(t.color, d.color),
+            image: typeof t.image === "string" ? t.image : "",
+            rim: String(t.rim || d.rim),
+            rimColor: color(t.rimColor, d.rimColor),
+            rimWidth: number(t.rimWidth, 0, 48, d.rimWidth),
+            radius: number(t.radius, 0, 80, d.radius),
+            design: String(t.design || d.design),
+            designImage: typeof t.designImage === "string" ? t.designImage : "",
+            designColor: color(t.designColor, d.designColor),
+            designSize: number(t.designSize, 0.15, 1, d.designSize),
+            designOpacity: number(t.designOpacity, 0, 1, d.designOpacity)
+        };
     }
 
     static normalizeRect(rect) {
@@ -103,6 +148,28 @@ export class RollArea {
         return segments;
     }
 
+    //the outline of the area in world units, a rectangle when the shape has none, clockwise on screen
+    static boundary(shapeId, walls) {
+        return RollArea.outline(shapeId, walls) ?? [[walls.left, walls.top], [walls.right, walls.top], [walls.right, walls.bottom], [walls.left, walls.bottom]];
+    }
+
+    //the same convex outline moved outward by distance (inward when negative)
+    static offset(points, distance) {
+        const lines = points.map((a, i) => {
+            const b = points[(i + 1) % points.length];
+            const length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+            const nx = (b[1] - a[1]) / length, nz = -(b[0] - a[0]) / length;
+            return { px: a[0] + nx * distance, pz: a[1] + nz * distance, dx: (b[0] - a[0]) / length, dz: (b[1] - a[1]) / length };
+        });
+        return lines.map((line, i) => {
+            const prev = lines[(i - 1 + lines.length) % lines.length];
+            const cross = prev.dx * line.dz - prev.dz * line.dx;
+            if (Math.abs(cross) < 1e-9) return [line.px, line.pz];
+            const t = ((line.px - prev.px) * line.dz - (line.pz - prev.pz) * line.dx) / cross;
+            return [prev.px + prev.dx * t, prev.pz + prev.dz * t];
+        });
+    }
+
     static polygon(sides, start = 0) {
         return Array.from({ length: sides }, (_, i) => {
             const angle = start + i * 2 * Math.PI / sides;
@@ -123,6 +190,17 @@ export class RollArea {
         await user.update({ "flags.dice-so-nice.settings": update });
     }
 }
+
+const SURFACE_SOUNDS = { felt: "surface.felt", wood: "surface.wood_tray", table: "surface.wood_table", metal: "surface.metal" };
+RollArea.addRim({ id: "plain", name: "DICESONICE.RollAreaRimPlain", roughness: 0.6, metalness: 0, sounds: SURFACE_SOUNDS.table });
+RollArea.addRim({ id: "wood", name: "DICESONICE.RollAreaRimWood", texture: "wood", roughness: 0.55, metalness: 0, sounds: SURFACE_SOUNDS.wood });
+RollArea.addRim({ id: "leather", name: "DICESONICE.RollAreaRimLeather", texture: "leather", roughness: 0.7, metalness: 0, sounds: SURFACE_SOUNDS.felt });
+RollArea.addRim({ id: "stone", name: "DICESONICE.RollAreaRimStone", texture: "stone", roughness: 0.85, metalness: 0, sounds: SURFACE_SOUNDS.table });
+RollArea.addRim({ id: "metal", name: "DICESONICE.RollAreaRimMetal", texture: "brushed", roughness: 0.3, metalness: 0.9, sounds: SURFACE_SOUNDS.metal });
+
+RollArea.addDesign({ id: "none", name: "DICESONICE.RollAreaDesignNone" });
+for (const id of Object.keys(TrayTextures.designs))
+    RollArea.addDesign({ id, name: `DICESONICE.RollAreaDesign${id[0].toUpperCase()}${id.slice(1)}`, draw: TrayTextures.designs[id] });
 
 //outline: a convex polygon in a square from -1 to 1, clockwise on screen, x to the right and y down. No outline: the four walls
 RollArea.addShape({ id: "rect", name: "DICESONICE.RollAreaShapeRect", icon: "fa-regular fa-square" });

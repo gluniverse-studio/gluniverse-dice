@@ -28,6 +28,7 @@ import { LEGACY_TO_METERS } from './engine/SceneConstants.js';
 import { DiePictures } from './rendering/DiePictures.js';
 import { AutoQuality } from './rendering/AutoQuality.js';
 import { RollArea } from './engine/RollArea.js';
+import { RollAreaTray } from './interaction/RollAreaTray.js';
 /**
  * Main class to handle 3D Dice animations.
  */
@@ -390,6 +391,7 @@ export class Dice3D {
         this.persistent = new PersistentDice({ pendingThrows: this.pendingThrows, canvasVisibility, queue: this.queue });
         this.pipeline = new ThrowPipeline({ queue: this.queue, heldRolls: this.heldRolls, pendingThrows: this.pendingThrows });
         this.tabletopObjects = new TabletopObjects({ canvasVisibility });
+        this.rollAreaTray = new RollAreaTray({ canvasVisibility });
         this.pendingThrows.pipeline = this.pipeline;
         this.pendingThrows.persistent = this.persistent;
         this.pictures = new DiePictures({ startup: this._startup, quality: { get: () => this.getQuality(), set: quality => this.setQuality(quality) } });
@@ -595,6 +597,8 @@ export class Dice3D {
         this.pictures.attach(this.box);
         this.autoQuality.attach(this.box);
         this.tabletopObjects.attach(this.box);
+        this.rollAreaTray.area = this.rollArea;
+        this.rollAreaTray.attach(this.box);
     }
 
     _withQuality(config) {
@@ -653,6 +657,7 @@ export class Dice3D {
         if (!this.box) return;
         this.rollArea = RollArea.forUser();
         this.resizePlayArea();
+        this.rollAreaTray.set(this.rollArea);
     }
 
     //Only used after a window resize

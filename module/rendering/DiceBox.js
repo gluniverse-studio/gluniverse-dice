@@ -113,7 +113,7 @@ export class DiceBox {
 	}
 
 	get keepsCanvas() {
-		return this.persistentDiceList.length > 0 || !!this.tabletopObjects?.hasPersistent();
+		return this.persistentDiceList.length > 0 || !!this.tabletopObjects?.hasPersistent() || !!this.rollAreaTray?.keepsCanvas;
 	}
 
 	get diceAnimating() {
@@ -388,6 +388,7 @@ export class DiceBox {
 			this._sendWallSegments();
 		}
 		this.tabletopObjects?.layout();
+		this.rollAreaTray?.layout();
 		this.requestDraw();
 	}
 

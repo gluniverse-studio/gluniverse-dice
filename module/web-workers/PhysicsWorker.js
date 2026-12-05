@@ -38,6 +38,7 @@ class PhysicsWorker {
 
             .operation('updateBarriers', this.updateBarriers.bind(this))
             .operation('setWallSegments', this.setWallSegments.bind(this))
+            .operation('setWallSounds', this.setWallSounds.bind(this))
             .operation('setObjects', this.setObjects.bind(this))
             .operation('removeObjects', this.removeObjects.bind(this))
             .operation('getWorldInfo', this.getWorldInfo.bind(this))
@@ -183,6 +184,11 @@ class PhysicsWorker {
             z: this.wallPlanes.reduce((sum, plane) => sum + plane.az, 0) / count
         } : null;
         for (const [, dice] of this.diceList) dice.wakeUp();
+    }
+
+    //the sounds of the rim of a tray, played when a die hits a wall. null: the table sounds
+    setWallSounds(sounds = null) {
+        this.wallSounds = sounds;
     }
 
     //how far a point is outside the shaped walls, negative inside
@@ -518,7 +524,8 @@ class PhysicsWorker {
         const finalStrength = shouldMute ? 0 : strength;
 
         this.lastSoundType = 'table';
-        return { source: "table", sounds: target.tableSounds, strength: finalStrength };
+        const sounds = this.wallSounds && this.hitKind(body) === "wall" ? this.wallSounds : target.tableSounds;
+        return { source: "table", sounds, strength: finalStrength };
     }
 
     //impact is the speed of the die into what it hits. A d6 edge is 50 units: nothing below min (100 between dice, 50 on the table and on objects), full strength at 28 edges per second

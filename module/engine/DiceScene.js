@@ -649,7 +649,8 @@ export class DiceScene {
 		}
 		this.blobShadows?.setLight(this.light);
 		//without shadows on it, the desk would only draw transparent pixels over the whole screen
-		this.desk.visible = this.dicefactory.shadows;
+		//a tray has its own floor for the shadows
+		this.desk.visible = this.dicefactory.shadows && !this.trayFloor;
 	}
 
 	//set up bloom, gamma correction, and AA post-processing pipeline
