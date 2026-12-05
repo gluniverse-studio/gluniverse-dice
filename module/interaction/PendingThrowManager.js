@@ -74,6 +74,8 @@ export class PendingThrowManager {
 
     openPending(message, rolls = DsnSettings.rollsFromMessage(message)) {
         rolls = rolls.map(roll => {
+            this.pipeline._stampRole(roll);
+            this.pipeline._stampAppearance(roll);
             const context = { roll, user: message.author ?? game.user, users: null, blind: !!message.blind };
             Hooks.callAll("diceSoNiceRollStart", message.id, context);
             return context.dsnRoll || context.roll;

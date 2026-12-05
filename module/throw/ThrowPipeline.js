@@ -122,10 +122,10 @@ export class ThrowPipeline {
             if (scope.options?.type || scope.options?.flavor) {
                 for (const die of scope.dice ?? []) {
                     if (!die.options) die.options = {};
-                    if (!die.options.type && scope.options.type)
-                        die.options.type = scope.options.type;
-                    if (!die.options.flavor && scope.options.flavor)
-                        die.options.flavor = scope.options.flavor;
+                    if (!die.options.type && !die.options.dsnRollType && scope.options.type)
+                        die.options.dsnRollType = scope.options.type;
+                    if (!die.options.flavor && !die.options.dsnRollFlavor && scope.options.flavor)
+                        die.options.dsnRollFlavor = scope.options.flavor;
                 }
             }
         });
