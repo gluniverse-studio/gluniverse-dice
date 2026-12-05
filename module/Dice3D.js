@@ -15,6 +15,7 @@ import { PendingThrowManager } from './interaction/PendingThrowManager.js';
 import { PersistentDice } from './interaction/PersistentDice.js';
 import { AnimationQueue } from './throw/AnimationQueue.js';
 import { ThrowPipeline } from './throw/ThrowPipeline.js';
+import { RollDuration } from './throw/RollDuration.js';
 import { RollRules } from './throw/RollRules.js';
 import { LEGACY_TO_METERS } from './engine/SceneConstants.js';
 /**
@@ -296,8 +297,10 @@ export class Dice3D {
         };
         this.pendingThrows = new PendingThrowManager();
         this.queue = new AnimationQueue({ canvasVisibility, pendingThrows: this.pendingThrows });
+        //this queue is used by users hiding dices to properly delay chat message from others rolls
+        this.heldRolls = new AnimationQueue({ canvasVisibility: { show() {}, hide() {} }, isEnabled: () => !DsnSettings.isPausedByCombat() });
         this.persistent = new PersistentDice({ pendingThrows: this.pendingThrows, canvasVisibility, queue: this.queue });
-        this.pipeline = new ThrowPipeline({ queue: this.queue, pendingThrows: this.pendingThrows });
+        this.pipeline = new ThrowPipeline({ queue: this.queue, heldRolls: this.heldRolls, pendingThrows: this.pendingThrows });
         this.pendingThrows.pipeline = this.pipeline;
         this.pendingThrows.persistent = this.persistent;
 
@@ -469,6 +472,7 @@ export class Dice3D {
         if (config.visibility !== "none") this.box.initialize();
 
         this.queue.attach(this.box);
+        this.heldRolls.attach(RollDuration.timerBox(this.DiceFactory));
         this.persistent.attach(this.box, this.DiceFactory);
         this.pipeline.attach(this.box, this.DiceFactory);
         this.pendingThrows.attach(this.box);
@@ -857,7 +861,7 @@ export class Dice3D {
             });
         }
         return new Promise((resolve, reject) => {
-            if (game.dice3d && DsnSettings.CONFIG().visibility !== "none" && !game.settings.get("dice-so-nice", "immediatelyDisplayChatMessages")) {
+            if (game.dice3d && !game.settings.get("dice-so-nice", "immediatelyDisplayChatMessages")) {
                 const message = game.messages.get(targetMessageId);
                 if (message?._dice3danimating) {
                     buildHook(resolve);
