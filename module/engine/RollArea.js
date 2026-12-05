@@ -1,5 +1,6 @@
 import { DsnSettings } from '../settings/DsnSettings.js';
 import { TrayTextures } from '../rendering/TrayTextures.js';
+import { BARRIERS_SCALE } from './SceneConstants.js';
 
 //the part of the board where the dice roll on this screen: a place, a shape, and the look of a tray or nothing
 //rect is in fractions of the board, so the area follows the size of the window. A null rect is the whole board
@@ -23,7 +24,7 @@ export class RollArea {
 
     static shapes = new Map();
 
-    //{ id, name, texture?, roughness, metalness, sounds }: texture as in TrayTextures.texture, sounds an id of SoundManager.impactSounds played when a die hits the rim
+    //{ id, name, color, texture?, roughness, metalness, sounds }: texture as in TrayTextures.texture, sounds an id of SoundManager.impactSounds played when a die hits the rim
     static rims = new Map();
 
     //{ id, name, draw?: (ctx, size) in white, src?: a picture used as a stencil }
@@ -112,14 +113,16 @@ export class RollArea {
     }
 
     //the margins of the walls, as the sidebar gives them. null for the whole board
+    //the walls are drawn in a bit toward the middle of the board (BARRIERS_SCALE), so the margins make up for it: the walls fall on the rect
     margins(width, height) {
         if (!this.rect) return null;
         const r = RollArea.pixels(this.rect, width, height);
+        const margin = (edge, size) => Math.max(0, ((2 * edge - size) / BARRIERS_SCALE + size) / 2);
         return {
-            top: r.top,
-            left: r.left,
-            right: Math.max(0, width - r.left - r.width),
-            bottom: Math.max(0, height - r.top - r.height)
+            top: margin(r.top, height),
+            left: margin(r.left, width),
+            right: margin(width - r.left - r.width, width),
+            bottom: margin(height - r.top - r.height, height)
         };
     }
 
@@ -192,11 +195,11 @@ export class RollArea {
 }
 
 const SURFACE_SOUNDS = { felt: "surface.felt", wood: "surface.wood_tray", table: "surface.wood_table", metal: "surface.metal" };
-RollArea.addRim({ id: "plain", name: "DICESONICE.RollAreaRimPlain", roughness: 0.6, metalness: 0, sounds: SURFACE_SOUNDS.table });
-RollArea.addRim({ id: "wood", name: "DICESONICE.RollAreaRimWood", texture: "wood", roughness: 0.55, metalness: 0, sounds: SURFACE_SOUNDS.wood });
-RollArea.addRim({ id: "leather", name: "DICESONICE.RollAreaRimLeather", texture: "leather", roughness: 0.7, metalness: 0, sounds: SURFACE_SOUNDS.felt });
-RollArea.addRim({ id: "stone", name: "DICESONICE.RollAreaRimStone", texture: "stone", roughness: 0.85, metalness: 0, sounds: SURFACE_SOUNDS.table });
-RollArea.addRim({ id: "metal", name: "DICESONICE.RollAreaRimMetal", texture: "brushed", roughness: 0.3, metalness: 0.9, sounds: SURFACE_SOUNDS.metal });
+RollArea.addRim({ id: "plain", name: "DICESONICE.RollAreaRimPlain", color: "#3a3532", roughness: 0.6, metalness: 0, sounds: SURFACE_SOUNDS.table });
+RollArea.addRim({ id: "wood", name: "DICESONICE.RollAreaRimWood", color: "#4a2f1b", texture: "wood", roughness: 0.55, metalness: 0, sounds: SURFACE_SOUNDS.wood });
+RollArea.addRim({ id: "leather", name: "DICESONICE.RollAreaRimLeather", color: "#5a3a22", texture: "leather", roughness: 0.7, metalness: 0, sounds: SURFACE_SOUNDS.felt });
+RollArea.addRim({ id: "stone", name: "DICESONICE.RollAreaRimStone", color: "#77736b", texture: "stone", roughness: 0.85, metalness: 0, sounds: SURFACE_SOUNDS.table });
+RollArea.addRim({ id: "metal", name: "DICESONICE.RollAreaRimMetal", color: "#a3a7ab", texture: "brushed", roughness: 0.3, metalness: 0.9, sounds: SURFACE_SOUNDS.metal });
 
 RollArea.addDesign({ id: "none", name: "DICESONICE.RollAreaDesignNone" });
 for (const id of Object.keys(TrayTextures.designs))

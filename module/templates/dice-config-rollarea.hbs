@@ -1,0 +1,144 @@
+<div class="tab {{tab.cssClass}}" data-tab="rollArea" data-group="dsn-main">
+    <div class="settings-list dsn-roll-area">
+        <p class="hint">{{localize "DICESONICE.RollAreaHint"}}</p>
+
+        {{#if isGM}}
+        <div class="form-group">
+            <label>{{localize "DICESONICE.RollAreaTarget"}}</label>
+            <select data-ra="target">
+                {{selectOptions targets selected=target}}
+            </select>
+        </div>
+        {{/if}}
+
+        {{#if isTable}}
+        <div class="form-group">
+            <label>{{localize "DICESONICE.RollAreaTableOn"}}</label>
+            <input type="checkbox" data-ra="tableOn" {{checked tableOn}} />
+        </div>
+        {{else}}
+        <div class="form-group">
+            <label>{{localize "DICESONICE.RollAreaMode"}}</label>
+            <select data-ra="mode">
+                {{selectOptions modes selected=mode}}
+            </select>
+        </div>
+        {{/if}}
+        {{#if modeNote}}<p class="hint">{{modeNote}}</p>{{/if}}
+
+        {{#if editsArea}}
+        <div class="form-group">
+            <label>{{localize "DICESONICE.RollAreaPlace"}}</label>
+            <div class="form-fields">
+                <button type="button" data-ra-place><i class="fa-solid fa-up-down-left-right"></i> {{localize "DICESONICE.RollAreaPlaceButton"}}</button>
+                <button type="button" data-ra-reset><i class="fa-solid fa-rotate-left"></i> {{localize "DICESONICE.RollAreaResetPlace"}}</button>
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label>{{localize "DICESONICE.RollAreaShape"}}</label>
+            <div class="form-fields dsn-roll-area-chips">
+                {{#each shapes}}
+                <label class="dsn-roll-area-chip" data-tooltip="{{name}}">
+                    <input type="radio" name="dsn-roll-area-shape" data-ra="shape" value="{{id}}" {{checked checked}} />
+                    <i class="{{icon}}"></i>
+                </label>
+                {{/each}}
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label>{{localize "DICESONICE.RollAreaTray"}}</label>
+            <input type="checkbox" data-ra="hasTray" {{checked hasTray}} />
+        </div>
+
+        {{#if hasTray}}
+        <div class="form-group">
+            <label>{{localize "DICESONICE.RollAreaShow"}}</label>
+            <select data-ra="show">
+                {{selectOptions shows selected=show}}
+            </select>
+        </div>
+
+        <h4 class="dsn-roll-area-title">{{localize "DICESONICE.RollAreaSurface"}}</h4>
+        <div class="form-group">
+            <label>{{localize "DICESONICE.RollAreaSurfaceType"}}</label>
+            <select data-ra="surface">
+                {{selectOptions surfaces selected=tray.surface}}
+            </select>
+        </div>
+        <div class="form-group">
+            <label>{{localize "DICESONICE.RollAreaColor"}}</label>
+            <color-picker data-ra="color" value="{{tray.color}}"></color-picker>
+        </div>
+        <div class="form-group">
+            <label>{{localize "DICESONICE.RollAreaImage"}}</label>
+            <file-picker type="image" data-ra="image" value="{{tray.image}}"></file-picker>
+        </div>
+
+        <h4 class="dsn-roll-area-title">{{localize "DICESONICE.RollAreaRim"}}</h4>
+        <div class="form-group">
+            <label>{{localize "DICESONICE.RollAreaRimType"}}</label>
+            <select data-ra="rim">
+                {{selectOptions rims selected=tray.rim}}
+            </select>
+        </div>
+        <div class="form-group">
+            <label>{{localize "DICESONICE.RollAreaColor"}}</label>
+            <color-picker data-ra="rimColor" value="{{tray.rimColor}}"></color-picker>
+        </div>
+        <div class="form-group">
+            <label>{{localize "DICESONICE.RollAreaRimWidth"}}</label>
+            <div class="form-fields">
+                <input type="range" data-ra="rimWidth" data-unit="px" value="{{tray.rimWidth}}" min="0" max="48" step="1">
+                <span class="range-value">{{tray.rimWidth}}px</span>
+            </div>
+        </div>
+        {{#if isRect}}
+        <div class="form-group">
+            <label>{{localize "DICESONICE.RollAreaRadius"}}</label>
+            <div class="form-fields">
+                <input type="range" data-ra="radius" data-unit="px" value="{{tray.radius}}" min="0" max="80" step="1">
+                <span class="range-value">{{tray.radius}}px</span>
+            </div>
+        </div>
+        {{/if}}
+
+        <h4 class="dsn-roll-area-title">{{localize "DICESONICE.RollAreaDesign"}}</h4>
+        <div class="form-group">
+            <label>{{localize "DICESONICE.RollAreaDesignType"}}</label>
+            <select data-ra="design">
+                {{selectOptions designs selected=tray.design}}
+            </select>
+        </div>
+        {{#if customDesign}}
+        <div class="form-group">
+            <label>{{localize "DICESONICE.RollAreaImage"}}</label>
+            <file-picker type="image" data-ra="designImage" value="{{tray.designImage}}"></file-picker>
+        </div>
+        <p class="hint">{{localize "DICESONICE.RollAreaDesignStencil"}}</p>
+        {{/if}}
+        {{#if hasDesign}}
+        <div class="form-group">
+            <label>{{localize "DICESONICE.RollAreaColor"}}</label>
+            <color-picker data-ra="designColor" value="{{tray.designColor}}"></color-picker>
+        </div>
+        <div class="form-group">
+            <label>{{localize "DICESONICE.RollAreaDesignSize"}}</label>
+            <div class="form-fields">
+                <input type="range" data-ra="designSize" data-unit="%" value="{{tray.designSize}}" min="0.15" max="1" step="0.05">
+                <span class="range-value">{{designSizePct}}%</span>
+            </div>
+        </div>
+        <div class="form-group">
+            <label>{{localize "DICESONICE.RollAreaDesignOpacity"}}</label>
+            <div class="form-fields">
+                <input type="range" data-ra="designOpacity" data-unit="%" value="{{tray.designOpacity}}" min="0" max="1" step="0.05">
+                <span class="range-value">{{designOpacityPct}}%</span>
+            </div>
+        </div>
+        {{/if}}
+        {{/if}}
+        {{/if}}
+    </div>
+</div>

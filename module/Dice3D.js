@@ -654,9 +654,18 @@ export class Dice3D {
      * Read the roll area of this player again and move the walls to it, without a rebuild
      */
     applyRollArea() {
+        this.previewRollArea(null);
+    }
+
+    /**
+     * Show a roll area on the board for a moment, as the settings window does while it is edited
+     * @param {RollArea|null} area null goes back to the roll area of this player
+     */
+    previewRollArea(area) {
         if (!this.box) return;
-        this.rollArea = RollArea.forUser();
+        this.rollArea = area ?? RollArea.forUser();
         this.resizePlayArea();
+        this.rollAreaTray.preview = !!area;
         this.rollAreaTray.set(this.rollArea);
     }
 

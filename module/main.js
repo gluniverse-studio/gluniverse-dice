@@ -1,7 +1,6 @@
 import { Dice3D } from './Dice3D.js';
 import { DsnSettings } from './settings/DsnSettings.js';
 import { DiceConfig } from './ui/DiceConfig.js';
-import { RollableAreaConfig } from './ui/RollableAreaConfig.js';
 import { DiceRolesConfig } from './ui/DiceRolesConfig.js';
 import { CustomDiceTermConfig } from './ui/CustomDiceTermConfig.js';
 import { DsnSidebarTab } from './ui/DsnSidebarTab.js';
@@ -23,15 +22,6 @@ Hooks.once('init', () => {
         hint: "DICESONICE.configHint",
         icon: "fas fa-dice-d20",
         type: DiceConfig,
-        restricted: false
-    });
-
-    game.settings.registerMenu("dice-so-nice", "rollable-area", {
-        name: "DICESONICE.RollableAreaConfig",
-        label: "DICESONICE.RollableAreaConfigTitle",
-        hint: "DICESONICE.RollableAreaConfigHint",
-        icon: "fas fa-crop-alt",
-        type: RollableAreaConfig,
         restricted: false
     });
 

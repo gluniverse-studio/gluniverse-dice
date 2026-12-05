@@ -99,7 +99,8 @@ export class RollAreaTray {
             const outer = this.area.shape === "rect" && tray.radius > 0
                 ? RollAreaTray._roundedRect(walls, rimWidth - bevel, tray.radius * RollAreaTray.PX)
                 : RollAreaTray._shape(RollArea.offset(inner, rimWidth - bevel));
-            outer.holes.push(RollAreaTray._path(RollArea.offset(inner, bevel)));
+            //the bevel moves the sides of the hole out by its size: the inner side of the rim falls on the walls
+            outer.holes.push(RollAreaTray._path(RollArea.offset(inner, -bevel)));
             const rim = new Mesh(new ExtrudeGeometry(outer, { depth: height - bevel, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 3, curveSegments: 12 }), this._rimMaterial(tray));
             rim.rotation.x = -Math.PI / 2;
             rim.castShadow = shadows;

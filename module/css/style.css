@@ -1172,68 +1172,77 @@
     font-weight: normal;
 }
 
-.rollable-area-config {
-    z-index: 10001 !important;
-}
-
-.dice-so-nice.rollable-area {
+/* Roll area: the frame to place it on the board, and its tab */
+.dice-so-nice.dsn-roll-area-frame {
     position: absolute;
-    background: rgba(255, 255, 255, 0.5);
     z-index: 10000;
-    cursor: move;
-}
-
-.dice-so-nice.rollable-area .resizers {
-    width: 100%;
-    height: 100%;
-    border: 4px solid #ff6300;
     box-sizing: border-box;
+    border: 3px solid var(--color-warm-2, #ff6300);
+    background: rgba(255, 255, 255, 0.08);
+    pointer-events: none;
 }
 
-.dice-so-nice.rollable-area .resizers .resizer {
-    width: 20px;
-    height: 20px;
+.dsn-roll-area-frame .dsn-roll-area-move {
+    position: absolute;
+    inset: -12px;
+    border: 12px solid transparent;
+    cursor: move;
+    pointer-events: auto;
+}
+
+.dsn-roll-area-frame .dsn-roll-area-corner {
+    position: absolute;
+    width: 18px;
+    height: 18px;
     border-radius: 50%;
     background: white;
-    border: 4px solid #ff6300;
+    border: 3px solid var(--color-warm-2, #ff6300);
+    pointer-events: auto;
+}
+
+.dsn-roll-area-frame [data-corner="nw"] { left: -11px; top: -11px; cursor: nwse-resize; }
+.dsn-roll-area-frame [data-corner="ne"] { right: -11px; top: -11px; cursor: nesw-resize; }
+.dsn-roll-area-frame [data-corner="sw"] { left: -11px; bottom: -11px; cursor: nesw-resize; }
+.dsn-roll-area-frame [data-corner="se"] { right: -11px; bottom: -11px; cursor: nwse-resize; }
+
+.dsn-roll-area-frame .dsn-roll-area-done {
     position: absolute;
-}
-
-.dice-so-nice.rollable-area .resizers .resizer.nw {
-    left: -8px;
-    top: -8px;
-    cursor: nwse-resize;
-}
-
-.dice-so-nice.rollable-area .resizers .resizer.ne {
-    right: -8px;
-    top: -8px;
-    cursor: nesw-resize;
-}
-
-.dice-so-nice.rollable-area .resizers .resizer.sw {
-    left: -8px;
-    bottom: -8px;
-    cursor: nesw-resize;
-}
-
-.dice-so-nice.rollable-area .resizers .resizer.se {
-    right: -8px;
-    bottom: -8px;
-    cursor: nwse-resize;
-}
-
-.dice-so-nice.rollable-area .resizers .info {
-    position: absolute;
-    top: 50%;
     left: 50%;
-    transform: translate(-50%, -50%);
-    text-align: center;
-    font-size: 30px;
-    color: white;
-    text-transform: uppercase;
-    -webkit-text-stroke: 2px #ff6300;
-    -webkit-text-fill-color: white;
+    bottom: 12px;
+    transform: translateX(-50%);
+    width: auto;
+    pointer-events: auto;
+}
+
+.dice-so-nice .dsn-roll-area .dsn-roll-area-title {
+    margin: 0.5rem 0 0;
+    border-bottom: 1px solid var(--color-border-light-2, currentColor);
+}
+
+.dice-so-nice .dsn-roll-area-chips {
+    gap: 4px;
+    justify-content: flex-start;
+}
+
+.dice-so-nice .dsn-roll-area-chip {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 32px;
+    border-radius: 4px;
+    border: 1px solid var(--color-border, currentColor);
+    cursor: pointer;
+}
+
+.dice-so-nice .dsn-roll-area-chip input {
+    display: none;
+}
+
+.dice-so-nice .dsn-roll-area-chip:has(input:checked) {
+    border-color: var(--color-warm-2, #ff6300);
+    box-shadow: 0 0 4px var(--color-warm-2, #ff6300);
 }
 
 .dsn-hide {
