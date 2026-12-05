@@ -53,6 +53,8 @@ export class DiceFactory {
 
 	static COLOR_FIELDS = ["labelColor", "diceColor", "outlineColor", "edgeColor"];
 	static FA_PRO_FAMILY = '"Font Awesome 7 Pro"';
+	//faces of 128 px look the same as faces of 256 px up to this dice size (baseScale times the pixel ratio)
+	static SMALL_FACES_MAX_SCALE = 0.1;
 	static REACH_FIELDS = ["colorset", "texture", "material", "font", ...DiceFactory.COLOR_FIELDS, "labelInk", "outlineWidth"];
 	static STANDARD_SET = ["d4", "d6", "d8", "d10", "d12", "d20", "d100"];
 
@@ -1199,7 +1201,10 @@ export class DiceFactory {
 
 	async create(scopedTextureCache, type, appearance, diceLibrary = null, tileSize = null, materialData = null) {
 		let diceobj = this.resolvePreset(type, appearance);
-		let scopedScale = (scopedTextureCache.type == "board" || scopedTextureCache.type == "persistent") ? this.baseScale : this.showcaseScale;
+		const onBoard = scopedTextureCache.type == "board" || scopedTextureCache.type == "persistent";
+		let scopedScale = onBoard ? this.baseScale : this.showcaseScale;
+		if(onBoard)
+			tileSize ??= this.baseScale * scopedTextureCache.renderer.getPixelRatio() > DiceFactory.SMALL_FACES_MAX_SCALE ? 256 : 128;
 		if (!diceobj) return null;
 
 		//ensure the resolved preset is fully loaded. preloadPresets only covers presets
@@ -1236,7 +1241,7 @@ export class DiceFactory {
 		}
 
 		// If we're on the board, we also create the shape in the physics worker
-		if(scopedTextureCache.type == "board" || scopedTextureCache.type == "persistent"){
+		if(onBoard){
 			//the worker has no shape data of its own: the full definition travels
 			//with the message so a fresh worker after a rebuild knows every shape
 			await this.physicsWorker.exec("createShape", {

@@ -9,6 +9,7 @@ export class PlayMacro extends DiceSFX {
     static specialEffectName = "DICESONICE.PlayMacro";
     static picture = "modules/dice-so-nice/images/sfx/PlayMacro.webp";
     static PLAY_ONLY_ONCE_PER_MESH = true;
+    static IGNORE_PHOTOSENSITIVE_MODE = true;
 
     /**@override play */
     async play(options){

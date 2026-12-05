@@ -19,6 +19,7 @@ export class NormalMapPass {
 		x: ["blur", "blur", "blur"],
 		y: ["blurInPlace", "blurInPlace", "blur"]
 	};
+	static SMALL_FACE_STEPS = { x: [], y: [] };
 
 	static _filters = {
 		blur: a => a.map((c, i) => (a[Math.max(i - 1, 0)] + 2 * c + a[Math.min(i + 1, a.length - 1)]) * 0.25),
@@ -32,7 +33,7 @@ export class NormalMapPass {
 		slope: a => a.map((c, i) => a[Math.min(i + 1, a.length - 1)] - a[Math.max(i - 1, 0)])
 	};
 
-	//one pass for each renderer: a renderer that draws a material or a texture adds its dispose listener to it, a pass shared by all of them would keep every replaced renderer
+	//passes for each renderer: a renderer that draws a material or a texture adds its dispose listener to it, a pass shared by all of them would keep every replaced renderer
 	static _passes = new WeakMap();
 
 	//the filter is a kernel along x times a kernel along y, with other weights close to the edges because each step clamps there. We find them by filtering a single white pixel
@@ -126,9 +127,9 @@ export class NormalMapPass {
 			return floor( clamp( 0.5 + d / float( 2 * LABEL_BAND ), 0.0, 1.0 ) * 255.0 + 0.5 ) / 255.0;
 		}`;
 
-	static _create() {
-		const x = NormalMapPass._kernels(NormalMapPass.STEPS.x);
-		const y = NormalMapPass._kernels(NormalMapPass.STEPS.y);
+	static _create(steps) {
+		const x = NormalMapPass._kernels(steps.x);
+		const y = NormalMapPass._kernels(steps.y);
 		const width = Math.max(x.taps, y.taps);
 		const rows = [...x.weights, ...y.weights].flat();
 		const data = new Float32Array(width * rows.length);
@@ -229,10 +230,11 @@ export class NormalMapPass {
 		return { quad: new FullScreenQuad(), alongX, labels };
 	}
 
-	static _pass(renderer) {
-		let pass = NormalMapPass._passes.get(renderer);
-		if (!pass) NormalMapPass._passes.set(renderer, pass = NormalMapPass._create());
-		return pass;
+	static _pass(renderer, steps = NormalMapPass.STEPS) {
+		let passes = NormalMapPass._passes.get(renderer);
+		if (!passes) NormalMapPass._passes.set(renderer, passes = new Map());
+		if (!passes.has(steps)) passes.set(steps, NormalMapPass._create(steps));
+		return passes.get(steps);
 	}
 
 	//labelTexture: the labels alone. Their distance goes in the alpha channel, 0.5 on their edge, 0 and 1 a band of texels out and in
@@ -244,7 +246,9 @@ export class NormalMapPass {
 		normalMap.generateMipmaps = true;
 		normalMap.anisotropy = anisotropy;
 		const band = NormalMapPass._band(tileSize);
-		NormalMapPass._whenDrawable(renderer, [bumpTexture, labelTexture], (bump, labels) => NormalMapPass._draw(renderer, bump, labels, band, strength, normalMap));
+		//a texel of a smaller face is wider on the die, so we skip the blurs and lower the strength
+		const steps = tileSize < 256 ? NormalMapPass.SMALL_FACE_STEPS : NormalMapPass.STEPS;
+		NormalMapPass._whenDrawable(renderer, [bumpTexture, labelTexture], (bump, labels) => NormalMapPass._draw(renderer, bump, labels, band, steps, strength * tileSize / 256, normalMap));
 		return normalMap;
 	}
 
@@ -298,8 +302,8 @@ export class NormalMapPass {
 		return edges;
 	}
 
-	static _draw(renderer, bumpTexture, labelTexture, band, strength, normalMap) {
-		const pass = NormalMapPass._pass(renderer);
+	static _draw(renderer, bumpTexture, labelTexture, band, steps, strength, normalMap) {
+		const pass = NormalMapPass._pass(renderer, steps);
 		const labels = pass.labels(band);
 		const { alongY } = labels;
 		const { width, height, data } = normalMap.image;

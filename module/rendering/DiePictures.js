@@ -71,7 +71,8 @@ export class DiePictures {
 		this._waiting = [];
 		this._working = false;
 		this._lists = 0;
-		//while a list is open, one material per shader program is kept (its textures freed): disposing it would build the shader program again for the next tile
+		//three.js removes a shader program when its last material is disposed, and the next picture would compile it again
+		//so we keep one material per program
 		this._programs = new Map();
 		this._gpu = null;
 		this._canvas = null;
@@ -385,7 +386,7 @@ export class DiePictures {
 				gpu.scene.remove(holder);
 			}
 		} finally {
-			this._freeMaterials(factory, renderer, !!job.kind);
+			this._freeMaterials(factory, renderer);
 		}
 		const pixels = await reading;
 		//a lost context reads nothing
@@ -480,8 +481,7 @@ export class DiePictures {
 	}
 
 	//a material of a look can contain tens of MB of textures, a grid of pictures must not keep them
-	_freeMaterials(factory, renderer, list) {
-		if (!list || !this._lists) return factory.disposeCachedMaterials("picture");
+	_freeMaterials(factory, renderer) {
 		for (const material of factory.takeCachedMaterials("picture")) {
 			const program = renderer.properties.get(material).currentProgram?.cacheKey;
 			if (program && !this._programs.has(program)) this._programs.set(program, material);

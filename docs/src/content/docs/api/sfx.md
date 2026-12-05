@@ -104,7 +104,7 @@ On a slow computer, a hit can be shown late. Its effect is skipped when it would
 Keep the effects played on hits short: on a big roll, the dice hit things many times.
 
 ## Triggering a special effect
-You can also pass a fully defined special effect to a roll that will be played regardless of the users' settings.
+You can also pass a fully defined special effect to a roll that will be played regardless of the users' Dice So Nice settings.
 We recommend to system developers to add a setting for users to disable these automated effects if they wish to.
 Note that some special effects may need additional arguments, like when playing a custom sound.
 
@@ -152,6 +152,7 @@ Then, you need to override at least the `init` and `play` methods:
 - `static async init()` runs once, before the effect plays for the first time. Load your assets here.
 - `static picture` is optional: the path of a square picture of your effect, 128 px is enough. Players see it when they pick an effect in their settings. Without it, your effect gets a plain tile.
 - `static group` is optional: the group of your effect in the list, ex: the name of your package. It can be a localization key.
+- `static IGNORE_PHOTOSENSITIVE_MODE` is optional. By default, your effect is not played on a screen where Foundry's Photosensitivity Mode is on. Set it to `true` if your effect draws nothing, ex: a sound.
 - `async play()` runs for each die that triggers the effect. Return `false` if it shows nothing in the end.
 - `render()` is optional. When you add it, it runs every frame until you set `this.destroyed = true`. Dice So Nice! waits for it before hiding the dice, so set it when your effect ends.
 - With `this.enableGC = true`, your `destroy()` method is called when the board is cleared. It is for effects without `render()` that still need cleaning.

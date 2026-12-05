@@ -3519,6 +3519,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         const once = DiceSFXManager.SFX_MODE_CLASS[line.specialEffect]?.PLAY_ONLY_ONCE_PER_MESH;
         this._throwTest(roll, this.getShowcaseAppearance(), [], notation => {
             if (once) for (const die of notation.throws.flatMap(item => item.dice)) if (die.compositeType && die.type !== die.compositeType) delete die.options.sfx;
+            for (const die of notation.throws.flatMap(item => item.dice)) if (die.options.sfx) DiceSFXManager.tried.add(die.options.sfx.options);
         });
     }
 

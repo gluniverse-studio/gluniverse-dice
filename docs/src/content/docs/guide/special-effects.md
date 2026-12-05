@@ -27,6 +27,8 @@ In an open line, **Special effect** shows a picture of the effect. Click it to p
 
 The **Show other players' special effects** checkbox controls whether SFX from other players play on your screen.
 
+With Foundry's **Photosensitivity Mode** on, animations, confetti and effects added by modules don't play on your screen. Sounds and macros still play.
+
 Your game system or a dice module may add default lines. Edit or delete them like any other line.
 
 ## Basic Triggers

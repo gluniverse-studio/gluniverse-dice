@@ -1,6 +1,7 @@
 export class DiceSFX {
     // Whether this SFX should only be played once per logical dice (even if represented by multiple meshes, e.g., percentile dice)
     static PLAY_ONLY_ONCE_PER_MESH = false;
+    static IGNORE_PHOTOSENSITIVE_MODE = false;
     get nameLocalized(){
         return game.i18n.localize(this._name);
     }

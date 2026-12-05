@@ -45,6 +45,7 @@ export const DiceSFXManager = {
     renderQueue : [],
     starting : [],
     garbageCollector : [],
+    tried : new WeakSet(),
     clears : 0,
     GLTFLoader : null,
     TextureLoader: null,
@@ -80,8 +81,13 @@ export const DiceSFXManager = {
         sfxUniqueList.forEach((sfxClassName) => {
             if(sfxClassName.startsWith("PlayConfettiStrength") && (!game.modules.get("celebrate") || !game.modules.get("celebrate").active))
                 return;
+            if(DiceSFXManager._hidden(DiceSFXManager.SFX_MODE_CLASS[sfxClassName]))
+                return;
             DiceSFXManager.addSFXMode(DiceSFXManager.SFX_MODE_CLASS[sfxClassName]);
         });
+    },
+    _hidden : function(sfxClass){
+        return game.settings.get("core", "photosensitiveMode") && !sfxClass?.IGNORE_PHOTOSENSITIVE_MODE;
     },
     addSFXMode : async function(sfx){
         if(sfx && sfx.id && sfx.specialEffectName && !sfx.initialized){
@@ -93,6 +99,8 @@ export const DiceSFXManager = {
     },
     playSFX : async function(sfx, box, dicemesh, hit = null){
         let id = sfx.specialEffect;
+        if(DiceSFXManager._hidden(DiceSFXManager.SFX_CLASS[id] ?? DiceSFXManager.SFX_MODE_CLASS[id]) && !DiceSFXManager.tried.has(sfx.options))
+            return;
         const moment = sfx.moment ?? "result";
         const clears = DiceSFXManager.clears;
         return new Promise(async (resolve)=>{

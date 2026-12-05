@@ -8,6 +8,7 @@ export class PlaySoundCustom extends DiceSFX {
     static specialEffectName = "DICESONICE.PlaySoundCustom";
     static picture = "modules/dice-so-nice/images/sfx/PlaySoundCustom.webp";
     static PLAY_ONLY_ONCE_PER_MESH = true;
+    static IGNORE_PHOTOSENSITIVE_MODE = true;
 
     /**@override play */
     async play(options){
