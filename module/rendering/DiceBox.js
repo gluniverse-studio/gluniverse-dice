@@ -12,6 +12,7 @@ import { BlobShadows } from '../engine/BlobShadows.js';
 import { Utils } from '../Utils.js';
 import { ShaderUtils } from '../engine/ShaderUtils.js';
 import { DiceOutlines } from './DiceOutlines.js';
+import { RollArea } from '../engine/RollArea.js';
 import Stats from 'stats-gl';
 
 import {
@@ -222,6 +223,9 @@ export class DiceBox {
 					margin: this.display.containerMargin
 				});
 
+				this.rollShape = this.config.dimensions?.shape ?? "rect";
+				this._sendWallSegments();
+
 				this.physicsWorker.off('hit');
 				this.physicsWorker.on('hit', (hit) => {
 					if (hit.sound) this.soundManager.eventCollide(hit.sound);
@@ -380,9 +384,15 @@ export class DiceBox {
 
 		if (this.physicsWorker) {
 			this.physicsWorker.exec('updateBarriers', newDimensions);
+			if (dimensions.shape) this.rollShape = dimensions.shape;
+			this._sendWallSegments();
 		}
 		this.tabletopObjects?.layout();
 		this.requestDraw();
+	}
+
+	_sendWallSegments() {
+		this.physicsWorker.exec('setWallSegments', RollArea.wallSegments(this.rollShape, this.diceScene._areaWalls()));
 	}
 
 	updateScale(scale = 100, autoscale = false) {

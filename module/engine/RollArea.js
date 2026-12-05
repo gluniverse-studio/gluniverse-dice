@@ -78,6 +78,38 @@ export class RollArea {
         };
     }
 
+    //the outline of a shape in the walls of the area, in world units: x to the right, z toward the bottom of the screen
+    static outline(shapeId, walls) {
+        const shape = RollArea.shapes.get(shapeId);
+        if (!shape?.outline) return null;
+        const cx = (walls.left + walls.right) / 2, cz = (walls.top + walls.bottom) / 2;
+        const hw = (walls.right - walls.left) / 2, hh = (walls.bottom - walls.top) / 2;
+        return shape.outline().map(([u, v]) => [cx + u * hw, cz + v * hh]);
+    }
+
+    //the edges of the outline that the four walls don't already cover, each one a wall of its own
+    static wallSegments(shapeId, walls) {
+        const points = RollArea.outline(shapeId, walls);
+        if (!points) return [];
+        const eps = 1e-6;
+        const onBox = ([x1, z1], [x2, z2]) =>
+            (Math.abs(x1 - walls.left) < eps && Math.abs(x2 - walls.left) < eps) || (Math.abs(x1 - walls.right) < eps && Math.abs(x2 - walls.right) < eps)
+            || (Math.abs(z1 - walls.top) < eps && Math.abs(z2 - walls.top) < eps) || (Math.abs(z1 - walls.bottom) < eps && Math.abs(z2 - walls.bottom) < eps);
+        const segments = [];
+        points.forEach((a, i) => {
+            const b = points[(i + 1) % points.length];
+            if (!onBox(a, b)) segments.push({ x1: a[0], z1: a[1], x2: b[0], z2: b[1] });
+        });
+        return segments;
+    }
+
+    static polygon(sides, start = 0) {
+        return Array.from({ length: sides }, (_, i) => {
+            const angle = start + i * 2 * Math.PI / sides;
+            return [Math.cos(angle), Math.sin(angle)];
+        });
+    }
+
     //a Rollable Area saved in pixels before 6.6 becomes the player's own area, in fractions of this window
     static async migrateLegacy(user = game.user) {
         const settings = user.getFlag("dice-so-nice", "settings");
@@ -92,4 +124,8 @@ export class RollArea {
     }
 }
 
-RollArea.addShape({ id: "rect", name: "DICESONICE.RollAreaShapeRect" });
+//outline: a convex polygon in a square from -1 to 1, clockwise on screen, x to the right and y down. No outline: the four walls
+RollArea.addShape({ id: "rect", name: "DICESONICE.RollAreaShapeRect", icon: "fa-regular fa-square" });
+RollArea.addShape({ id: "round", name: "DICESONICE.RollAreaShapeRound", icon: "fa-regular fa-circle", outline: () => RollArea.polygon(24) });
+RollArea.addShape({ id: "hexagon", name: "DICESONICE.RollAreaShapeHexagon", icon: "fa-solid fa-hexagon", outline: () => [[-1, 0], [-0.5, -1], [0.5, -1], [1, 0], [0.5, 1], [-0.5, 1]] });
+RollArea.addShape({ id: "octagon", name: "DICESONICE.RollAreaShapeOctagon", icon: "fa-solid fa-octagon", outline: () => [[-0.5, -1], [0.5, -1], [1, -0.5], [1, 0.5], [0.5, 1], [-0.5, 1], [-1, 0.5], [-1, -0.5]] });

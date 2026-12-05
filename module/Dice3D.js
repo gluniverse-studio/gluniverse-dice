@@ -613,6 +613,7 @@ export class Dice3D {
             }
         };
 
+        dimensions.shape = rollArea?.shape ?? "rect";
         const margin = rollArea?.margins(dimensions.width, dimensions.height);
         if (margin) {
             dimensions.margin = margin;
