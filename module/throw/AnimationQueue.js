@@ -5,9 +5,10 @@ import { DiceNotation } from '../DiceNotation.js';
 //serializes the 3d animations: accumulates the queued rolls into batches and plays them one after the other
 export class AnimationQueue {
 
-    constructor({ canvasVisibility, pendingThrows }) {
+    constructor({ canvasVisibility, pendingThrows, isEnabled = () => DsnSettings.isEnabled() }) {
         this.canvasVisibility = canvasVisibility;
         this.pendingThrows = pendingThrows;
+        this.isEnabled = isEnabled;
         this.box = null;
 
         this.queue = [];
@@ -110,7 +111,7 @@ export class AnimationQueue {
 
         this.nextAnimation = new Accumulator(timing, async (items) => {
             const overloaded = this.queue.length >= 10;
-            if (!DsnSettings.isEnabled() || (overloaded && !items.some(i => i.type === "persistent"))) {
+            if (!this.isEnabled() || (overloaded && !items.some(i => i.type === "persistent"))) {
                 this._settleDroppedBinds(items);
                 items.forEach(item => item.resolve(false));
                 if (this.box.inputHandler) this.box.inputHandler.clearPendingThrowDice();

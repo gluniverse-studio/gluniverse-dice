@@ -164,6 +164,13 @@ export class DiceNotation {
 		dsnDie.options = foundry.utils.duplicate(fvttDie.options);
 		foundry.utils.mergeObject(dsnDie.options, options);
 
+		if (!dsnDie.options.type && dsnDie.options.dsnRollType)
+			dsnDie.options.type = dsnDie.options.dsnRollType;
+		if (!dsnDie.options.flavor && dsnDie.options.dsnRollFlavor)
+			dsnDie.options.flavor = dsnDie.options.dsnRollFlavor;
+		delete dsnDie.options.dsnRollType;
+		delete dsnDie.options.dsnRollFlavor;
+
 		if (typeof dsnDie.options.flavor === "string" && dsnDie.options.flavor.startsWith("die:")) {
 			const remainder = dsnDie.options.flavor.slice(4);
 			const colonIdx = remainder.indexOf(":");
