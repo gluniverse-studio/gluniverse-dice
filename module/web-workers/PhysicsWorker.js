@@ -9,8 +9,8 @@ const METERS_TO_LEGACY = 1 / LEGACY_TO_METERS;
 
 const DEBUG_SIMULATION_PERF = false;
 
-//the walls of a shaped roll area are in their own collision group, so the dice of a new throw can pass them until they are inside
-const SHAPED_WALL_GROUP = 4;
+//the walls are in their own collision group, so a die of a new throw that starts outside the roll area can pass them until it is inside
+const WALL_GROUP = 4;
 //a die that came to rest outside the shape is pushed in after this many steps, never one still flying in
 const HERD_AFTER_STEPS = 60;
 
@@ -135,6 +135,7 @@ class PhysicsWorker {
             const barrier = new Body({ allowSleep: false, mass: 0, shape: new Plane(), material: this.barrier_body_material });
             barrier.quaternion.setFromAxisAngle(axis, angle);
             barrier.position.copy(position);
+            barrier.collisionFilterGroup = WALL_GROUP;
             this.world.addBody(barrier);
             this.barriers.push(barrier);
         }
@@ -157,10 +158,17 @@ class PhysicsWorker {
     }
 
     //the walls of a roll area that is not a rectangle: one thin box along each edge, its inner face on the edge
-    setWallSegments(segments = []) {
+    //outline: the whole outline of the roll area, to know when a die is inside
+    setWallSegments({ segments = [], outline = [] } = {}) {
         for (const body of this.wallSegments ?? []) this.world.removeBody(body);
         this.wallSegments = [];
         this.wallPlanes = [];
+        outline.forEach(([x1, z1], i) => {
+            const [x2, z2] = outline[(i + 1) % outline.length];
+            const ax = x1 * METERS_TO_LEGACY, az = z1 * METERS_TO_LEGACY;
+            const length = Math.hypot(x2 * METERS_TO_LEGACY - ax, z2 * METERS_TO_LEGACY - az) || 1;
+            this.wallPlanes.push({ ax, az, nx: (z2 * METERS_TO_LEGACY - az) / length, nz: -(x2 * METERS_TO_LEGACY - ax) / length });
+        });
         const thickness = 40, height = 2000;
         for (const { x1, z1, x2, z2 } of segments) {
             const ax = x1 * METERS_TO_LEGACY, az = z1 * METERS_TO_LEGACY, bx = x2 * METERS_TO_LEGACY, bz = z2 * METERS_TO_LEGACY;
@@ -173,10 +181,9 @@ class PhysicsWorker {
             body.addShape(new Box(new Vec3(length / 2 + thickness, height / 2, thickness / 2)));
             body.position.set((ax + bx) / 2 + nx * thickness / 2, 0, (az + bz) / 2 + nz * thickness / 2);
             body.quaternion.setFromAxisAngle(new Vec3(0, 1, 0), -Math.atan2(dz, dx));
-            body.collisionFilterGroup = SHAPED_WALL_GROUP;
+            body.collisionFilterGroup = WALL_GROUP;
             this.world.addBody(body);
             this.wallSegments.push(body);
-            this.wallPlanes.push({ ax, az, nx, nz });
         }
         const count = this.wallPlanes.length;
         this.wallCenter = count ? {
@@ -191,18 +198,18 @@ class PhysicsWorker {
         this.wallSounds = sounds;
     }
 
-    //how far a point is outside the shaped walls, negative inside
+    //how far a point is outside the walls, negative inside
     _outsideShape(x, z) {
         let distance = -Infinity;
         for (const { ax, az, nx, nz } of this.wallPlanes) distance = Math.max(distance, (x - ax) * nx + (z - az) * nz);
         return distance;
     }
 
-    //a die that starts outside the shaped walls goes through them until it is wholly inside
+    //a die that starts outside the walls goes through them until it is wholly inside
     _letIn(body) {
         if (!this.wallPlanes?.length || this._outsideShape(body.position.x, body.position.z) < -body.boundingRadius) return;
         body.entering = true;
-        body.collisionFilterMask = -1 ^ SHAPED_WALL_GROUP;
+        body.collisionFilterMask = -1 ^ WALL_GROUP;
     }
 
     _updateEntering() {

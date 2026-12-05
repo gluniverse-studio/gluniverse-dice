@@ -6,7 +6,7 @@ import { BoardDie } from './BoardDie.js';
 import { DiceScene } from './DiceScene.js';
 import { SoundManager } from './SoundManager.js';
 import { DiceMaterial } from '../DiceMaterial.js';
-import { LEGACY_TO_METERS } from './SceneConstants.js';
+import { LEGACY_TO_METERS, BARRIERS_SCALE } from './SceneConstants.js';
 import { ThrowLaunch } from '../throw/ThrowLaunch.js';
 import {
 	Color,
@@ -99,16 +99,18 @@ export class ThrowEngine {
 			vec.x /= dist;
 			vec.y /= dist;
 
-			let W = this.diceScene.display.innerWidth;
-			let H = this.diceScene.display.innerHeight;
+			//with a tray, the dice start outside its rim and are thrown in, see PhysicsWorker._letIn
+			const outside = this.diceScene.spawnOutside || 0;
+			const W = outside ? this.diceScene.display.innerWidth * BARRIERS_SCALE + outside : this.diceScene.display.innerWidth * 0.9;
+			const H = outside ? this.diceScene.display.innerHeight * BARRIERS_SCALE + outside : this.diceScene.display.innerHeight * 0.9;
 			let pos;
 			if (launch.from) {
 				pos = this._startAround(launch.from, launch.direction, walls);
 			} else {
 				pos = {
-					x: W * (vec.x > 0 ? -1 : 1) * 0.9 + (Math.random() * 2 - 1) * SPAWN_PLANAR_JITTER,
+					x: W * (vec.x > 0 ? -1 : 1) + (Math.random() * 2 - 1) * SPAWN_PLANAR_JITTER,
 					y: Math.random() * SPAWN_HEIGHT_RANGE + SPAWN_HEIGHT_MIN,
-					z: H * (vec.y > 0 ? -1 : 1) * 0.9 + (Math.random() * 2 - 1) * SPAWN_PLANAR_JITTER
+					z: H * (vec.y > 0 ? -1 : 1) + (Math.random() * 2 - 1) * SPAWN_PLANAR_JITTER
 				};
 
 				let projector = Math.abs(vec.x / vec.y);

@@ -64,6 +64,8 @@ export class RollAreaTray {
         box.soundManager.surfaceOverride = tray && SoundManager.surfaces.has(tray.surface) ? tray.surface : null;
         box.physicsWorker?.exec('setWallSounds', tray ? RollArea.rims.get(tray.rim)?.sounds ?? null : null);
         box.diceScene.trayFloor = !!tray;
+        //the dice start this far outside the walls: past the rim, with room for a die
+        box.diceScene.spawnOutside = tray ? tray.rimWidth * RollAreaTray.PX + box.diceScene.display.scale * 1.5 : 0;
         box.diceScene._updateBlobShadows();
         if (tray) this._build(box, tray);
         this._showOrHide(box);

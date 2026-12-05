@@ -393,7 +393,8 @@ export class DiceBox {
 	}
 
 	_sendWallSegments() {
-		this.physicsWorker.exec('setWallSegments', RollArea.wallSegments(this.rollShape, this.diceScene._areaWalls()));
+		const walls = this.diceScene._areaWalls();
+		this.physicsWorker.exec('setWallSegments', { segments: RollArea.wallSegments(this.rollShape, walls), outline: RollArea.boundary(this.rollShape, walls) });
 	}
 
 	updateScale(scale = 100, autoscale = false) {
