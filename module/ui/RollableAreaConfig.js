@@ -1,4 +1,5 @@
 import { DsnSettings } from '../settings/DsnSettings.js';
+import { RollArea } from '../engine/RollArea.js';
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
@@ -53,7 +54,8 @@ export class RollableAreaConfig extends HandlebarsApplicationMixin(ApplicationV2
             <div class="info">${game.i18n.localize("DICESONICE.RollableAreaText")}</div>
         </div>`;
 
-        const rollingArea = DsnSettings.CONFIG().rollingArea || game.dice3d._canvasRect();
+        const rect = game.dice3d.rollArea?.rect;
+        const rollingArea = rect ? RollArea.pixels(rect, window.innerWidth, window.innerHeight - 1) : game.dice3d._canvasRect();
         document.body.append(this.area);
         Object.assign(this.area.style, {
             top: rollingArea.top + "px",
@@ -161,26 +163,26 @@ export class RollableAreaConfig extends HandlebarsApplicationMixin(ApplicationV2
     }
 
     static async _onRestore() {
-        await this.saveSettingsAndReload(false);
+        await this.saveSettings(null);
         await this.close();
     }
 
     async _updateObject() {
         const rect = this.area.getBoundingClientRect();
-        await this.saveSettingsAndReload({
-            top: rect.top,
+        const bodyTop = parseInt(window.getComputedStyle(document.body).top, 10) || 0;
+        await this.saveSettings(RollArea.fractions({
+            top: rect.top - bodyTop,
             left: rect.left,
             width: this.area.offsetWidth,
             height: this.area.offsetHeight
-        });
+        }, window.innerWidth, window.innerHeight - 1));
     }
 
-    async saveSettingsAndReload(rollingArea) {
-        let settings = foundry.utils.mergeObject(DsnSettings.CONFIG(), {
-            rollingArea: rollingArea
-        },{applyOperators:true});
-        await game.user.setFlag('dice-so-nice', 'settings', settings);
-        foundry.applications.settings.SettingsConfig.reloadConfirm();
+    //no reload: the walls move to the new area when the flag changes (updateUser hook)
+    async saveSettings(rect) {
+        const current = DsnSettings.CONFIG().rollArea ?? {};
+        const mine = rect ? { ...(current.mine ?? {}), rect } : null;
+        await game.user.setFlag('dice-so-nice', 'settings', { rollArea: { mode: rect ? "mine" : "table", mine } });
     }
 
     async close(options={}) {

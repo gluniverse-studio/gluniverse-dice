@@ -118,8 +118,8 @@ class PhysicsWorker {
         this.barriersScale = BARRIERS_SCALE;
         //four walls around the desk: +Z, -Z, +X, -X
         const barriersConfig = [
-            { axis: new Vec3(1, 0, 0), angle: Math.PI, position: new Vec3(0, 0, (height - margin.top * 2) * this.barriersScale) },
-            { axis: new Vec3(1, 0, 0), angle: 0, position: new Vec3(0, 0, (-height + margin.bottom * 2) * this.barriersScale) },
+            { axis: new Vec3(1, 0, 0), angle: Math.PI, position: new Vec3(0, 0, (height - margin.bottom * 2) * this.barriersScale) },
+            { axis: new Vec3(1, 0, 0), angle: 0, position: new Vec3(0, 0, (-height + margin.top * 2) * this.barriersScale) },
             { axis: new Vec3(0, 1, 0), angle: -Math.PI / 2, position: new Vec3((width - margin.right * 2) * this.barriersScale, 0, 0) },
             { axis: new Vec3(0, 1, 0), angle: Math.PI / 2, position: new Vec3((-width + margin.left * 2) * this.barriersScale, 0, 0) }
         ];
@@ -143,8 +143,8 @@ class PhysicsWorker {
         const mb = margin.bottom * METERS_TO_LEGACY;
         const mr = margin.right * METERS_TO_LEGACY;
         const ml = margin.left * METERS_TO_LEGACY;
-        this.barriers[0].position.set(0, 0, (h - mt * 2) * this.barriersScale);
-        this.barriers[1].position.set(0, 0, (-h + mb * 2) * this.barriersScale);
+        this.barriers[0].position.set(0, 0, (h - mb * 2) * this.barriersScale);
+        this.barriers[1].position.set(0, 0, (-h + mt * 2) * this.barriersScale);
         this.barriers[2].position.set((w - mr * 2) * this.barriersScale, 0, 0);
         this.barriers[3].position.set((-w + ml * 2) * this.barriersScale, 0, 0);
     }

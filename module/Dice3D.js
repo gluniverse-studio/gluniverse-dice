@@ -27,6 +27,7 @@ import { RollRules } from './throw/RollRules.js';
 import { LEGACY_TO_METERS } from './engine/SceneConstants.js';
 import { DiePictures } from './rendering/DiePictures.js';
 import { AutoQuality } from './rendering/AutoQuality.js';
+import { RollArea } from './engine/RollArea.js';
 /**
  * Main class to handle 3D Dice animations.
  */
@@ -538,13 +539,6 @@ export class Dice3D {
             height: window.innerHeight - 1 - bodyTop
         };
 
-        if(config.rollingArea) {
-            area.width = config.rollingArea.width;
-            area.height = config.rollingArea.height;
-            area.left = config.rollingArea.left;
-            area.top = config.rollingArea.top;
-        }
-
         this.canvas ??= document.createElement("div");
         this.canvas.id = "dice-box-canvas";
         Object.assign(this.canvas.style, { position: "absolute", left: `${area.left}px`, top: `${area.top}px`, pointerEvents: "none" });
@@ -587,7 +581,8 @@ export class Dice3D {
         let config = this._withQuality(DsnSettings.ALL_CONFIG());
         config.boxType = "board";
 
-        config.dimensions = this._computeDimensions(config.rollingArea);
+        this.rollArea = RollArea.forUser();
+        config.dimensions = this._computeDimensions(this.rollArea);
 
         this.box = new DiceBox(this.canvas, this.DiceFactory, config);
         if (config.visibility !== "none") this.box.initialize();
@@ -606,7 +601,7 @@ export class Dice3D {
         return { ...config, ...this._qualityOverride };
     }
 
-    _computeDimensions(rollingArea) {
+    _computeDimensions(rollArea) {
         const dimensions = {
             width: window.innerWidth,
             height: window.innerHeight - 1,
@@ -618,7 +613,10 @@ export class Dice3D {
             }
         };
 
-        if(!rollingArea) {
+        const margin = rollArea?.margins(dimensions.width, dimensions.height);
+        if (margin) {
+            dimensions.margin = margin;
+        } else {
             const sidebarRect = ui.sidebar.element.getBoundingClientRect();
             if (ui.sidebar.expanded) {
                 dimensions.margin.right = Math.ceil(window.innerWidth - sidebarRect.left);
@@ -626,9 +624,6 @@ export class Dice3D {
                 const sidebarContent = ui.sidebar.element.querySelector("#sidebar-content");
                 dimensions.margin.right = Math.ceil(sidebarContent?.getBoundingClientRect().width || sidebarRect.width);
             }
-        } else {
-            dimensions.width = rollingArea.width;
-            dimensions.height = rollingArea.height;
         }
 
         return dimensions;
@@ -646,9 +641,17 @@ export class Dice3D {
     // Resize the play area
     // Only works if the window size hasn't changed
     resizePlayArea() {
-        const config = DsnSettings.CONFIG();
-        const dimensions = this._computeDimensions(config.rollingArea);
+        const dimensions = this._computeDimensions(this.rollArea);
         this.box.updateBoundaries(dimensions);
+    }
+
+    /**
+     * Read the roll area of this player again and move the walls to it, without a rebuild
+     */
+    applyRollArea() {
+        if (!this.box) return;
+        this.rollArea = RollArea.forUser();
+        this.resizePlayArea();
     }
 
     //Only used after a window resize

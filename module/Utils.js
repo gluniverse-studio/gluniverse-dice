@@ -41,7 +41,7 @@ export class Utils {
     }
 
     static DATA_FORMAT_VERSION = "6.5";
-    static RELOAD_REQUIRED_IF_MODIFIED = ["canvasZIndex", "rollingArea", "ambiance", "visibility"];
+    static RELOAD_REQUIRED_IF_MODIFIED = ["canvasZIndex", "ambiance", "visibility"];
 
     /**
      * Check if the user's version is less than a specific target version.

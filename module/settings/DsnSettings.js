@@ -36,7 +36,7 @@ export class DsnSettings {
             muteSoundSecretRolls: false,
             enableFlavorColorset: true,
             skipAnimationOnInactiveTab: false,
-            rollingArea: false,
+            rollArea: { mode: "table", mine: null },
             persistentDiceSpawnLocation: "center",
             interactiveThrowsUser: "default",
             interactiveThrowsAutoSpawn: false

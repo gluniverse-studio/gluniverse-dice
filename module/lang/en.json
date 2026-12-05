@@ -513,6 +513,7 @@
     "DICESONICE.RollableAreaConfigTitle": "Rollable Area Settings",
     "DICESONICE.RollableAreaConfigHint": "Define the portion of the screen that shows the 3D dice animation. This setting won't affect other players.",
     "DICESONICE.RollableAreaText": "Rollable Area",
+    "DICESONICE.RollAreaShapeRect": "Rectangle",
     "DICESONICE.RollableAreaConfigDescription1": "Resize and/or move the area to define the \"Rollable Area\" within which 3D dice animation is shown.",
     "DICESONICE.RollableAreaConfigDescription3": "While having a custom rollable area, resizing the window won't automatically resize the rollable area. You'll have to restore or resize the custom area yourself.",
     "DICESONICE.RollableAreaConfigDescription2": "Press \"Apply\" to save and apply your changes or press \"Restore\" to return to the automatic settings.",

@@ -869,7 +869,7 @@ export class DiceScene {
 		};
 	}
 
-	//same formulas as PhysicsWorker.addBarriers, which pairs the top wall (-Z) with margin.bottom
+	//same formulas as PhysicsWorker.addBarriers. The camera looks down with -Z at the top of the screen
 	_areaWalls() {
 		const width = this.display.containerWidth;
 		const height = this.display.containerHeight;
@@ -877,8 +877,8 @@ export class DiceScene {
 		return {
 			left: (-width + m.left * 2) * BARRIERS_SCALE,
 			right: (width - m.right * 2) * BARRIERS_SCALE,
-			top: (-height + m.bottom * 2) * BARRIERS_SCALE,
-			bottom: (height - m.top * 2) * BARRIERS_SCALE
+			top: (-height + m.top * 2) * BARRIERS_SCALE,
+			bottom: (height - m.bottom * 2) * BARRIERS_SCALE
 		};
 	}
 }

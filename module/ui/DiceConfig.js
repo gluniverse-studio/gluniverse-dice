@@ -3151,7 +3151,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             await game.user.unsetFlag("dice-so-nice", key);
         //no field in this form for these two
         const kept = {};
-        if (currentSettings.rollingArea) kept.rollingArea = currentSettings.rollingArea;
+        if (currentSettings.rollArea?.mode !== "table" || currentSettings.rollArea?.mine) kept.rollArea = currentSettings.rollArea;
         if (currentSettings.protectPersistent) kept.protectPersistent = currentSettings.protectPersistent;
         if (!foundry.utils.isEmpty(kept))
             await game.user.setFlag("dice-so-nice", "settings", kept);
