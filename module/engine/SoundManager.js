@@ -167,10 +167,10 @@ for (const id of ["plastic", "metal", "wood", "coin"])
     SoundManager.addImpactSounds({ id, dice: [], sprites: `dicehit_${id}` });
 
 const BUILTIN_SURFACES = {
-    "felt": ["DICESONICE.SurfaceFelt", { texture: "felt", color: "#1f4d36", roughness: 0.95, metalness: 0 }],
-    "wood_table": ["DICESONICE.SurfaceWoodTable", { texture: "wood", color: "#6b4528", roughness: 0.6, metalness: 0 }],
-    "wood_tray": ["DICESONICE.SurfaceWoodTray", { texture: "wood", color: "#9a6a3c", roughness: 0.5, metalness: 0 }],
-    "metal": ["DICESONICE.SurfaceMetal", { texture: "brushed", color: "#8f969c", roughness: 0.35, metalness: 0.85 }]
+    "felt": ["DICESONICE.SurfaceFelt", { texture: "felt", color: "#1f4d36", roughness: 0.95, metalness: 0, relief: 0.6, sheen: 1, sheenRoughness: 0.6 }],
+    "wood_table": ["DICESONICE.SurfaceWoodTable", { texture: "wood", color: "#6b4528", roughness: 0.6, metalness: 0, relief: 0.5, clearcoat: 0.35, clearcoatRoughness: 0.35 }],
+    "wood_tray": ["DICESONICE.SurfaceWoodTray", { texture: "wood", color: "#9a6a3c", roughness: 0.55, metalness: 0, relief: 0.5, clearcoat: 0.6, clearcoatRoughness: 0.2 }],
+    "metal": ["DICESONICE.SurfaceMetal", { texture: "brushed", color: "#8f969c", roughness: 0.4, metalness: 0.9, relief: 0.3 }]
 };
 //look: how the floor of a tray on this surface is drawn, see RollAreaTray. A surface without a look is drawn plain
 for (const [id, [name, look]] of Object.entries(BUILTIN_SURFACES)) {

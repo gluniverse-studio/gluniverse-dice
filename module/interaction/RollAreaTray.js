@@ -1,4 +1,4 @@
-import { Color, DoubleSide, ExtrudeGeometry, Group, Mesh, MeshStandardMaterial, Path, PlaneGeometry, Shape, ShapeGeometry, SRGBColorSpace, TextureLoader } from 'three';
+import { BufferGeometry, Color, DoubleSide, ExtrudeGeometry, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, Path, PlaneGeometry, Shape, ShapeGeometry, SRGBColorSpace, TextureLoader, Vector2 } from 'three';
 import { RollArea } from '../engine/RollArea.js';
 import { SoundManager } from '../engine/SoundManager.js';
 import { LEGACY_TO_METERS } from '../engine/SceneConstants.js';
@@ -12,6 +12,10 @@ export class RollAreaTray {
 
     //size of a tile of the surface textures, in world units
     static TILE = 0.12;
+
+    //how a fade goes from the outline (0) to its width (1): a contact shadow drops fast, the falloff of the light is slow
+    static SHADOW = [[0, 1], [0.25, 0.5], [0.55, 0.18], [1, 0]];
+    static FALLOFF = [[0, 1], [0.2, 0.62], [0.45, 0.28], [0.75, 0.07], [1, 0]];
 
     constructor({ canvasVisibility }) {
         this.canvasVisibility = canvasVisibility;
@@ -97,6 +101,12 @@ export class RollAreaTray {
         floor.renderOrder = -2;
         this.group.add(floor);
 
+        //the light falls off toward the rim, the floor darkens where it meets the rim, and the tray shades the board under it
+        const soft = scene.display.scale * 1.4;
+        this.group.add(RollAreaTray._fade(inner, -RollAreaTray._inradius(inner) * 0.95, 0.3, -0.00015, RollAreaTray.FALLOFF));
+        this.group.add(RollAreaTray._fade(inner, -soft, 0.55, -0.0001));
+        if (rimWidth > 0) this.group.add(RollAreaTray._fade(RollArea.offset(inner, rimWidth - bevel * 0.5), soft * 1.8, 0.5, -0.0006));
+
         if (rimWidth > 0) {
             const outer = this.area.shape === "rect" && tray.radius > 0
                 ? RollAreaTray._roundedRect(walls, rimWidth - bevel, tray.radius * RollAreaTray.PX)
@@ -125,13 +135,10 @@ export class RollAreaTray {
 
     _floorMaterial(tray, inner) {
         const look = SoundManager.surfaces.get(tray.surface)?.look ?? {};
-        const material = new MeshStandardMaterial({
-            color: new Color(tray.color),
-            roughness: look.roughness ?? 0.8,
-            metalness: look.metalness ?? 0
-        });
+        const material = RollAreaTray._physical(look, tray.color, !tray.image);
         if (tray.image) {
             material.color.set(0xffffff);
+            material.sheenColor?.set(0xffffff).multiplyScalar(0.25);
             this._picture(tray.image, texture => {
                 const xs = inner.map(p => p[0]), zs = inner.map(p => -p[1]);
                 const minX = Math.min(...xs), minY = Math.min(...zs);
@@ -146,19 +153,73 @@ export class RollAreaTray {
                 material.needsUpdate = true;
                 this.readyBox?.requestDraw();
             });
-        } else {
-            const map = TrayTextures.texture(look.texture);
-            if (map) material.map = RollAreaTray._tiled(map);
         }
         return material;
     }
 
+    //a material that looks like the real thing: the relief of its texture, the sheen of a cloth, the varnish of wood
+    static _physical(look, color, textured = true) {
+        const material = new MeshPhysicalMaterial({
+            color: new Color(color),
+            roughness: look.roughness ?? 0.8,
+            metalness: look.metalness ?? 0,
+            sheen: look.sheen ?? 0,
+            sheenRoughness: look.sheenRoughness ?? 0.5,
+            sheenColor: new Color(color).lerp(new Color(0xffffff), 0.35),
+            clearcoat: look.clearcoat ?? 0,
+            clearcoatRoughness: look.clearcoatRoughness ?? 0.3,
+            envMapIntensity: look.metalness > 0.5 ? 1 : 0.55
+        });
+        const map = textured ? TrayTextures.texture(look.texture) : null;
+        if (map) {
+            material.map = RollAreaTray._tiled(map);
+            const normal = TrayTextures.normal(look.texture);
+            if (normal) {
+                material.normalMap = RollAreaTray._tiled(normal);
+                material.normalScale = new Vector2(look.relief ?? 0.5, look.relief ?? 0.5);
+            }
+        }
+        return material;
+    }
+
+    //how far the outline can shrink before it turns inside out: the distance from its center to the nearest edge
+    static _inradius(outline) {
+        const cx = outline.reduce((sum, p) => sum + p[0], 0) / outline.length;
+        const cz = outline.reduce((sum, p) => sum + p[1], 0) / outline.length;
+        return Math.min(...outline.map(([x1, z1], i) => {
+            const [x2, z2] = outline[(i + 1) % outline.length];
+            return Math.abs((x2 - x1) * (z1 - cz) - (x1 - cx) * (z2 - z1)) / (Math.hypot(x2 - x1, z2 - z1) || 1);
+        }));
+    }
+
+    //a band along an outline that fades from black to nothing: inward with a negative width
+    static _fade(outline, width, strength, y, steps = RollAreaTray.SHADOW) {
+        const rings = steps.map(([at]) => RollArea.offset(outline, width * at));
+        const positions = [], colors = [], index = [];
+        const n = outline.length;
+        rings.forEach((ring, r) => ring.forEach(([x, z]) => {
+            positions.push(x, y, z);
+            colors.push(0, 0, 0, strength * steps[r][1]);
+        }));
+        for (let r = 0; r < rings.length - 1; r++) {
+            for (let i = 0; i < n; i++) {
+                const a = r * n + i, b = r * n + (i + 1) % n, c = a + n, d = b + n;
+                index.push(a, b, c, b, d, c);
+            }
+        }
+        const geometry = new BufferGeometry();
+        geometry.setAttribute("position", new Float32BufferAttribute(positions, 3));
+        geometry.setAttribute("color", new Float32BufferAttribute(colors, 4));
+        geometry.setIndex(index);
+        const mesh = new Mesh(geometry, new MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: DoubleSide }));
+        mesh.renderOrder = -1;
+        return mesh;
+    }
+
     _rimMaterial(tray) {
         const rim = RollArea.rims.get(tray.rim) ?? RollArea.rims.get("plain");
-        const material = new MeshStandardMaterial({ color: new Color(tray.rimColor), roughness: rim.roughness ?? 0.6, metalness: rim.metalness ?? 0 });
-        const map = rim.src ? null : TrayTextures.texture(rim.texture);
-        if (map) material.map = RollAreaTray._tiled(map);
-        else if (rim.src) this._picture(rim.src, texture => {
+        const material = RollAreaTray._physical(rim, tray.rimColor, !rim.src);
+        if (rim.src) this._picture(rim.src, texture => {
             material.map = RollAreaTray._tiled(texture);
             material.needsUpdate = true;
             this.readyBox?.requestDraw();

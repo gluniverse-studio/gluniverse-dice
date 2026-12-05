@@ -1,9 +1,9 @@
-import { CanvasTexture, RepeatWrapping, SRGBColorSpace } from 'three';
+import { CanvasTexture, NoColorSpace, RepeatWrapping, SRGBColorSpace } from 'three';
 
 //pictures of the trays, drawn by script: grey textures that tile, tinted by the color of the tray, and white floor designs used as a stencil
 export class TrayTextures {
 
-    static SIZE = 256;
+    static SIZE = 512;
 
     static DESIGN_SIZE = 512;
 
@@ -23,6 +23,41 @@ export class TrayTextures {
             cached.colorSpace = SRGBColorSpace;
             cached.anisotropy = 4;
             TrayTextures._cache.set(key, cached);
+        }
+        return cached;
+    }
+
+    //the relief of a texture, its grey read as a height: a normal map that tiles like it
+    static normal(texture) {
+        const color = TrayTextures.texture(texture);
+        if (!color) return null;
+        const key = `normal:${typeof texture === "function" ? "" : texture}`;
+        let cached = typeof texture === "function" ? null : TrayTextures._cache.get(key);
+        if (!cached) {
+            const size = TrayTextures.SIZE;
+            const source = color.image.getContext("2d").getImageData(0, 0, size, size).data;
+            const height = (x, y) => source[(((x + size) % size) + ((y + size) % size) * size) * 4] / 255;
+            const canvas = TrayTextures._canvas(size);
+            const ctx = canvas.getContext("2d");
+            const image = ctx.createImageData(size, size);
+            for (let y = 0; y < size; y++) {
+                for (let x = 0; x < size; x++) {
+                    const dx = (height(x + 1, y - 1) + 2 * height(x + 1, y) + height(x + 1, y + 1)) - (height(x - 1, y - 1) + 2 * height(x - 1, y) + height(x - 1, y + 1));
+                    const dy = (height(x - 1, y + 1) + 2 * height(x, y + 1) + height(x + 1, y + 1)) - (height(x - 1, y - 1) + 2 * height(x, y - 1) + height(x + 1, y - 1));
+                    const length = Math.hypot(dx, dy, 1);
+                    const i = (x + y * size) * 4;
+                    image.data[i] = (-dx / length * 0.5 + 0.5) * 255;
+                    image.data[i + 1] = (dy / length * 0.5 + 0.5) * 255;
+                    image.data[i + 2] = (1 / length * 0.5 + 0.5) * 255;
+                    image.data[i + 3] = 255;
+                }
+            }
+            ctx.putImageData(image, 0, 0);
+            cached = new CanvasTexture(canvas);
+            cached.wrapS = cached.wrapT = RepeatWrapping;
+            cached.colorSpace = NoColorSpace;
+            cached.anisotropy = 4;
+            if (typeof texture !== "function") TrayTextures._cache.set(key, cached);
         }
         return cached;
     }
@@ -75,6 +110,32 @@ export class TrayTextures {
         return out;
     }
 
+    //cellular noise that tiles: the distance to the nearest point (f1) and to the second nearest (f2), in cells
+    static worley(size, cells, seed = 1) {
+        let random = seed;
+        const next = () => (random = (random * 16807) % 2147483647) / 2147483647;
+        const points = Float32Array.from({ length: cells * cells * 2 }, next);
+        const f1 = new Float32Array(size * size), f2 = new Float32Array(size * size);
+        for (let y = 0; y < size; y++) {
+            const fy = y / size * cells, iy = Math.floor(fy);
+            for (let x = 0; x < size; x++) {
+                const fx = x / size * cells, ix = Math.floor(fx);
+                let d1 = Infinity, d2 = Infinity;
+                for (let j = -1; j <= 1; j++) {
+                    for (let i = -1; i <= 1; i++) {
+                        const cx = ix + i, cy = iy + j;
+                        const k = (((cx % cells) + cells) % cells + (((cy % cells) + cells) % cells) * cells) * 2;
+                        const d = Math.hypot(cx + points[k] - fx, cy + points[k + 1] - fy);
+                        if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
+                    }
+                }
+                f1[x + y * size] = d1;
+                f2[x + y * size] = d2;
+            }
+        }
+        return { f1, f2 };
+    }
+
     static paint(ctx, size, shade) {
         const image = ctx.createImageData(size, size);
         for (let y = 0; y < size; y++) {
@@ -88,34 +149,78 @@ export class TrayTextures {
         ctx.putImageData(image, 0, 0);
     }
 
+    //short loose hairs drawn over the picture, wrapped at its edges so it still tiles
+    static hairs(ctx, size, count, seed, length, light, dark) {
+        let random = seed;
+        const next = () => (random = (random * 16807) % 2147483647) / 2147483647;
+        ctx.lineWidth = 1;
+        for (let n = 0; n < count; n++) {
+            const x = next() * size, y = next() * size, angle = next() * Math.PI * 2, bend = (next() - 0.5) * 1.2;
+            const l = length * (0.4 + next());
+            ctx.strokeStyle = next() > 0.5 ? `rgba(255,255,255,${light})` : `rgba(0,0,0,${dark})`;
+            for (const [ox, oy] of [[0, 0], [-size, 0], [0, -size], [-size, -size]]) {
+                ctx.beginPath();
+                ctx.moveTo(x + ox, y + oy);
+                ctx.quadraticCurveTo(x + ox + Math.cos(angle + bend) * l / 2, y + oy + Math.sin(angle + bend) * l / 2, x + ox + Math.cos(angle) * l, y + oy + Math.sin(angle) * l);
+                ctx.stroke();
+            }
+        }
+    }
+
     static generators = {
         felt: (ctx, size) => {
-            const fine = TrayTextures.noise(size, 64, 2, 7);
-            const soft = TrayTextures.noise(size, 6, 2, 11);
-            TrayTextures.paint(ctx, size, (x, y, i) => 0.82 + fine[i] * 0.12 + soft[i] * 0.06);
+            const fine = TrayTextures.noise(size, 128, 2, 7);
+            const mid = TrayTextures.noise(size, 24, 2, 3);
+            const soft = TrayTextures.noise(size, 4, 3, 11);
+            TrayTextures.paint(ctx, size, (x, y, i) => 0.7 + fine[i] * 0.16 + mid[i] * 0.08 + soft[i] * 0.1);
+            TrayTextures.hairs(ctx, size, 9000, 41, size * 0.025, 0.07, 0.09);
         },
         wood: (ctx, size) => {
-            const warp = TrayTextures.noise(size, 3, 3, 5, 0.5);
-            const grain = TrayTextures.noise(size, 64, 2, 13, 0.06);
+            const planks = 4;
+            const warp = TrayTextures.noise(size, 2, 5, 5, 3);
+            const spacing = TrayTextures.noise(size, 3, 2, 7, 1);
+            const fibers = TrayTextures.noise(size, 2, 4, 13, 64);
+            const fine = TrayTextures.noise(size, 6, 2, 17, 64);
+            const pores = TrayTextures.noise(size, 32, 1, 19, 12);
+            const soft = TrayTextures.noise(size, 2, 3, 23);
+            const tones = [0.04, -0.05, 0.015, -0.02];
             TrayTextures.paint(ctx, size, (x, y, i) => {
-                const ring = 0.5 + 0.5 * Math.sin(2 * Math.PI * (y / size * 6 + warp[i] * 0.9));
-                return 0.74 + ring * 0.1 + grain[i] * 0.16;
+                const along = y / size * planks;
+                const row = Math.floor(along);
+                const seam = Math.min(along - row, row + 1 - along) * size / planks;
+                const ring = y / size * 14 + warp[i] * 0.9 + spacing[i] * 1.5 + row * 0.37;
+                const f = ring - Math.floor(ring);
+                const late = Math.max(0, Math.min(1, (f - 0.7) / 0.22)) ** 2 * (1 - Math.max(0, (f - 0.94) / 0.06));
+                const pore = pores[i] > 0.8 ? (pores[i] - 0.8) * 1.1 : 0;
+                const value = 0.64 + tones[row % planks] + fibers[i] * 0.2 + fine[i] * 0.1 + soft[i] * 0.06 - late * 0.11 - pore;
+                return seam < 1 ? value * 0.45 : seam < 2 ? value * 0.8 : value;
             });
         },
         leather: (ctx, size) => {
-            const cells = TrayTextures.noise(size, 24, 2, 17);
-            const soft = TrayTextures.noise(size, 4, 2, 19);
-            TrayTextures.paint(ctx, size, (x, y, i) => 0.7 + (1 - Math.abs(cells[i] * 2 - 1)) * 0.18 + soft[i] * 0.12);
+            const { f1, f2 } = TrayTextures.worley(size, 48, 17);
+            const soft = TrayTextures.noise(size, 4, 3, 19);
+            const fine = TrayTextures.noise(size, 96, 1, 21);
+            TrayTextures.paint(ctx, size, (x, y, i) => {
+                const crease = Math.min(1, (f2[i] - f1[i]) * 3);
+                return 0.48 + crease * 0.3 + soft[i] * 0.14 + fine[i] * 0.06;
+            });
         },
         stone: (ctx, size) => {
-            const base = TrayTextures.noise(size, 4, 5, 23);
-            const speck = TrayTextures.noise(size, 96, 1, 29);
-            TrayTextures.paint(ctx, size, (x, y, i) => 0.45 + base[i] * 0.45 + (speck[i] > 0.82 ? 0.12 : 0));
+            const base = TrayTextures.noise(size, 3, 6, 23);
+            const veins = TrayTextures.noise(size, 4, 5, 27);
+            const speck = TrayTextures.noise(size, 160, 1, 29);
+            const { f1, f2 } = TrayTextures.worley(size, 6, 31);
+            TrayTextures.paint(ctx, size, (x, y, i) => {
+                const vein = Math.max(0, 1 - Math.abs(veins[i] - 0.5) * 28);
+                const crack = Math.max(0, 1 - (f2[i] - f1[i]) * 18) * 0.12;
+                return 0.5 + base[i] * 0.36 + (speck[i] > 0.8 ? 0.1 : speck[i] < 0.2 ? -0.06 : 0) + vein * 0.18 - crack;
+            });
         },
         brushed: (ctx, size) => {
-            const lines = TrayTextures.noise(size, 1, 2, 31, 96);
-            const soft = TrayTextures.noise(size, 5, 2, 37);
-            TrayTextures.paint(ctx, size, (x, y, i) => 0.78 + lines[i] * 0.14 + soft[i] * 0.08);
+            const lines = TrayTextures.noise(size, 2, 3, 31, 160);
+            const fine = TrayTextures.noise(size, 4, 1, 33, 256);
+            const soft = TrayTextures.noise(size, 3, 3, 37);
+            TrayTextures.paint(ctx, size, (x, y, i) => 0.72 + lines[i] * 0.14 + fine[i] * 0.08 + soft[i] * 0.06);
         }
     };
 

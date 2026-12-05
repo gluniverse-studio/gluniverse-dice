@@ -195,11 +195,11 @@ export class RollArea {
 }
 
 const SURFACE_SOUNDS = { felt: "surface.felt", wood: "surface.wood_tray", table: "surface.wood_table", metal: "surface.metal" };
-RollArea.addRim({ id: "plain", name: "DICESONICE.RollAreaRimPlain", color: "#3a3532", roughness: 0.6, metalness: 0, sounds: SURFACE_SOUNDS.table });
-RollArea.addRim({ id: "wood", name: "DICESONICE.RollAreaRimWood", color: "#4a2f1b", texture: "wood", roughness: 0.55, metalness: 0, sounds: SURFACE_SOUNDS.wood });
-RollArea.addRim({ id: "leather", name: "DICESONICE.RollAreaRimLeather", color: "#5a3a22", texture: "leather", roughness: 0.7, metalness: 0, sounds: SURFACE_SOUNDS.felt });
-RollArea.addRim({ id: "stone", name: "DICESONICE.RollAreaRimStone", color: "#77736b", texture: "stone", roughness: 0.85, metalness: 0, sounds: SURFACE_SOUNDS.table });
-RollArea.addRim({ id: "metal", name: "DICESONICE.RollAreaRimMetal", color: "#a3a7ab", texture: "brushed", roughness: 0.3, metalness: 0.9, sounds: SURFACE_SOUNDS.metal });
+RollArea.addRim({ id: "plain", name: "DICESONICE.RollAreaRimPlain", color: "#3a3532", roughness: 0.5, metalness: 0, clearcoat: 0.4, clearcoatRoughness: 0.3, sounds: SURFACE_SOUNDS.table });
+RollArea.addRim({ id: "wood", name: "DICESONICE.RollAreaRimWood", color: "#4a2f1b", texture: "wood", roughness: 0.55, metalness: 0, relief: 0.6, clearcoat: 0.3, clearcoatRoughness: 0.35, sounds: SURFACE_SOUNDS.wood });
+RollArea.addRim({ id: "leather", name: "DICESONICE.RollAreaRimLeather", color: "#5a3a22", texture: "leather", roughness: 0.65, metalness: 0, relief: 1.2, sheen: 0.4, sheenRoughness: 0.5, sounds: SURFACE_SOUNDS.felt });
+RollArea.addRim({ id: "stone", name: "DICESONICE.RollAreaRimStone", color: "#77736b", texture: "stone", roughness: 0.8, metalness: 0, relief: 0.8, sounds: SURFACE_SOUNDS.table });
+RollArea.addRim({ id: "metal", name: "DICESONICE.RollAreaRimMetal", color: "#a3a7ab", texture: "brushed", roughness: 0.32, metalness: 0.95, relief: 0.3, sounds: SURFACE_SOUNDS.metal });
 
 RollArea.addDesign({ id: "none", name: "DICESONICE.RollAreaDesignNone" });
 for (const id of Object.keys(TrayTextures.designs))
