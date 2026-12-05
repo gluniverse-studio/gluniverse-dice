@@ -101,6 +101,10 @@ export class RollAreaTab {
             ev.preventDefault();
             this.place();
         });
+        element.querySelector("[data-ra-window]")?.addEventListener("click", ev => {
+            ev.preventDefault();
+            game.dice3d.openRollAreaWindow();
+        });
         element.querySelector("[data-ra-reset]")?.addEventListener("click", ev => {
             ev.preventDefault();
             this._write({ rect: { ...RollArea.DEFAULT_RECT } });

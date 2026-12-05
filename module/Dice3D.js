@@ -29,6 +29,7 @@ import { DiePictures } from './rendering/DiePictures.js';
 import { AutoQuality } from './rendering/AutoQuality.js';
 import { RollArea } from './engine/RollArea.js';
 import { RollAreaTray } from './interaction/RollAreaTray.js';
+import { RollAreaWindow } from './ui/RollAreaWindow.js';
 /**
  * Main class to handle 3D Dice animations.
  */
@@ -543,6 +544,14 @@ export class Dice3D {
 
         this.canvas ??= document.createElement("div");
         this.canvas.id = "dice-box-canvas";
+        //in the window of the roll area, the 3D layer fills it
+        if (this.host) {
+            Object.assign(this.canvas.style, { position: "absolute", left: "0px", top: "0px", pointerEvents: "none", zIndex: 0 });
+            this.host.element.append(this.canvas);
+            this.canvas.style.width = this.host.element.clientWidth + 'px';
+            this.canvas.style.height = this.host.element.clientHeight + 'px';
+            return;
+        }
         Object.assign(this.canvas.style, { position: "absolute", left: `${area.left}px`, top: `${area.top}px`, pointerEvents: "none" });
         if (config.canvasZIndex === "over") {
             this.canvas.style.zIndex = 1000;
@@ -583,7 +592,7 @@ export class Dice3D {
         let config = this._withQuality(DsnSettings.ALL_CONFIG());
         config.boxType = "board";
 
-        this.rollArea = RollArea.forUser();
+        this.rollArea = this._hosted(RollArea.forUser());
         config.dimensions = this._computeDimensions(this.rollArea);
 
         this.box = new DiceBox(this.canvas, this.DiceFactory, config);
@@ -618,6 +627,11 @@ export class Dice3D {
         };
 
         dimensions.shape = rollArea?.shape ?? "rect";
+        if (this.host) {
+            dimensions.width = this.host.element.clientWidth;
+            dimensions.height = this.host.element.clientHeight;
+            return dimensions;
+        }
         const margin = rollArea?.margins(dimensions.width, dimensions.height);
         if (margin) {
             dimensions.margin = margin;
@@ -663,7 +677,7 @@ export class Dice3D {
      */
     previewRollArea(area) {
         if (!this.box) return;
-        this.rollArea = area ?? RollArea.forUser();
+        this.rollArea = this._hosted(area ?? RollArea.forUser());
         this.resizePlayArea();
         this.rollAreaTray.preview = !!area;
         this.rollAreaTray.set(this.rollArea);
@@ -738,6 +752,33 @@ export class Dice3D {
         await this.persistent.putBackDice(keptDice);
         this.canvas.style.display = this.box.keepsCanvas ? "" : "none";
         this.box.prepareUserLook();
+    }
+
+    //in its own window, the roll area fills the window: the place on the screen of the main window is left aside
+    _hosted(area) {
+        return this.host ? new RollArea({ ...area.toObject(), rect: null }) : area;
+    }
+
+    /**
+     * Open the roll area in a window of its own, detached from Foundry. Call it from a click: the browser blocks a window opened without one
+     * @returns {RollAreaWindow}
+     */
+    openRollAreaWindow() {
+        return RollAreaWindow.open();
+    }
+
+    /**
+     * Move the 3D layer into an element of another window, or back to the board with null. The box is rebuilt at the size of its new place
+     * @param {{element: HTMLElement}|null} host
+     */
+    setBoardHost(host) {
+        this.host = host?.element ? host : null;
+        if (!this.host) this.canvas.remove();
+        return this._rebuildBox();
+    }
+
+    resizeBoardHost() {
+        if (this.host) return this._rebuildBox();
     }
 
     _installWelcomeButtons() {

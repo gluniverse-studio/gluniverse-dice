@@ -34,6 +34,19 @@
                 <button type="button" data-ra-reset><i class="fa-solid fa-rotate-left"></i> {{localize "DICESONICE.RollAreaResetPlace"}}</button>
             </div>
         </div>
+        {{/if}}
+
+        {{#unless isTable}}
+        <div class="form-group">
+            <label>{{localize "DICESONICE.RollAreaWindow"}}</label>
+            <div class="form-fields">
+                <button type="button" data-ra-window><i class="fa-solid fa-arrow-up-right-from-square"></i> {{localize "DICESONICE.RollAreaWindowButton"}}</button>
+            </div>
+        </div>
+        <p class="hint">{{localize "DICESONICE.RollAreaWindowHint"}}</p>
+        {{/unless}}
+
+        {{#if editsArea}}
 
         <div class="form-group">
             <label>{{localize "DICESONICE.RollAreaShape"}}</label>

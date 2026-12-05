@@ -67,6 +67,13 @@ Hooks.once('init', () => {
         onChange: () => game.dice3d?.applyRollArea()
     });
 
+    game.settings.register("dice-so-nice", "rollAreaWindow", {
+        scope: "client",
+        type: Object,
+        default: { mode: "dark", color: "#00b140" },
+        config: false
+    });
+
     game.settings.register("dice-so-nice", "formatVersion", {
         scope: "world",
         type: String,
