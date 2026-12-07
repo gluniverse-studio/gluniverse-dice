@@ -1,4 +1,4 @@
-import { DataTexture, LinearFilter, Material, NoColorSpace, RedFormat, ShaderChunk, Texture, Vector2 } from 'three';
+import { DataTexture, LinearFilter, Material, NoColorSpace, RedFormat, ShaderChunk, ShaderLib, Texture, Vector2 } from 'three';
 import { DiceLabelInk } from '../DiceLabelInk.js';
 import { DiceLibrary } from './DiceLibrary.js';
 import { DiceMaterial } from '../DiceMaterial.js';
@@ -111,6 +111,8 @@ export class ShaderUtils {
 
 		if (this.defines?.DSN_RELIEF_REFLECTION !== undefined)
 			ShaderUtils.reliefReflectionShaderFragment(shader, this);
+
+		ShaderUtils.reliefGlintShaderFragment(shader);
 
 		//before the normal blending: on a material with a normal map of its own it replaces the include the holographic shift follows
 		if (this.defines?.DSN_INK !== undefined)
@@ -567,6 +569,18 @@ export class ShaderUtils {
 			#endif`);
 	}
 
+	//a pixel of a relief that reflects a window of the room is a white dot, so the reflection of the room is limited where the relief tilts the surface
+	static reliefGlintShaderFragment(shader) {
+		shader.fragmentShader = shader.fragmentShader.replace(/* glsl */`#include <lights_fragment_end>`, /* glsl */`#if defined( RE_IndirectSpecular )
+			{
+				float dsnTilt = smoothstep( 0.02, 0.15, length( normal - nonPerturbedNormal ) );
+				float dsnPeak = max( max( radiance.r, radiance.g ), radiance.b );
+				if ( dsnPeak > 6.0 ) radiance = mix( radiance, radiance * ( 6.0 / dsnPeak ), dsnTilt );
+			}
+			#endif
+			#include <lights_fragment_end>`);
+	}
+
 	//the code of every ink of the material is in its shader, and the slot of a face tells which one draws its numbers
 	static inkShaderFragment(shader, material) {
 		const inks = (material.userData.inks ?? []).map(id => DiceLabelInk.inks.get(id));
@@ -724,4 +738,15 @@ export class ShaderUtils {
 			#endif`
 		);
 	}
+}
+
+//under MSAA a pixel on the outline of a die is lit from a point outside of its triangle and it shows as a white dot
+//centroid keeps this point inside the triangle
+for (const lib of [ShaderLib.standard, ShaderLib.physical]) {
+	lib.vertexShader = /* glsl */`#undef varying
+	#define varying centroid out
+	${lib.vertexShader}`;
+		lib.fragmentShader = /* glsl */`#undef varying
+	#define varying centroid in
+	${lib.fragmentShader}`;
 }

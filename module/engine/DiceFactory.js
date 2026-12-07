@@ -80,7 +80,7 @@ export class DiceFactory {
 		this.cache_misses = 0;
 
 		this.realisticLighting = true;
-		this.normalMapStrength = 1.5;
+		this.normalMapStrength = 0.75;
 		this.advancedGlass = false;
 
 		this.fontLoadingPromises = [];
