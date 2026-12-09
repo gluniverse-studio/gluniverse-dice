@@ -6,7 +6,7 @@ import { BoardDie } from './BoardDie.js';
 import { DiceScene } from './DiceScene.js';
 import { SoundManager } from './SoundManager.js';
 import { DiceMaterial } from '../DiceMaterial.js';
-import { LEGACY_TO_METERS } from './SceneConstants.js';
+import { LEGACY_TO_METERS, BARRIERS_SCALE } from './SceneConstants.js';
 import { ThrowLaunch } from '../throw/ThrowLaunch.js';
 import {
 	Color,
@@ -22,6 +22,7 @@ const SPAWN_DROP_VELOCITY = -10 * LEGACY_TO_METERS;
 const COIN_LIFT_VELOCITY = 3000 * LEGACY_TO_METERS;
 const SPAWN_PLANAR_JITTER = 100 * LEGACY_TO_METERS;
 const SPAWN_SPREAD = 0.15;
+const GRAVITY = 9.8 * 800 * LEGACY_TO_METERS;
 
 //owns throw orchestration: vector computation, physics simulation, face swapping,
 //animation buffer replay, ephemeral dice spawning, SFX triggering on throw completion
@@ -99,16 +100,18 @@ export class ThrowEngine {
 			vec.x /= dist;
 			vec.y /= dist;
 
-			let W = this.diceScene.display.innerWidth;
-			let H = this.diceScene.display.innerHeight;
+			//with a tray, the dice start outside its rim and are thrown in, see PhysicsWorker._letIn
+			const outside = this.diceScene.spawnOutside || 0;
+			const W = outside ? this.diceScene.display.innerWidth * BARRIERS_SCALE + outside : this.diceScene.display.innerWidth * 0.9;
+			const H = outside ? this.diceScene.display.innerHeight * BARRIERS_SCALE + outside : this.diceScene.display.innerHeight * 0.9;
 			let pos;
 			if (launch.from) {
 				pos = this._startAround(launch.from, launch.direction, walls);
 			} else {
 				pos = {
-					x: W * (vec.x > 0 ? -1 : 1) * 0.9 + (Math.random() * 2 - 1) * SPAWN_PLANAR_JITTER,
+					x: W * (vec.x > 0 ? -1 : 1) + (Math.random() * 2 - 1) * SPAWN_PLANAR_JITTER,
 					y: Math.random() * SPAWN_HEIGHT_RANGE + SPAWN_HEIGHT_MIN,
-					z: H * (vec.y > 0 ? -1 : 1) * 0.9 + (Math.random() * 2 - 1) * SPAWN_PLANAR_JITTER
+					z: H * (vec.y > 0 ? -1 : 1) + (Math.random() * 2 - 1) * SPAWN_PLANAR_JITTER
 				};
 
 				let projector = Math.abs(vec.x / vec.y);
@@ -164,6 +167,14 @@ export class ThrowEngine {
 					z: 1,
 					a: Math.random()
 				};
+			}
+
+			//from outside a tray, the die flies over the rim: it gets the speed to cross it before it falls on the desk
+			if (outside && !launch.from) {
+				const fall = (velocity.y + Math.sqrt(velocity.y ** 2 + 2 * GRAVITY * pos.y)) / GRAVITY;
+				const reach = (outside + this.diceScene.display.scale) / fall / Math.max(Math.abs(velvec.x), Math.abs(velvec.y));
+				velocity.x += velvec.x * reach;
+				velocity.z += velvec.y * reach;
 			}
 
 			notationVectors.dice[i].vectors = {

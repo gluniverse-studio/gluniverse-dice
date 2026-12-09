@@ -26,6 +26,8 @@ export class SoundManager {
         this.sounds = true;
         this.volume = 1;
         this.soundsSurface = SoundManager.DEFAULT_SURFACE;
+        //the surface of the tray shown on the board, it wins over the setting
+        this.surfaceOverride = null;
         this.muteSoundSecretRolls = false;
         this.queued = false;
         this.preloaded = false;
@@ -121,7 +123,7 @@ export class SoundManager {
         let list = this.sets.get(sounds)?.[source];
         if (list?.length) return list;
         if (source === "dice") return this.sets.get("plastic")?.dice;
-        list = this.sets.get(SoundManager.surfaces.get(this.soundsSurface)?.sounds)?.table;
+        list = this.sets.get(SoundManager.surfaces.get(this.surfaceOverride ?? this.soundsSurface)?.sounds)?.table;
         if (list?.length) return list;
         return this.sets.get(SoundManager.surfaces.get(SoundManager.DEFAULT_SURFACE).sounds)?.table;
     }
@@ -165,12 +167,13 @@ for (const id of ["plastic", "metal", "wood", "coin"])
     SoundManager.addImpactSounds({ id, dice: [], sprites: `dicehit_${id}` });
 
 const BUILTIN_SURFACES = {
-    "felt": "DICESONICE.SurfaceFelt",
-    "wood_table": "DICESONICE.SurfaceWoodTable",
-    "wood_tray": "DICESONICE.SurfaceWoodTray",
-    "metal": "DICESONICE.SurfaceMetal"
+    "felt": ["DICESONICE.SurfaceFelt", { texture: "felt", color: "#1f4d36", roughness: 0.95, metalness: 0, relief: 0.6, sheen: 1, sheenRoughness: 0.6 }],
+    "wood_table": ["DICESONICE.SurfaceWoodTable", { texture: "wood", color: "#6b4528", roughness: 0.6, metalness: 0, relief: 0.5, clearcoat: 0.35, clearcoatRoughness: 0.35 }],
+    "wood_tray": ["DICESONICE.SurfaceWoodTray", { texture: "wood", color: "#9a6a3c", roughness: 0.55, metalness: 0, relief: 0.5, clearcoat: 0.6, clearcoatRoughness: 0.2 }],
+    "metal": ["DICESONICE.SurfaceMetal", { texture: "brushed", color: "#8f969c", roughness: 0.4, metalness: 0.9, relief: 0.3 }]
 };
-for (const [id, name] of Object.entries(BUILTIN_SURFACES)) {
+//look: how the floor of a tray on this surface is drawn, see RollAreaTray. A surface without a look is drawn plain
+for (const [id, [name, look]] of Object.entries(BUILTIN_SURFACES)) {
     SoundManager.addImpactSounds({ id: `surface.${id}`, table: [], sprites: `surface_${id}` });
-    SoundManager.addSurface({ id, name, sounds: `surface.${id}` });
+    SoundManager.addSurface({ id, name, sounds: `surface.${id}`, look });
 }

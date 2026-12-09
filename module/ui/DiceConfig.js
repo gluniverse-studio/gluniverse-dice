@@ -1,3 +1,4 @@
+import { RollAreaTab } from './RollAreaTab.js';
 import { DsnSettings } from '../settings/DsnSettings.js';
 import { DiceScene } from '../engine/DiceScene.js';
 import { DiceFactory } from '../engine/DiceFactory.js';
@@ -88,6 +89,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         this._liftAt = { pointer: null, focus: null };
         this._hoverShown = false;
         this._lockedFields = new WeakMap();
+        this.rollAreaTab = this.isUser ? new RollAreaTab(this) : null;
         if (!this.isUser) this.position.width = 760;
 
         this.canvas = document.createElement("div");
@@ -177,6 +179,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             tabs: [
                 { id: "general", icon: "fa-solid fa-dice-d20", label: "DICESONICE.settingsAppearance" },
                 { id: "preferences", icon: "fa-solid fa-cog", label: "DICESONICE.settingsPreferences" },
+                { id: "rollArea", icon: "fa-solid fa-vector-square", label: "DICESONICE.RollAreaTab" },
                 { id: "sfx", icon: "fa-solid fa-meteor", label: "DICESONICE.settingsSpecialEffects" },
                 { id: "performance", icon: "fa-solid fa-desktop", label: "DICESONICE.settingsDisplay" },
                 { id: "data", icon: "fa-solid fa-database", label: "DICESONICE.settingsProfilesData" }
@@ -204,6 +207,10 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             template: "modules/dice-so-nice/templates/dice-config-preferences.hbs",
             scrollable: [""]
         },
+        rollArea: {
+            template: "modules/dice-so-nice/templates/dice-config-rollarea.hbs",
+            scrollable: [""]
+        },
         sfx: {
             template: "modules/dice-so-nice/templates/dice-config-sfx.hbs",
             scrollable: [""]
@@ -227,6 +234,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         if (partId === "data") {
             context.isGM = game.user.isGM;
         }
+        if (partId === "rollArea" && this.rollAreaTab) Object.assign(context, this.rollAreaTab.context());
         return context;
     }
 
@@ -1127,6 +1135,8 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     async _onRender(context, options) {
+        const rollAreaPart = this.element.querySelector('.tab[data-tab="rollArea"]');
+        if (rollAreaPart && options.parts?.includes("rollArea")) this.rollAreaTab?.activate(rollAreaPart);
         if (this.hasAppearanceTab) this.changeTab(this.tabGroups["dsn-dice"], "dsn-dice", { force: true });
 
         if (this.isUser) {
@@ -3119,6 +3129,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             if (!(key in formData)) settings[key] = currentSettings[key];
 
         await game.user.setFlag('dice-so-nice', 'settings', settings);
+        await this.rollAreaTab?.save();
         if (this._autoQualityPicked && settings.imageQuality === "auto")
             await game.settings.set("dice-so-nice", "autoQuality", {});
         if (withAppearance) await game.user.setFlag("dice-so-nice", "appearance", appearance);
@@ -3151,7 +3162,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             await game.user.unsetFlag("dice-so-nice", key);
         //no field in this form for these two
         const kept = {};
-        if (currentSettings.rollingArea) kept.rollingArea = currentSettings.rollingArea;
+        if (currentSettings.rollArea?.mode !== "table" || currentSettings.rollArea?.mine) kept.rollArea = currentSettings.rollArea;
         if (currentSettings.protectPersistent) kept.protectPersistent = currentSettings.protectPersistent;
         if (!foundry.utils.isEmpty(kept))
             await game.user.setFlag("dice-so-nice", "settings", kept);
@@ -3547,6 +3558,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     close(options) {
+        this.rollAreaTab?.close();
         this._closePickers();
         this._destroySlimSelects();
         this._undoSteps = [];

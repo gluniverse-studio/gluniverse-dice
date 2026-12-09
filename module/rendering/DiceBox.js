@@ -12,6 +12,7 @@ import { BlobShadows } from '../engine/BlobShadows.js';
 import { Utils } from '../Utils.js';
 import { ShaderUtils } from '../engine/ShaderUtils.js';
 import { DiceOutlines } from './DiceOutlines.js';
+import { RollArea } from '../engine/RollArea.js';
 import Stats from 'stats-gl';
 
 import {
@@ -112,7 +113,7 @@ export class DiceBox {
 	}
 
 	get keepsCanvas() {
-		return this.persistentDiceList.length > 0 || !!this.tabletopObjects?.hasPersistent();
+		return this.persistentDiceList.length > 0 || !!this.tabletopObjects?.hasPersistent() || !!this.rollAreaTray?.keepsCanvas;
 	}
 
 	get diceAnimating() {
@@ -221,6 +222,9 @@ export class DiceBox {
 					width: this.display.containerWidth,
 					margin: this.display.containerMargin
 				});
+
+				this.rollShape = this.config.dimensions?.shape ?? "rect";
+				this._sendWallSegments();
 
 				this.physicsWorker.off('hit');
 				this.physicsWorker.on('hit', (hit) => {
@@ -380,9 +384,17 @@ export class DiceBox {
 
 		if (this.physicsWorker) {
 			this.physicsWorker.exec('updateBarriers', newDimensions);
+			if (dimensions.shape) this.rollShape = dimensions.shape;
+			this._sendWallSegments();
 		}
 		this.tabletopObjects?.layout();
+		this.rollAreaTray?.layout();
 		this.requestDraw();
+	}
+
+	_sendWallSegments() {
+		const walls = this.diceScene._areaWalls();
+		this.physicsWorker.exec('setWallSegments', { segments: RollArea.wallSegments(this.rollShape, walls), outline: RollArea.boundary(this.rollShape, walls) });
 	}
 
 	updateScale(scale = 100, autoscale = false) {

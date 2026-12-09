@@ -9,6 +9,11 @@ const METERS_TO_LEGACY = 1 / LEGACY_TO_METERS;
 
 const DEBUG_SIMULATION_PERF = false;
 
+//the walls are in their own collision group, so a die of a new throw that starts outside the roll area can pass them until it is inside
+const WALL_GROUP = 4;
+//a die that came to rest outside the shape is pushed in after this many steps, never one still flying in
+const HERD_AFTER_STEPS = 60;
+
 class PhysicsWorker {
     constructor() {
         this.shapeList = new Map();
@@ -32,6 +37,8 @@ class PhysicsWorker {
             .operation('simulateThrow', this.simulateThrow.bind(this))
 
             .operation('updateBarriers', this.updateBarriers.bind(this))
+            .operation('setWallSegments', this.setWallSegments.bind(this))
+            .operation('setWallSounds', this.setWallSounds.bind(this))
             .operation('setObjects', this.setObjects.bind(this))
             .operation('removeObjects', this.removeObjects.bind(this))
             .operation('getWorldInfo', this.getWorldInfo.bind(this))
@@ -118,8 +125,8 @@ class PhysicsWorker {
         this.barriersScale = BARRIERS_SCALE;
         //four walls around the desk: +Z, -Z, +X, -X
         const barriersConfig = [
-            { axis: new Vec3(1, 0, 0), angle: Math.PI, position: new Vec3(0, 0, (height - margin.top * 2) * this.barriersScale) },
-            { axis: new Vec3(1, 0, 0), angle: 0, position: new Vec3(0, 0, (-height + margin.bottom * 2) * this.barriersScale) },
+            { axis: new Vec3(1, 0, 0), angle: Math.PI, position: new Vec3(0, 0, (height - margin.bottom * 2) * this.barriersScale) },
+            { axis: new Vec3(1, 0, 0), angle: 0, position: new Vec3(0, 0, (-height + margin.top * 2) * this.barriersScale) },
             { axis: new Vec3(0, 1, 0), angle: -Math.PI / 2, position: new Vec3((width - margin.right * 2) * this.barriersScale, 0, 0) },
             { axis: new Vec3(0, 1, 0), angle: Math.PI / 2, position: new Vec3((-width + margin.left * 2) * this.barriersScale, 0, 0) }
         ];
@@ -128,6 +135,7 @@ class PhysicsWorker {
             const barrier = new Body({ allowSleep: false, mass: 0, shape: new Plane(), material: this.barrier_body_material });
             barrier.quaternion.setFromAxisAngle(axis, angle);
             barrier.position.copy(position);
+            barrier.collisionFilterGroup = WALL_GROUP;
             this.world.addBody(barrier);
             this.barriers.push(barrier);
         }
@@ -143,10 +151,81 @@ class PhysicsWorker {
         const mb = margin.bottom * METERS_TO_LEGACY;
         const mr = margin.right * METERS_TO_LEGACY;
         const ml = margin.left * METERS_TO_LEGACY;
-        this.barriers[0].position.set(0, 0, (h - mt * 2) * this.barriersScale);
-        this.barriers[1].position.set(0, 0, (-h + mb * 2) * this.barriersScale);
+        this.barriers[0].position.set(0, 0, (h - mb * 2) * this.barriersScale);
+        this.barriers[1].position.set(0, 0, (-h + mt * 2) * this.barriersScale);
         this.barriers[2].position.set((w - mr * 2) * this.barriersScale, 0, 0);
         this.barriers[3].position.set((-w + ml * 2) * this.barriersScale, 0, 0);
+    }
+
+    //the walls of a roll area that is not a rectangle: one thin box along each edge, its inner face on the edge
+    //outline: the whole outline of the roll area, to know when a die is inside
+    setWallSegments({ segments = [], outline = [] } = {}) {
+        for (const body of this.wallSegments ?? []) this.world.removeBody(body);
+        this.wallSegments = [];
+        this.wallPlanes = [];
+        outline.forEach(([x1, z1], i) => {
+            const [x2, z2] = outline[(i + 1) % outline.length];
+            const ax = x1 * METERS_TO_LEGACY, az = z1 * METERS_TO_LEGACY;
+            const length = Math.hypot(x2 * METERS_TO_LEGACY - ax, z2 * METERS_TO_LEGACY - az) || 1;
+            this.wallPlanes.push({ ax, az, nx: (z2 * METERS_TO_LEGACY - az) / length, nz: -(x2 * METERS_TO_LEGACY - ax) / length });
+        });
+        const thickness = 40, height = 2000;
+        for (const { x1, z1, x2, z2 } of segments) {
+            const ax = x1 * METERS_TO_LEGACY, az = z1 * METERS_TO_LEGACY, bx = x2 * METERS_TO_LEGACY, bz = z2 * METERS_TO_LEGACY;
+            const length = Math.hypot(bx - ax, bz - az);
+            if (length < 1) continue;
+            const dx = (bx - ax) / length, dz = (bz - az) / length;
+            //the outline goes clockwise on screen, so the outside is on the left of each edge
+            const nx = dz, nz = -dx;
+            const body = new Body({ allowSleep: false, mass: 0, material: this.barrier_body_material });
+            body.addShape(new Box(new Vec3(length / 2 + thickness, height / 2, thickness / 2)));
+            body.position.set((ax + bx) / 2 + nx * thickness / 2, 0, (az + bz) / 2 + nz * thickness / 2);
+            body.quaternion.setFromAxisAngle(new Vec3(0, 1, 0), -Math.atan2(dz, dx));
+            body.collisionFilterGroup = WALL_GROUP;
+            this.world.addBody(body);
+            this.wallSegments.push(body);
+        }
+        const count = this.wallPlanes.length;
+        this.wallCenter = count ? {
+            x: this.wallPlanes.reduce((sum, plane) => sum + plane.ax, 0) / count,
+            z: this.wallPlanes.reduce((sum, plane) => sum + plane.az, 0) / count
+        } : null;
+        for (const [, dice] of this.diceList) dice.wakeUp();
+    }
+
+    //the sounds of the rim of a tray, played when a die hits a wall. null: the table sounds
+    setWallSounds(sounds = null) {
+        this.wallSounds = sounds;
+    }
+
+    //how far a point is outside the walls, negative inside
+    _outsideShape(x, z) {
+        let distance = -Infinity;
+        for (const { ax, az, nx, nz } of this.wallPlanes) distance = Math.max(distance, (x - ax) * nx + (z - az) * nz);
+        return distance;
+    }
+
+    //a die that starts outside the walls goes through them until it is wholly inside
+    _letIn(body) {
+        if (!this.wallPlanes?.length || this._outsideShape(body.position.x, body.position.z) < -body.boundingRadius) return;
+        body.entering = true;
+        body.collisionFilterMask = -1 ^ WALL_GROUP;
+    }
+
+    _updateEntering() {
+        if (!this.wallPlanes?.length) return;
+        for (const [, body] of this.diceList) {
+            if (!body.entering || !body.world) continue;
+            if (this._outsideShape(body.position.x, body.position.z) < -body.boundingRadius) {
+                body.entering = false;
+                body.collisionFilterMask = -1;
+            } else if (this.iteration >= HERD_AFTER_STEPS && body.sleepState >= 1 && this.wallCenter) {
+                const dx = this.wallCenter.x - body.position.x, dz = this.wallCenter.z - body.position.z;
+                const length = Math.hypot(dx, dz) || 1;
+                body.wakeUp();
+                body.velocity.set(dx / length * 600, 400, dz / length * 600);
+            }
+        }
     }
 
     setObjects(objects) {
@@ -241,6 +320,7 @@ class PhysicsWorker {
         body.secretRoll = options?.secret ?? false;
         body.persistent = options?.persistent ?? false;
         body.startAtIteration = startAtIteration;
+        this._letIn(body);
 
         this.diceList.set(id, body);
     }
@@ -405,7 +485,7 @@ class PhysicsWorker {
     hitKind(body) {
         if (body.diceId !== undefined) return "dice";
         if (body.objectId !== undefined) return "object";
-        return this.barriers.includes(body) ? "wall" : "table";
+        return this.barriers.includes(body) || this.wallSegments?.includes(body) ? "wall" : "table";
     }
 
     //cannon-es reuses the contact objects, the point is copied right away
@@ -451,7 +531,8 @@ class PhysicsWorker {
         const finalStrength = shouldMute ? 0 : strength;
 
         this.lastSoundType = 'table';
-        return { source: "table", sounds: target.tableSounds, strength: finalStrength };
+        const sounds = this.wallSounds && this.hitKind(body) === "wall" ? this.wallSounds : target.tableSounds;
+        return { source: "table", sounds, strength: finalStrength };
     }
 
     //impact is the speed of the die into what it hits. A d6 edge is 50 units: nothing below min (100 between dice, 50 on the table and on objects), full strength at 28 edges per second
@@ -701,6 +782,7 @@ class PhysicsWorker {
             }
 
             this.world.step(framerate);
+            this._updateEntering();
 
             //record positions/quaternions for all tracked dice
             for (const entry of tracked.values()) {

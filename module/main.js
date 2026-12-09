@@ -1,7 +1,6 @@
 import { Dice3D } from './Dice3D.js';
 import { DsnSettings } from './settings/DsnSettings.js';
 import { DiceConfig } from './ui/DiceConfig.js';
-import { RollableAreaConfig } from './ui/RollableAreaConfig.js';
 import { DiceRolesConfig } from './ui/DiceRolesConfig.js';
 import { CustomDiceTermConfig } from './ui/CustomDiceTermConfig.js';
 import { DsnSidebarTab } from './ui/DsnSidebarTab.js';
@@ -9,6 +8,7 @@ import { InitiativeMask } from './ui/InitiativeMask.js';
 import { CompanionLink } from './CompanionLink.js';
 import { RollRules } from './throw/RollRules.js';
 import { Utils } from './Utils.js';
+import { RollArea } from './engine/RollArea.js';
 import { CustomDiceTerms } from './engine/CustomDiceTerms.js';
 import { DiceLibrary } from './engine/DiceLibrary.js';
 
@@ -22,15 +22,6 @@ Hooks.once('init', () => {
         hint: "DICESONICE.configHint",
         icon: "fas fa-dice-d20",
         type: DiceConfig,
-        restricted: false
-    });
-
-    game.settings.registerMenu("dice-so-nice", "rollable-area", {
-        name: "DICESONICE.RollableAreaConfig",
-        label: "DICESONICE.RollableAreaConfigTitle",
-        hint: "DICESONICE.RollableAreaConfigHint",
-        icon: "fas fa-crop-alt",
-        type: RollableAreaConfig,
         restricted: false
     });
 
@@ -65,6 +56,21 @@ Hooks.once('init', () => {
         scope: "client",
         default: {},
         type: Object,
+        config: false
+    });
+
+    game.settings.register("dice-so-nice", "tableTray", {
+        scope: "world",
+        type: Object,
+        default: null,
+        config: false,
+        onChange: () => game.dice3d?.applyRollArea()
+    });
+
+    game.settings.register("dice-so-nice", "rollAreaWindow", {
+        scope: "client",
+        type: Object,
+        default: { mode: "dark", color: "#00b140" },
         config: false
     });
 
@@ -453,8 +459,9 @@ const setupDiceSoNice = () => {
         logger.warn("Dice So Nice! is disabled in /stream view; chat cards will display without 3D dice animations.");
         return;
     }
-    Utils.migrateOldSettings().then((updated) => {
+    Utils.migrateOldSettings().then(async (updated) => {
         if (updated) {
+            await RollArea.migrateLegacy();
             if (!game.settings.get("core", "noCanvas")){
                 game.dice3d = new Dice3D();
                 game.dice3d.init();
@@ -734,6 +741,8 @@ Hooks.on("updateUser", (user, changes) => {
     const flags = changes.flags?.["dice-so-nice"] ?? {};
     if (user.isSelf && ("color" in changes || ["appearance", "saved", "diceLibrary"].some(key => key in flags)))
         game.dice3d?.box.prepareUserLook();
+    if (user.isSelf && "settings" in flags)
+        game.dice3d?.applyRollArea();
 });
 
 document.addEventListener("visibilitychange", function () {

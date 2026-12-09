@@ -649,7 +649,8 @@ export class DiceScene {
 		}
 		this.blobShadows?.setLight(this.light);
 		//without shadows on it, the desk would only draw transparent pixels over the whole screen
-		this.desk.visible = this.dicefactory.shadows;
+		//a tray has its own floor for the shadows
+		this.desk.visible = this.dicefactory.shadows && !this.trayFloor;
 	}
 
 	//set up bloom, gamma correction, and AA post-processing pipeline
@@ -869,7 +870,7 @@ export class DiceScene {
 		};
 	}
 
-	//same formulas as PhysicsWorker.addBarriers, which pairs the top wall (-Z) with margin.bottom
+	//same formulas as PhysicsWorker.addBarriers. The camera looks down with -Z at the top of the screen
 	_areaWalls() {
 		const width = this.display.containerWidth;
 		const height = this.display.containerHeight;
@@ -877,8 +878,8 @@ export class DiceScene {
 		return {
 			left: (-width + m.left * 2) * BARRIERS_SCALE,
 			right: (width - m.right * 2) * BARRIERS_SCALE,
-			top: (-height + m.bottom * 2) * BARRIERS_SCALE,
-			bottom: (height - m.top * 2) * BARRIERS_SCALE
+			top: (-height + m.top * 2) * BARRIERS_SCALE,
+			bottom: (height - m.bottom * 2) * BARRIERS_SCALE
 		};
 	}
 }
