@@ -49,6 +49,8 @@ In actor mode, only the Appearance tab is available. Preferences, Special Effect
 
 If you own two or more characters, you can also set their dice in your own settings window, with **Dice of** at the top of the left column. It lists your name first, then your characters under **Actors**. Pick a character to see and change its dice. While a character is shown, only the Appearance tab stays.
 
+For a GM, **Dice of** lists the players, and the characters that already have their own dice: under their player, or under **Actors** when no player owns them. Your own character is always listed.
+
 Click **Save** once to save every character you changed, then your own settings. A character you leave unchanged keeps following your dice.
 
 ## Resetting Actor Appearance

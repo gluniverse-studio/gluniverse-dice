@@ -16,6 +16,7 @@ import { DiceEditor } from './DiceEditor.js';
 import { WorldRoleScopeTarget } from './WorldRoleScopeTarget.js';
 import { PicturePicker } from './PicturePicker.js';
 import { TrayTab } from './TrayTab.js';
+import { RollRules } from '../throw/RollRules.js';
 import SlimSelect from 'slim-select';
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
@@ -178,11 +179,11 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         "dsn-main": {
             tabs: [
                 { id: "general", icon: "fa-solid fa-dice-d20", label: "DICESONICE.settingsAppearance" },
-                { id: "preferences", icon: "fa-solid fa-cog", label: "DICESONICE.settingsPreferences" },
+                { id: "tray", icon: "fa-solid fa-inbox", label: "DICESONICE.TrayTitle" },
                 { id: "sfx", icon: "fa-solid fa-meteor", label: "DICESONICE.settingsSpecialEffects" },
                 { id: "performance", icon: "fa-solid fa-desktop", label: "DICESONICE.settingsDisplay" },
-                { id: "data", icon: "fa-solid fa-database", label: "DICESONICE.settingsProfilesData" },
-                { id: "tray", icon: "fa-solid fa-inbox", label: "DICESONICE.TrayTitle" }
+                { id: "preferences", icon: "fa-solid fa-cog", label: "DICESONICE.settingsPreferences" },
+                { id: "data", icon: "fa-solid fa-database", label: "DICESONICE.settingsProfilesData" }
             ],
             initial: "general"
         },
@@ -259,11 +260,22 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         if (!this.isUser || !this.hasAppearanceTab) return new Map();
         const user = game.user;
         const owner = CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER;
-        const others = user.isGM ? game.users.filter(other => !other.isGM)
-            : game.actors.filter(actor => actor.ownership[user.id] === owner || (actor === user.character && actor.isOwner));
+        const byName = (a, b) => a.name.localeCompare(b.name);
+        let others;
+        if (user.isGM) {
+            const players = game.users.filter(other => !other.isGM).sort(byName);
+            const actors = game.actors.filter(actor => actor === user.character || DiceConfig._hasOwnDice(actor)).sort(byName);
+            others = players.flatMap(player => [player, ...actors.filter(actor => RollRules.ownerOf(actor) === player)])
+                .concat(actors.filter(actor => !RollRules.ownerOf(actor)));
+        } else {
+            others = game.actors.filter(actor => actor.ownership[user.id] === owner || (actor === user.character && actor.isOwner)).sort(byName);
+        }
         if (others.length < (user.isGM ? 1 : 2)) return new Map();
-        others.sort((a, b) => a.name.localeCompare(b.name));
         return new Map([user, ...others].map(doc => [doc.uuid, doc]));
+    }
+
+    static _hasOwnDice(actor) {
+        return ["appearance", "roleAppearance"].some(key => !foundry.utils.isEmpty(actor.getFlag("dice-so-nice", key) ?? {}));
     }
 
     _addScope(document) {
@@ -349,14 +361,15 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         delete data.sfxLine;
 
         data.isUser = this.isUser;
-        const lookOf = ([key, doc]) => ({ key, name: doc.name, selected: doc === this.lookDocument });
+        const ofPlayer = doc => doc instanceof Actor && game.user.isGM && !!RollRules.ownerOf(doc);
+        const lookOf = ([key, doc]) => ({ key, name: ofPlayer(doc) ? `\u00a0\u00a0\u2514 ${doc.name}` : doc.name, selected: doc === this.lookDocument });
         const [own, ...others] = this._looks ?? [];
         data.lookOf = own ? {
             id: `${this.id}-look-of`,
             own: lookOf(own),
-            groups: [["PLAYERS.Title", User], ["DOCUMENT.Actors", Actor]].map(([label, type]) => ({
+            groups: [["PLAYERS.Title", doc => doc instanceof User || ofPlayer(doc)], ["DOCUMENT.Actors", doc => doc instanceof Actor && !ofPlayer(doc)]].map(([label, listed]) => ({
                 label: game.i18n.localize(label),
-                entries: others.filter(([, doc]) => doc instanceof type).map(lookOf)
+                entries: others.filter(([, doc]) => listed(doc)).map(lookOf)
             })).filter(group => group.entries.length),
             disabled: !!this.reset
         } : null;

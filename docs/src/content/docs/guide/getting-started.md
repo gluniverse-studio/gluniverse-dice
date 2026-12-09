@@ -39,11 +39,11 @@ You can also open the configuration dialog from the [Dice So Nice! sidebar tab](
 The settings dialog shows its tabs in a column on the left, with **Dice of** above them for a GM or a player with two or more characters:
 
 - **Appearance** - Customize how your dice look (colors, textures, materials, fonts).
-- **Preferences** - Control behavior (auto-hide, sounds, speed, layer position).
+- **Dice Board** - Roll your dice on a board instead of the whole screen (see [Dice Board](/foundryvtt-dice-so-nice/guide/dice-board/)).
 - **Special Effects** - Add animations triggered by specific roll results.
 - **Display** - Adjust rendering quality and visual options.
+- **Preferences** - Control behavior (auto-hide, sounds, speed, layer position).
 - **Profiles & Data** - Manage setting profiles and back up or restore your configuration.
-- **Dice Board** - Roll your dice on a board instead of the whole screen (see [Dice Board](/foundryvtt-dice-so-nice/guide/dice-board/)).
 
 ## GM Settings
 
