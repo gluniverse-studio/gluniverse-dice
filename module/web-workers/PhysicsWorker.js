@@ -11,8 +11,6 @@ const DEBUG_SIMULATION_PERF = false;
 
 //the walls are in their own collision group, so a die of a new throw that starts outside the roll area can pass them until it is inside
 const WALL_GROUP = 4;
-//a die that came to rest outside the shape is pushed in after this many steps, never one still flying in
-const HERD_AFTER_STEPS = 60;
 
 class PhysicsWorker {
     constructor() {
@@ -62,6 +60,8 @@ class PhysicsWorker {
 
         this.diceList = new Map();
         this.objectList = new Map();
+        this.entering = new Set();
+        this.outsideStarts = [];
 
         this.world.gravity.set(0, -9.8 * 800, 0);
         this.world.broadphase = new NaiveBroadphase();
@@ -157,75 +157,115 @@ class PhysicsWorker {
         this.barriers[3].position.set((-w + ml * 2) * this.barriersScale, 0, 0);
     }
 
-    //the walls of a roll area that is not a rectangle: one thin box along each edge, its inner face on the edge
-    //outline: the whole outline of the roll area, to know when a die is inside
+    //the lying dice are not woken: the box puts them back inside the new walls
     setWallSegments({ segments = [], outline = [] } = {}) {
-        for (const body of this.wallSegments ?? []) this.world.removeBody(body);
-        this.wallSegments = [];
-        this.wallPlanes = [];
-        outline.forEach(([x1, z1], i) => {
-            const [x2, z2] = outline[(i + 1) % outline.length];
-            const ax = x1 * METERS_TO_LEGACY, az = z1 * METERS_TO_LEGACY;
-            const length = Math.hypot(x2 * METERS_TO_LEGACY - ax, z2 * METERS_TO_LEGACY - az) || 1;
-            this.wallPlanes.push({ ax, az, nx: (z2 * METERS_TO_LEGACY - az) / length, nz: -(x2 * METERS_TO_LEGACY - ax) / length });
-        });
-        const thickness = 40, height = 2000;
-        for (const { x1, z1, x2, z2 } of segments) {
-            const ax = x1 * METERS_TO_LEGACY, az = z1 * METERS_TO_LEGACY, bx = x2 * METERS_TO_LEGACY, bz = z2 * METERS_TO_LEGACY;
-            const length = Math.hypot(bx - ax, bz - az);
-            if (length < 1) continue;
-            const dx = (bx - ax) / length, dz = (bz - az) / length;
-            //the outline goes clockwise on screen, so the outside is on the left of each edge
-            const nx = dz, nz = -dx;
-            const body = new Body({ allowSleep: false, mass: 0, material: this.barrier_body_material });
-            body.addShape(new Box(new Vec3(length / 2 + thickness, height / 2, thickness / 2)));
-            body.position.set((ax + bx) / 2 + nx * thickness / 2, 0, (az + bz) / 2 + nz * thickness / 2);
-            body.quaternion.setFromAxisAngle(new Vec3(0, 1, 0), -Math.atan2(dz, dx));
-            body.collisionFilterGroup = WALL_GROUP;
-            this.world.addBody(body);
-            this.wallSegments.push(body);
+        if (this.wallSegments?.length !== segments.length) {
+            for (const body of this.wallSegments ?? []) this.world.removeBody(body);
+            this.wallSegments = segments.map(() => {
+                const body = new Body({ allowSleep: false, mass: 0, shape: new Plane(), material: this.barrier_body_material });
+                body.collisionFilterGroup = WALL_GROUP;
+                this.world.addBody(body);
+                return body;
+            });
         }
-        const count = this.wallPlanes.length;
-        this.wallCenter = count ? {
-            x: this.wallPlanes.reduce((sum, plane) => sum + plane.ax, 0) / count,
-            z: this.wallPlanes.reduce((sum, plane) => sum + plane.az, 0) / count
-        } : null;
-        for (const [, dice] of this.diceList) dice.wakeUp();
+        this.wallPlanes = outline.map(([x1, z1], i) => {
+            const [x2, z2] = outline[(i + 1) % outline.length];
+            const ax = x1 * METERS_TO_LEGACY, az = z1 * METERS_TO_LEGACY, dx = x2 * METERS_TO_LEGACY - ax, dz = z2 * METERS_TO_LEGACY - az;
+            const length = Math.hypot(dx, dz) || 1;
+            return { ax, az, nx: dz / length, nz: -dx / length };
+        });
+        segments.forEach(({ x1, z1, x2, z2 }, i) => {
+            const body = this.wallSegments[i];
+            //the outline goes clockwise on screen, so the inside is on the right of each edge: the plane faces it
+            body.quaternion.setFromAxisAngle(new Vec3(0, 1, 0), Math.atan2(z1 - z2, x2 - x1));
+            body.position.set(x1 * METERS_TO_LEGACY, 0, z1 * METERS_TO_LEGACY);
+        });
+        //kept off the wall bodies: a field of their own made every step of cannon-es slower
+        this.wallNormals = this.wallSegments.map(body => body.quaternion.vmult(new Vec3(0, 0, 1)));
     }
 
-    //the sounds of the rim of a tray, played when a die hits a wall. null: the table sounds
+    //cannon-es tests every die against every plane at each step: a wall no die can reach, by its bounding radius, is left out of the step
+    _skipFarWalls() {
+        for (const wall of this.wallSegments) wall.collisionFilterMask = -1;
+        //the walls share their group and mask, so the first one tells which dice cannon-es tests against them
+        const dice = [...this.diceList.values()].filter(body => body.world && this.world.broadphase.needBroadphaseCollision(this.wallSegments[0], body));
+        this.wallSegments.forEach((wall, i) => {
+            const normal = this.wallNormals[i];
+            //a little more than the radius for the rounding
+            const near = dice.some(body => (body.position.x - wall.position.x) * normal.x + (body.position.z - wall.position.z) * normal.z <= body.boundingRadius * 1.001);
+            if (!near) wall.collisionFilterMask = 0;
+        });
+    }
+
     setWallSounds(sounds = null) {
         this.wallSounds = sounds;
     }
 
-    //how far a point is outside the walls, negative inside
     _outsideShape(x, z) {
         let distance = -Infinity;
         for (const { ax, az, nx, nz } of this.wallPlanes) distance = Math.max(distance, (x - ax) * nx + (z - az) * nz);
         return distance;
     }
 
-    //a die that starts outside the walls goes through them until it is wholly inside
-    _letIn(body) {
-        if (!this.wallPlanes?.length || this._outsideShape(body.position.x, body.position.z) < -body.boundingRadius) return;
-        body.entering = true;
+    _letIn(body, inside) {
         body.collisionFilterMask = -1 ^ WALL_GROUP;
+        this.entering.add(body);
+        this.outsideStarts.push({ body, inside });
     }
 
     _updateEntering() {
-        if (!this.wallPlanes?.length) return;
-        for (const [, body] of this.diceList) {
-            if (!body.entering || !body.world) continue;
-            if (this._outsideShape(body.position.x, body.position.z) < -body.boundingRadius) {
-                body.entering = false;
+        for (const body of this.entering) {
+            if (body.world && this._outsideShape(body.position.x, body.position.z) < -body.boundingRadius) {
                 body.collisionFilterMask = -1;
-            } else if (this.iteration >= HERD_AFTER_STEPS && body.sleepState >= 1 && this.wallCenter) {
-                const dx = this.wallCenter.x - body.position.x, dz = this.wallCenter.z - body.position.z;
-                const length = Math.hypot(dx, dz) || 1;
-                body.wakeUp();
-                body.velocity.set(dx / length * 600, 400, dz / length * 600);
+                this.entering.delete(body);
             }
         }
+    }
+
+    _startInside(body, { pos, velocity }) {
+        body.position.set(pos.x * METERS_TO_LEGACY, pos.y * METERS_TO_LEGACY, pos.z * METERS_TO_LEGACY);
+        body.velocity.set(velocity.x * METERS_TO_LEGACY, velocity.y * METERS_TO_LEGACY, velocity.z * METERS_TO_LEGACY);
+        this.forgetPreviousStep(body);
+        body.collisionFilterMask = -1;
+        this.entering.delete(body);
+    }
+
+    _saveBodies() {
+        const bodies = [];
+        for (const [, body] of this.diceList) {
+            bodies.push({
+                body,
+                inWorld: !!body.world,
+                position: body.position.clone(),
+                quaternion: body.quaternion.clone(),
+                velocity: body.velocity.clone(),
+                angularVelocity: body.angularVelocity.clone(),
+                sleepState: body.sleepState,
+                timeLastSleepy: body.timeLastSleepy,
+                lastHit: body.lastHit,
+                objectHits: body.objectHits && new Map(body.objectHits)
+            });
+        }
+        return { bodies, time: this.world.time, stepnumber: this.world.stepnumber };
+    }
+
+    _restoreBodies({ bodies, time, stepnumber }) {
+        for (const saved of bodies) {
+            const body = saved.body;
+            if (!saved.inWorld && body.world) this.world.removeBody(body);
+            body.position.copy(saved.position);
+            body.quaternion.copy(saved.quaternion);
+            body.velocity.copy(saved.velocity);
+            body.angularVelocity.copy(saved.angularVelocity);
+            body.sleepState = saved.sleepState;
+            body.timeLastSleepy = saved.timeLastSleepy;
+            body.lastHit = saved.lastHit;
+            body.objectHits = saved.objectHits;
+            body.aabbNeedsUpdate = true;
+            this.forgetPreviousStep(body);
+        }
+        this.world.time = time;
+        this.world.stepnumber = stepnumber;
     }
 
     setObjects(objects) {
@@ -320,7 +360,7 @@ class PhysicsWorker {
         body.secretRoll = options?.secret ?? false;
         body.persistent = options?.persistent ?? false;
         body.startAtIteration = startAtIteration;
-        this._letIn(body);
+        if (vectordata.inside) this._letIn(body, vectordata.inside);
 
         this.diceList.set(id, body);
     }
@@ -353,6 +393,7 @@ class PhysicsWorker {
 
             const dice = this.diceList.get(id);
             this.world.removeBody(dice);
+            this.entering.delete(dice);
 
             this.diceList.delete(id);
         }
@@ -728,85 +769,16 @@ class PhysicsWorker {
             if (!dice.persistent) primaryDiceRefs.push(dice);
         }
 
-        const MAX_FRAMES = 1001;
-        const maxIterations = 1000;
-
-        //dynamic buffer tracking: allocate per-die buffers on demand, backfill rest frames
-        const tracked = new Map();
-
-        //snapshot sleeping dice positions for backfill (taken after impulses so recipients are awake)
-        const restingSnapshots = new Map();
-        for (const [id, dice] of this.diceList) {
-            if (dice.sleepState >= 2) {
-                restingSnapshots.set(id, {
-                    px: dice.position.x, py: dice.position.y, pz: dice.position.z,
-                    qx: dice.quaternion.x, qy: dice.quaternion.y, qz: dice.quaternion.z, qw: dice.quaternion.w
-                });
-            }
-        }
-
-        const startTracking = (trackId, dice, frame) => {
-            const posBuffer = new Float32Array(MAX_FRAMES * 3);
-            const quatBuffer = new Float32Array(MAX_FRAMES * 4);
-            const snap = restingSnapshots.get(trackId);
-            const rawPos = snap ? [snap.px, snap.py, snap.pz] : [dice.position.x, dice.position.y, dice.position.z];
-            const bfPos = [rawPos[0] * LEGACY_TO_METERS, rawPos[1] * LEGACY_TO_METERS, rawPos[2] * LEGACY_TO_METERS];
-            const bfQuat = snap ? [snap.qx, snap.qy, snap.qz, snap.qw] : [dice.quaternion.x, dice.quaternion.y, dice.quaternion.z, dice.quaternion.w];
-            for (let f = 0; f <= frame; f++) {
-                posBuffer.set(bfPos, f * 3);
-                quatBuffer.set(bfQuat, f * 4);
-            }
-            tracked.set(trackId, { dice, posBuffer, quatBuffer });
-        };
-
-        //seed: track awake dynamic dice already in the world (skip stagger-pending and sleeping bystanders)
-        for (const [id, dice] of this.diceList) {
-            if (dice.startAtIteration > 0) continue;
-            if (dice.mass === 0) continue;
-            if (dice.sleepState >= 2) continue;
-            startTracking(id, dice, 0);
-        }
-
-        //simulation loop (inline, replaces runPhysicsSimulation)
-        while (this.iteration < maxIterations) {
-            ++this.iteration;
-
-            //stagger: add bodies at their designated iteration
-            if (!(this.iteration % nbIterationsBetweenRolls)) {
-                for (const [id, dice] of this.diceList) {
-                    if (dice.startAtIteration === this.iteration) {
-                        this.world.addBody(dice);
-                        if (!tracked.has(id)) startTracking(id, dice, this.iteration);
-                    }
-                }
-            }
-
-            this.world.step(framerate);
-            this._updateEntering();
-
-            //record positions/quaternions for all tracked dice
-            for (const entry of tracked.values()) {
-                const d = entry.dice;
-                entry.posBuffer.set([d.position.x * LEGACY_TO_METERS, d.position.y * LEGACY_TO_METERS, d.position.z * LEGACY_TO_METERS], this.iteration * 3);
-                entry.quatBuffer.set([d.quaternion.x, d.quaternion.y, d.quaternion.z, d.quaternion.w], this.iteration * 4);
-            }
-
-            //pick up any die that woke this frame (collision knocked a bystander)
-            for (const [id, dice] of this.diceList) {
-                if (tracked.has(id)) continue;
-                if (dice.mass === 0) continue;
-                if (dice.sleepState >= 2) continue;
-                startTracking(id, dice, this.iteration);
-            }
-
-            //exit when all primary dice have settled
-            if (this.iteration >= (minIterations || 0)) {
-                let allSettled = true;
-                for (const ref of primaryDiceRefs) {
-                    if (ref.sleepState < 2) { allSettled = false; break; }
-                }
-                if (allSettled) break;
-            }
+        //a die of the throw that is still outside the walls at the end: the same world is simulated again with the throw starting inside
+        const outsideStarts = this.outsideStarts;
+        this.outsideStarts = [];
+        const before = outsideStarts.length ? this._saveBodies() : null;
+        let tracked = this._simulate(primaryDiceRefs, minIterations, nbIterationsBetweenRolls, framerate);
+        if (before && outsideStarts.some(({ body }) => this.entering.has(body))) {
+            this._restoreBodies(before);
+            for (const { body, inside } of outsideStarts) this._startInside(body, inside);
+            this.reset();
+            tracked = this._simulate(primaryDiceRefs, minIterations, nbIterationsBetweenRolls, framerate);
         }
 
         this.iterationsNeeded = this.iteration;
@@ -863,6 +835,93 @@ class PhysicsWorker {
             faceValues: faceValues,
             finalQuaternions: finalQuaternions
         }, [...quaternionsBuffers, ...positionsBuffers]);
+    }
+
+    _simulate(primaryDiceRefs, minIterations, nbIterationsBetweenRolls, framerate) {
+        const MAX_FRAMES = 1001;
+        const maxIterations = 1000;
+
+        //dynamic buffer tracking: allocate per-die buffers on demand, backfill rest frames
+        const tracked = new Map();
+
+        //snapshot sleeping dice positions for backfill (taken after impulses so recipients are awake)
+        const restingSnapshots = new Map();
+        for (const [id, dice] of this.diceList) {
+            if (dice.sleepState >= 2) {
+                restingSnapshots.set(id, {
+                    px: dice.position.x, py: dice.position.y, pz: dice.position.z,
+                    qx: dice.quaternion.x, qy: dice.quaternion.y, qz: dice.quaternion.z, qw: dice.quaternion.w
+                });
+            }
+        }
+
+        const startTracking = (trackId, dice, frame) => {
+            const posBuffer = new Float32Array(MAX_FRAMES * 3);
+            const quatBuffer = new Float32Array(MAX_FRAMES * 4);
+            const snap = restingSnapshots.get(trackId);
+            const rawPos = snap ? [snap.px, snap.py, snap.pz] : [dice.position.x, dice.position.y, dice.position.z];
+            const bfPos = [rawPos[0] * LEGACY_TO_METERS, rawPos[1] * LEGACY_TO_METERS, rawPos[2] * LEGACY_TO_METERS];
+            const bfQuat = snap ? [snap.qx, snap.qy, snap.qz, snap.qw] : [dice.quaternion.x, dice.quaternion.y, dice.quaternion.z, dice.quaternion.w];
+            for (let f = 0; f <= frame; f++) {
+                posBuffer.set(bfPos, f * 3);
+                quatBuffer.set(bfQuat, f * 4);
+            }
+            tracked.set(trackId, { dice, posBuffer, quatBuffer });
+        };
+
+        //seed: track awake dynamic dice already in the world (skip stagger-pending and sleeping bystanders)
+        for (const [id, dice] of this.diceList) {
+            if (dice.startAtIteration > 0) continue;
+            if (dice.mass === 0) continue;
+            if (dice.sleepState >= 2) continue;
+            startTracking(id, dice, 0);
+        }
+
+        //simulation loop (inline, replaces runPhysicsSimulation)
+        while (this.iteration < maxIterations) {
+            ++this.iteration;
+
+            //stagger: add bodies at their designated iteration
+            if (!(this.iteration % nbIterationsBetweenRolls)) {
+                for (const [id, dice] of this.diceList) {
+                    if (dice.startAtIteration === this.iteration) {
+                        this.world.addBody(dice);
+                        if (!tracked.has(id)) startTracking(id, dice, this.iteration);
+                    }
+                }
+            }
+
+            if (this.wallSegments?.length) this._skipFarWalls();
+            this.world.step(framerate);
+            if (this.entering.size) this._updateEntering();
+
+            //record positions/quaternions for all tracked dice
+            for (const entry of tracked.values()) {
+                const d = entry.dice;
+                entry.posBuffer.set([d.position.x * LEGACY_TO_METERS, d.position.y * LEGACY_TO_METERS, d.position.z * LEGACY_TO_METERS], this.iteration * 3);
+                entry.quatBuffer.set([d.quaternion.x, d.quaternion.y, d.quaternion.z, d.quaternion.w], this.iteration * 4);
+            }
+
+            //pick up any die that woke this frame (collision knocked a bystander)
+            for (const [id, dice] of this.diceList) {
+                if (tracked.has(id)) continue;
+                if (dice.mass === 0) continue;
+                if (dice.sleepState >= 2) continue;
+                startTracking(id, dice, this.iteration);
+            }
+
+            //exit when all primary dice have settled
+            if (this.iteration >= (minIterations || 0)) {
+                let allSettled = true;
+                for (const ref of primaryDiceRefs) {
+                    if (ref.sleepState < 2) { allSettled = false; break; }
+                }
+                if (allSettled) break;
+            }
+        }
+        //playStep gets every wall back
+        for (const wall of this.wallSegments ?? []) wall.collisionFilterMask = -1;
+        return tracked;
     }
 
     runPhysicsSimulation() {

@@ -57,5 +57,5 @@ The **Dice visibility** setting of the sidebar tab also applies to persistent di
 - Dice use the placing player's appearance settings.
 - When a player picks up a die, it is **locked** for other players - only one person can interact with a die at a time.
 - Check **Protect my persistent dice** in the sidebar tab to prevent other players from grabbing or throwing your dice. The GM can always grab them.
-- Positions and throws follow each player's own rolling area: a die placed in a corner, or thrown towards it, does the same on screens of any size.
+- Positions and throws follow each player's own screen, or their [dice board](/foundryvtt-dice-so-nice/guide/dice-board/) when it is on: a die placed in a corner, or thrown towards it, does the same on screens of any size.
 

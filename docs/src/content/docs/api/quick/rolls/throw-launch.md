@@ -32,7 +32,7 @@ Each screen simulates its own throw: the dice leave from the same place in the s
 
 ## Next steps
 
-- Positions are relative to the area where the dice roll, so a launch works with any window size and any rollable area.
+- Positions are relative to the area where the dice roll, so a launch works with any window size and on any dice board.
 - `game.dice3d.getAreaPosition({ x, y })` turns a point of the screen, in CSS pixels, into a position of the area.
 - The throwing force each player picked in their settings still applies on their screen.
 - With `animateRoll`, put the flag in the message data.

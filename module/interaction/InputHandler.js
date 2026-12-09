@@ -180,6 +180,7 @@ export class InputHandler {
 						const target = off
 							? { x: pos.x + off.x, y: pos.y, z: pos.z + off.z }
 							: { x: pos.x, y: pos.y, z: pos.z };
+						if (this.diceScene.areaOutline) Object.assign(target, this.diceScene.clampDie(d, target.x, target.z));
 						positions[d.id] = target;
 						//direct mesh write only during replay when playStep is suppressed
 						if (d.parent && this.throwEngine.rolling) d.parent.position.set(target.x, target.y, target.z);
@@ -208,7 +209,9 @@ export class InputHandler {
 					}
 				} else {
 					//ephemeral die - single constraint
-					await this.physicsWorker.exec("updateConstraint", { positions: { [this.mouse.constrainedEphemeralId]: pos } });
+					const held = this.mouse.constrainedEphemeral;
+					const target = this.diceScene.areaOutline ? { ...this.diceScene.clampDie(held, pos.x, pos.z), y: pos.y } : pos;
+					await this.physicsWorker.exec("updateConstraint", { positions: { [held.id]: target } });
 				}
 
 				//ring buffer for velocity calculation (time-gated to ~25Hz
@@ -354,7 +357,7 @@ export class InputHandler {
 					//ephemeral die pickup
 					await this.physicsWorker.exec("addConstraint", { id: root.id, pos });
 					this.mouse.constraint = true;
-					this.mouse.constrainedEphemeralId = root.id;
+					this.mouse.constrainedEphemeral = root;
 				}
 
 				if (this.onDiceClicked) this.onDiceClicked(root, pos);
@@ -388,6 +391,7 @@ export class InputHandler {
 		if (this.mouse.constraintDown) {
 			this.mouse.constraintDown = false;
 			this.mouse.constraint = false;
+			this.mouse.constrainedEphemeral = null;
 
 			//snapshot before awaiting to prevent concurrent mousedown from overwriting state
 			const heldDice = this.mouse.heldPersistentDice.slice();

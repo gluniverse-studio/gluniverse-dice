@@ -15,6 +15,9 @@ import { DiceTourMain } from './tours/DiceTourMain.js';
 import { DiceSFX } from './sfx/DiceSFX.js';
 import { DiceSystem } from './DiceSystem.js';
 import { TabletopObject } from './TabletopObject.js';
+import { TrayModel } from './TrayModel.js';
+import { TraySurface } from './TraySurface.js';
+import { TrayMaterial } from './TrayMaterial.js';
 import { DiceLibrary } from './engine/DiceLibrary.js';
 import { CustomDiceTerms } from './engine/CustomDiceTerms.js';
 import { PendingThrowManager } from './interaction/PendingThrowManager.js';
@@ -27,9 +30,9 @@ import { RollRules } from './throw/RollRules.js';
 import { LEGACY_TO_METERS } from './engine/SceneConstants.js';
 import { DiePictures } from './rendering/DiePictures.js';
 import { AutoQuality } from './rendering/AutoQuality.js';
-import { RollArea } from './engine/RollArea.js';
 import { RollAreaTray } from './interaction/RollAreaTray.js';
-import { RollAreaWindow } from './ui/RollAreaWindow.js';
+import { DiceTray } from './interaction/DiceTray.js';
+import { RollArea } from './engine/RollArea.js';
 /**
  * Main class to handle 3D Dice animations.
  */
@@ -214,6 +217,7 @@ export class Dice3D {
         if (!DiceMaterial.register(material) || !material.base) return;
         await DiceFactory.loadMaterialImages(material);
         this.DiceFactory.addMaterialEntry(material);
+        this.rollAreaTray.materialAdded(material.id);
     }
 
     /**
@@ -240,11 +244,21 @@ export class Dice3D {
 
     /**
      * Add a table surface to the list of surfaces. If the id is already registered, the surface is not registered.
-     * @param {Object} surface
+     * With a look, it is also a floor of the dice tray, in the Surface list of the Dice Board tab.
+     * A TraySurface contains the same values and can change the shader of the floor.
+     * @param {Object|TraySurface} surface
      * @param {String} surface.id - prefix it with your package id
      * @param {String} surface.name - shown in the list, can be a localization key
      * @param {String} surface.sounds - id of a set registered with addImpactSounds
      * @param {String} [surface.group] - group of the surface in the list, ex: the name of your package
+     * @param {String} [surface.picture] - picture of the floor in the Surface list
+     * @param {Object} [surface.look] - how the floor of a dice tray is drawn
+     * @param {String} surface.look.color - color of the floor. With maps, the average color of the color map
+     * @param {Number} surface.look.roughness
+     * @param {Number} surface.look.metalness
+     * @param {Object} [surface.look.maps] - `{ color, normal, orm }`: the paths of the color map, the normal map (OpenGL) and a map with
+     *   the occlusion in red, the roughness in green and the metalness in blue. They repeat over the floor
+     * @param {Array<Number>} [surface.look.size=[2, 2]] - `[width, height]` one copy of the maps covers, in dice: 1 is the edge of a standard d6
      */
     addSurface(surface) {
         SoundManager.addSurface(surface);
@@ -277,6 +291,45 @@ export class Dice3D {
      */
     removeTabletopObject(id) {
         this.tabletopObjects.remove(id);
+    }
+
+    /**
+     * Add a model to the list of dice tray models. If the id is already registered, the model is not registered.
+     * @param {TrayModel} model
+     */
+    addTrayModel(model) {
+        RollArea.addModel(model);
+    }
+
+    /**
+     * Add a material to the Rim Material list of the Dice Board tab: what the rim of a dice tray is made of, on any model that can be customized.
+     * If the id is already registered, the material is not registered.
+     * A TrayMaterial contains the same values and can change the shader of the rim.
+     * @param {Object|TrayMaterial} material
+     * @param {String} material.id - prefix it with your package id
+     * @param {String} material.name - shown in the list, can be a localization key
+     * @param {Object} material.maps - `{ color, normal, orm }`: the paths of the color map, the normal map (OpenGL) and a map with
+     *   the occlusion in red, the roughness in green and the metalness in blue. They repeat along the rim
+     * @param {String} material.color - the average color of the color map: the Rim Color a player sees before changing it
+     * @param {Array<Number>} [material.size=[2, 2]] - `[along, across]` one copy of the maps covers along the rim and across it, in dice: 1 is the edge of a standard d6
+     * @param {String} [material.picture] - picture of the material in the list
+     * @param {String} [material.group] - group of the material in the list, ex: the name of your package
+     */
+    addTrayMaterial(material) {
+        RollArea.addRimMaterial(material);
+    }
+
+    /**
+     * Add a picture to the Floor Design list of the Dice Board tab. If the id is already registered, the design is not registered.
+     * @param {Object} design
+     * @param {String} design.id - prefix it with your package id
+     * @param {String} design.name - shown in the list, can be a localization key
+     * @param {String} design.src - path of the picture. Only its transparency is drawn, in the Design Color
+     * @param {String} [design.picture] - picture of the design in the list, when it is not the design itself
+     * @param {String} [design.group] - group of the design in the list, ex: the name of your package
+     */
+    addTrayDesign(design) {
+        RollArea.addDesign(design);
     }
 
     /**
@@ -381,7 +434,8 @@ export class Dice3D {
             show: () => this._beforeShow(),
             hide: () => this._afterShow(),
             hideNow: () => this._hideCanvas(),
-            showInPlace: () => this._showCanvas()
+            showInPlace: () => this._showCanvas(),
+            keep: () => this._keepCanvas()
         };
         this._startup = new Promise(resolve => this._startupEnded = resolve);
         this._qualityOverride = null;
@@ -392,7 +446,20 @@ export class Dice3D {
         this.persistent = new PersistentDice({ pendingThrows: this.pendingThrows, canvasVisibility, queue: this.queue });
         this.pipeline = new ThrowPipeline({ queue: this.queue, heldRolls: this.heldRolls, pendingThrows: this.pendingThrows });
         this.tabletopObjects = new TabletopObjects({ canvasVisibility });
-        this.rollAreaTray = new RollAreaTray({ canvasVisibility });
+        this.rollAreaTray = new RollAreaTray({ canvasVisibility, readyHook: () => this._readyHook, dice: RollAreaTray.DICE });
+        this._trayPreview = null;
+        this.tray = new DiceTray({
+            canvas: () => this.canvas,
+            moveRollArea: rect => this._moveRollArea(rect),
+            canvasMoved: () => this._canvasMoved(),
+            releaseCanvas: () => {
+                this._placeCanvas();
+                this._canvasMoved();
+            },
+            trayHides: hides => this.rollAreaTray.setWhileRolling(hides),
+            trayHeld: held => this.rollAreaTray.setHeld(held),
+            layerSize: view => this._layerSize(view)
+        });
         this.pendingThrows.pipeline = this.pipeline;
         this.pendingThrows.persistent = this.persistent;
         this.pictures = new DiePictures({ startup: this._startup, quality: { get: () => this.getQuality(), set: quality => this.setQuality(quality) } });
@@ -428,7 +495,10 @@ export class Dice3D {
             "DiceMaterial": DiceMaterial,
             "DiceLabelInk": DiceLabelInk,
             "DiceSFX": DiceSFX,
-            "TabletopObject": TabletopObject
+            "TabletopObject": TabletopObject,
+            "TrayModel": TrayModel,
+            "TraySurface": TraySurface,
+            "TrayMaterial": TrayMaterial
         };
 
         this._iridescenceLookUp = null;
@@ -446,7 +516,8 @@ export class Dice3D {
             iridescenceNoise: { get value() { return self._iridescenceNoise ??= new TextureLoader().load("modules/dice-so-nice/textures/noise-thin-film.webp"); }, set value(v) { self._iridescenceNoise = v; } },
             boost: { value: 1.5 },
             time: { value: 0 },
-            environmentLight: { value: new Color(1, 1, 1) }
+            environmentLight: { value: new Color(1, 1, 1) },
+            ...RollAreaTray.DICE
         };
 
         //dev escape hatch: set game.dice3d.disableAutoRebuild = true to stop the resize handler from rebuilding the box.
@@ -461,6 +532,10 @@ export class Dice3D {
         this._installWelcomeButtons();
         this._installSocket();
         this._installPointerCapture();
+        this._onVisibility = () => {
+            if (!this.box.view.document.hidden) this.queue.flushHidden();
+        };
+        this._listen(window);
         this._buildDiceBox();
         this.diceLibrary = new DiceLibrary();
         DiceSFXManager.init();
@@ -478,6 +553,8 @@ export class Dice3D {
 
                     Hooks.call("diceSoNiceReady", this);
                     this._readyHookCalled();
+                    //the tray again with what packages registered: a microtask is still before its first layout, and a throw in it does not stop the startup
+                    queueMicrotask(() => this._applyRollArea());
                     //again with the default lines packages registered in the hook
                     DiceSFXManager.init();
                     await this.DiceFactory._loadFonts();
@@ -532,38 +609,38 @@ export class Dice3D {
      * @private
      */
     _buildCanvas() {
-        const config = DsnSettings.CONFIG();
-        const bodyTop = parseInt(window.getComputedStyle(document.body).top, 10) || 0;
-
-        const area = {
-            left: 0,
-            top: 0,
-            width: window.innerWidth,
-            height: window.innerHeight - 1 - bodyTop
-        };
-
         this.canvas ??= document.createElement("div");
         this.canvas.id = "dice-box-canvas";
-        //in the window of the roll area, the 3D layer fills it
-        if (this.host) {
-            Object.assign(this.canvas.style, { position: "absolute", left: "0px", top: "0px", pointerEvents: "none", zIndex: 0 });
-            this.host.element.append(this.canvas);
-            this.canvas.style.width = this.host.element.clientWidth + 'px';
-            this.canvas.style.height = this.host.element.clientHeight + 'px';
-            return;
-        }
-        Object.assign(this.canvas.style, { position: "absolute", left: `${area.left}px`, top: `${area.top}px`, pointerEvents: "none" });
-        if (config.canvasZIndex === "over") {
+        Object.assign(this.canvas.style, { position: "absolute", left: "0px", top: "0px", pointerEvents: "none" });
+        if (this._isAutoMode()) this.canvas.style.zIndex = 0;
+        this._placeCanvas();
+        const { width, height } = this._layerSize(this._canvasWindow());
+        this.canvas.style.width = width + 'px';
+        this.canvas.style.height = height + 'px';
+    }
+
+    _layerSize(view) {
+        const bodyTop = parseInt(view.getComputedStyle(view.document.body).top, 10) || 0;
+        return { width: view.innerWidth, height: view.innerHeight - 1 - bodyTop };
+    }
+
+    _canvasWindow() {
+        return this.canvas.ownerDocument.defaultView;
+    }
+
+    _placeCanvas() {
+        if (this.tray.placeCanvas()) return;
+        const zIndex = DsnSettings.CONFIG().canvasZIndex;
+        if (zIndex === "over") {
             this.canvas.style.zIndex = 1000;
             document.body.append(this.canvas);
-        } else if (config.canvasZIndex === "auto") {
-            this.canvas.style.zIndex = 0;
+        } else if (zIndex === "auto") {
+            //the layer keeps the level a roll raised it to
             document.body.append(this.canvas);
         } else {
+            this.canvas.style.zIndex = "";
             document.getElementById("board").after(this.canvas);
         }
-        this.canvas.style.width = area.width + 'px';
-        this.canvas.style.height = area.height + 'px';
     }
 
     _isAutoMode() {
@@ -571,6 +648,7 @@ export class Dice3D {
     }
 
     _raiseCanvas() {
+        if (this.tray.raise()) return;
         if (!this._isAutoMode()) return;
         const maxZ = foundry.applications?.api?.ApplicationV2?._maxZ;
         if (maxZ == null) {
@@ -592,8 +670,10 @@ export class Dice3D {
         let config = this._withQuality(DsnSettings.ALL_CONFIG());
         config.boxType = "board";
 
-        this.rollArea = this._hosted(RollArea.forUser());
-        config.dimensions = this._computeDimensions(this.rollArea);
+        //a rebuild keeps the place the tray has while it moves
+        this.rollArea ??= DsnSettings.ROLL_AREA(this.tray.livePlace);
+        config.dimensions = this._computeDimensions();
+        config.dimensions.sizeReference = this._diceSizeReference();
 
         this.box = new DiceBox(this.canvas, this.DiceFactory, config);
         if (config.visibility !== "none") this.box.initialize();
@@ -606,18 +686,18 @@ export class Dice3D {
         this.pictures.attach(this.box);
         this.autoQuality.attach(this.box);
         this.tabletopObjects.attach(this.box);
-        this.rollAreaTray.area = this.rollArea;
-        this.rollAreaTray.attach(this.box);
+        this.rollAreaTray.attach(this.box, this.rollArea);
+        this.tray.attach(this.box, this.rollArea);
     }
 
     _withQuality(config) {
         return { ...config, ...this._qualityOverride };
     }
 
-    _computeDimensions(rollArea) {
+    _computeDimensions({ width = this._canvasWindow().innerWidth, height = this._canvasWindow().innerHeight - 1 } = {}) {
         const dimensions = {
-            width: window.innerWidth,
-            height: window.innerHeight - 1,
+            width,
+            height,
             margin: {
                 top: 0,
                 right: 0,
@@ -626,15 +706,9 @@ export class Dice3D {
             }
         };
 
-        dimensions.shape = rollArea?.shape ?? "rect";
-        if (this.host) {
-            dimensions.width = this.host.element.clientWidth;
-            dimensions.height = this.host.element.clientHeight;
-            return dimensions;
-        }
-        const margin = rollArea?.margins(dimensions.width, dimensions.height);
-        if (margin) {
-            dimensions.margin = margin;
+        if (this.rollArea.rect) {
+            dimensions.margin = this.rollArea.margins(width, height);
+            dimensions.shape = this.rollArea.shape;
         } else {
             const sidebarRect = ui.sidebar.element.getBoundingClientRect();
             if (ui.sidebar.expanded) {
@@ -648,39 +722,90 @@ export class Dice3D {
         return dimensions;
     }
 
+    _diceSizeReference() {
+        const { rect } = this.rollArea;
+        if (rect && DsnSettings.CONFIG().diceSizeFollowsRollArea) return { width: rect.width, height: rect.height, area: true };
+        return this._canvasWindow() === window ? null : { width: window.innerWidth, height: window.innerHeight - 1 };
+    }
+
     _installResizeHandler() {
-        const resizeHandler = () => {
-            if (this.disableAutoRebuild) return;
+        const resizeHandler = event => {
+            if (this.disableAutoRebuild || event.target !== this._canvasWindow()) return;
             //resize ended probably, lets update the canvas once the current animation is complete
             this.resizeAndRebuild();
         }
-        window.addEventListener("resize", foundry.utils.debounce(resizeHandler, 1000));
+        const debounced = foundry.utils.debounce(resizeHandler, 1000);
+        //one delay for both windows: a resize of the window without the 3D layer must not replace a pending one
+        this._onResize = event => {
+            if (event.target === this._canvasWindow()) debounced(event);
+        };
+    }
+
+    _listen(view) {
+        view.addEventListener("resize", this._onResize);
+        view.document.addEventListener("visibilitychange", this._onVisibility);
+        if (this._dsnPointerDown) {
+            view.addEventListener("pointerdown", this._dsnPointerDown, true);
+            view.addEventListener("pointermove", this._dsnPointerMove, true);
+            view.addEventListener("pointerup", this._dsnPointerUp, true);
+            //pointercancel = OS took the pointer, treat as release
+            view.addEventListener("pointercancel", this._dsnPointerUp, true);
+        } else {
+            view.document.addEventListener("mousedown", this._hideOnClick);
+        }
+    }
+
+    _canvasMoved() {
+        const view = this._canvasWindow();
+        if (view === this.box.view) return;
+        this.box.useView(view);
+        this._listen(view);
+        this._hideCanvas();
+        //a window closed while hidden sends no visibilitychange: the rolls it held play on the box built for the new window
+        this._rebuildBox().then(() => this._onVisibility());
     }
 
     // Resize the play area
     // Only works if the window size hasn't changed
     resizePlayArea() {
-        const dimensions = this._computeDimensions(this.rollArea);
-        this.box.updateBoundaries(dimensions);
+        this.box.updateBoundaries(this._computeDimensions());
     }
 
-    /**
-     * Read the roll area of this player again and move the walls to it, without a rebuild
-     */
-    applyRollArea() {
-        this.previewRollArea(null);
+    //the dice size follows the settings, so a move of the window changes it once, when the place is saved
+    _applyRollArea() {
+        const tray = this._trayPreview ?? DsnSettings.TRAY();
+        let area = DsnSettings.ROLL_AREA(this.tray.livePlace, tray);
+        //a tray drawn from a file gives its window other proportions: the area is the one of the window there
+        if (this.tray.follow(area, tray.show)) area = DsnSettings.ROLL_AREA(this.tray.livePlace, tray);
+        this._setRollArea(area);
+        this._followDiceSize();
+        //a player who leaves the dice sound to the table's tray hears a change of it at once
+        this.box.soundManager.update({ soundsSurface: DsnSettings.CONFIG().soundsSurface });
     }
 
-    /**
-     * Show a roll area on the board for a moment, as the settings window does while it is edited
-     * @param {RollArea|null} area null goes back to the roll area of this player
-     */
-    previewRollArea(area) {
-        if (!this.box) return;
-        this.rollArea = this._hosted(area ?? RollArea.forUser());
-        this.resizePlayArea();
-        this.rollAreaTray.preview = !!area;
-        this.rollAreaTray.set(this.rollArea);
+    //the tray the settings window holds is shown on this screen until the window closes, null gives the settings again
+    _previewTray(tray) {
+        this._trayPreview = tray;
+        this._applyRollArea();
+    }
+
+    //dice already made keep their size, a new size needs a new box
+    _followDiceSize() {
+        const changed = () => !foundry.utils.equals(this._diceSizeReference(), this.box.config.dimensions.sizeReference);
+        if (changed()) this._rebuildBox(changed);
+    }
+
+    _moveRollArea(rect) {
+        this._setRollArea(new RollArea({ ...this.rollArea, rect }));
+    }
+
+    //the tray is drawn at once, the walls and the lying dice wait for the throw in flight, and the box keeps its size until the rebuild after a resize of the browser window
+    _setRollArea(area) {
+        if (foundry.utils.equals({ ...area }, { ...this.rollArea })) return;
+        this.rollArea = area;
+        this.rollAreaTray.set(area);
+        this.box.changeRollArea(this._computeDimensions(this.box.config.dimensions));
+        Hooks.callAll("diceSoNiceTrayChanged", this.getTray());
     }
 
     //Only used after a window resize
@@ -752,33 +877,6 @@ export class Dice3D {
         await this.persistent.putBackDice(keptDice);
         this.canvas.style.display = this.box.keepsCanvas ? "" : "none";
         this.box.prepareUserLook();
-    }
-
-    //in its own window, the roll area fills the window: the place on the screen of the main window is left aside
-    _hosted(area) {
-        return this.host ? new RollArea({ ...area.toObject(), rect: null }) : area;
-    }
-
-    /**
-     * Open the roll area in a window of its own, detached from Foundry. Call it from a click: the browser blocks a window opened without one
-     * @returns {RollAreaWindow}
-     */
-    openRollAreaWindow() {
-        return RollAreaWindow.open();
-    }
-
-    /**
-     * Move the 3D layer into an element of another window, or back to the board with null. The box is rebuilt at the size of its new place
-     * @param {{element: HTMLElement}|null} host
-     */
-    setBoardHost(host) {
-        this.host = host?.element ? host : null;
-        if (!this.host) this.canvas.remove();
-        return this._rebuildBox();
-    }
-
-    resizeBoardHost() {
-        if (this.host) return this._rebuildBox();
     }
 
     _installWelcomeButtons() {
@@ -889,28 +987,29 @@ export class Dice3D {
             //TODO: touch/pen input not supported yet for persistent dice
             this._dsnPointerDown = async (event) => {
                 if (event.pointerType && event.pointerType !== "mouse") return;
-                if (!this.canInteract) return;
+                const doc = event.currentTarget.document;
+                if (this.canvas.ownerDocument !== doc || !this.canInteract) return;
                 //temporarily flip pointer-events to auto so elementsFromPoint can see the canvas,
                 //then restore immediately. respects stacking order (modals, dialogs, etc.)
                 //look up fresh each time in case _buildCanvas recreated the div
-                const dsnEl = document.getElementById("dice-box-canvas");
-                if (dsnEl && typeof document.elementFromPoint === "function") {
+                const dsnEl = doc.getElementById("dice-box-canvas");
+                if (dsnEl && typeof doc.elementFromPoint === "function") {
                     const prevPE = dsnEl.style.pointerEvents;
                     let topmost;
                     dsnEl.style.pointerEvents = "auto";
                     try {
-                        topmost = document.elementFromPoint(event.clientX, event.clientY);
+                        topmost = doc.elementFromPoint(event.clientX, event.clientY);
                     } finally {
                         dsnEl.style.pointerEvents = prevPE;
                     }
-                    if (topmost && topmost !== dsnEl && !dsnEl.contains(topmost)) {
+                    if (topmost && topmost !== dsnEl && !dsnEl.contains(topmost) && !this.tray.holds(topmost)) {
                         return;
                     }
                 }
                 let hit = await this.box.onMouseDown(event, mouseNDC(event));
                 if (hit) {
                     try {
-                        document.documentElement.setPointerCapture?.(event.pointerId);
+                        doc.documentElement.setPointerCapture?.(event.pointerId);
                     } catch (e) { /* capture is best-effort */ }
                     this._beforeShow();
                 } else {
@@ -919,25 +1018,19 @@ export class Dice3D {
             };
             this._dsnPointerMove = async (event) => {
                 if (event.pointerType && event.pointerType !== "mouse") return;
-                if (!this.canInteract) return;
+                if (this.canvas.ownerDocument !== event.currentTarget.document || !this.canInteract) return;
                 await this.box.onMouseMove(event, mouseNDC(event));
             };
             this._dsnPointerUp = async (event) => {
                 if (event.pointerType && event.pointerType !== "mouse") return;
-                if (!this.canInteract) return;
+                if (this.canvas.ownerDocument !== event.currentTarget.document || !this.canInteract) return;
                 let hit = await this.box.onMouseUp(event);
                 if (hit) this._afterShow();
             };
-            //no removeEventListener needed, init runs once per session
-            window.addEventListener("pointerdown", this._dsnPointerDown, true);
-            window.addEventListener("pointermove", this._dsnPointerMove, true);
-            window.addEventListener("pointerup", this._dsnPointerUp, true);
-            //pointercancel = OS took the pointer, treat as release
-            window.addEventListener("pointercancel", this._dsnPointerUp, true);
         } else {
-            document.addEventListener("mousedown", async (event) => {
-                hideCanvasAndClear();
-            });
+            this._hideOnClick = event => {
+                if (event.currentTarget === this.canvas.ownerDocument) hideCanvasAndClear();
+            };
         }
     }
 
@@ -1000,7 +1093,11 @@ export class Dice3D {
      * @param settings
      */
     update(settings) {
-        this.box.update(this._withQuality(settings));
+        //the tray is built for what the box draws, like the glow of the dice: it is laid out again once the box has the settings
+        this.box.update(this._withQuality(settings)).then(() => {
+            this.rollAreaTray.layout();
+            this.box.requestDraw();
+        });
     }
 
     /**
@@ -1094,6 +1191,36 @@ export class Dice3D {
         raycaster.setFromCamera(new Vector2((x - rect.left) / rect.width * 2 - 1, 1 - (y - rect.top) / rect.height * 2), camera);
         const point = raycaster.ray.intersectPlane(new Plane(new Vector3(0, 1, 0), 0), new Vector3());
         return point && this.box.diceScene.worldToArea(point.x, point.z);
+    }
+
+    /**
+     * Get the dice tray of this screen. The diceSoNiceTrayChanged hook is called with the same object when the tray is moved, resized or changed,
+     * not when a tray set to "Shown while dice roll" shows and hides: read visible then.
+     * @returns {{rect: {left: Number, top: Number, width: Number, height: Number}, outerRect: {left: Number, top: Number, width: Number, height: Number}, shape: String, appearance: Object|null, visible: Boolean, detached: Boolean, window: Window}|null}
+     * rect is the floor of the tray in CSS pixels of the window it is in, outerRect the same with its rim, window that browser window. appearance is null for a tray that is not drawn. null when there is no tray
+     */
+    getTray() {
+        const { rect, shape, appearance } = this.rollArea ?? {};
+        if (!rect) return null;
+        return {
+            rect: { ...rect },
+            outerRect: this.tray.outerRect(),
+            shape,
+            appearance: appearance ? foundry.utils.deepClone(appearance) : null,
+            visible: !!appearance && (this.rollAreaTray.keepsCanvas || !!this.box?.isVisible),
+            detached: this.tray.frame.detached,
+            window: this._canvasWindow()
+        };
+    }
+
+    /**
+     * Get where a position of the 3D scene is on the dice tray, ex: the position of a hit. It is the unit of the dice given to the shader of a tray.
+     * @param {Vector3} position
+     * @returns {{x: Number, z: Number, height: Number}|null} in dice from the middle of the floor, height above the floor. null when no tray is drawn
+     */
+    getTrayPosition(position) {
+        if (!this.rollArea?.appearance) return null;
+        return this.rollAreaTray.position(position);
     }
 
     //a hidden element has no size, so we measure it shown for a moment. Nothing is painted in between
@@ -1297,5 +1424,10 @@ export class Dice3D {
             this.canvas.style.display = "";
             this.canvas.style.opacity = "";
         }
+    }
+
+    _keepCanvas() {
+        this._cancelCanvasFade();
+        this.canvas.style.opacity = "";
     }
 }

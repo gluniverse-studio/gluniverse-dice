@@ -298,6 +298,9 @@ looks-code:
     - label: I want my own 3D objects on the tabletop
       hint: a mascot, a dice tower, things the dice bounce off
       to: tabletop-objects
+    - label: I want my own floors, rims and models for the dice tray
+      hint: a surface, a rim material, a floor design, a 3D tray
+      to: dice-tray
 
 theme:
   type: guide
@@ -382,6 +385,12 @@ tabletop-objects:
   label: Tabletop objects
   page: api/quick/looks/tabletop-objects
   related: [models, sounds-environments, object-hits]
+
+dice-tray:
+  type: guide
+  label: The dice tray
+  page: api/quick/looks/dice-tray
+  related: [sounds-environments, materials, models]
 
 # react to dice so nice
 

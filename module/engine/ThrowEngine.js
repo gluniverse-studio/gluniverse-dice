@@ -6,7 +6,8 @@ import { BoardDie } from './BoardDie.js';
 import { DiceScene } from './DiceScene.js';
 import { SoundManager } from './SoundManager.js';
 import { DiceMaterial } from '../DiceMaterial.js';
-import { LEGACY_TO_METERS, BARRIERS_SCALE } from './SceneConstants.js';
+import { LEGACY_TO_METERS } from './SceneConstants.js';
+import { RollArea } from './RollArea.js';
 import { ThrowLaunch } from '../throw/ThrowLaunch.js';
 import {
 	Color,
@@ -22,7 +23,12 @@ const SPAWN_DROP_VELOCITY = -10 * LEGACY_TO_METERS;
 const COIN_LIFT_VELOCITY = 3000 * LEGACY_TO_METERS;
 const SPAWN_PLANAR_JITTER = 100 * LEGACY_TO_METERS;
 const SPAWN_SPREAD = 0.15;
+//the gravity of the physics worker
 const GRAVITY = 9.8 * 800 * LEGACY_TO_METERS;
+//into a tray, in dice sizes: how far apart the dice fly side by side, how far past the rim they start and how far inside the outline they land
+const TRAY_LANE = 2;
+const TRAY_START_GAP = 1.25;
+const TRAY_LAND_INSET = 1.25;
 
 //owns throw orchestration: vector computation, physics simulation, face swapping,
 //animation buffer replay, ephemeral dice spawning, SFX triggering on throw completion
@@ -66,6 +72,7 @@ export class ThrowEngine {
 		this.persistentDiceList = [];
 
 		this.objectGroup = null;
+		this.trayGroup = null;
 	}
 
 	vectorRand({ x, y }) {
@@ -88,6 +95,8 @@ export class ThrowEngine {
 		const walls = launch.from ? { min: this.diceScene.areaToWorld({ x: 0, y: 0 }), max: this.diceScene.areaToWorld({ x: 1, y: 1 }) } : null;
 		//the roll area is not centered on 0 when its margins are not the same, like with the chat column on the right
 		const center = this.diceScene.areaToWorld({ x: 0.5, y: 0.5 });
+		const tray = this._tray();
+		const lanes = tray && !launch.from ? this._trayLanes(tray, { x: vector.x / dist, z: vector.y / dist }, notationVectors.dice.length) : null;
 
 		for (let i = 0; i < notationVectors.dice.length; i++) {
 
@@ -100,18 +109,16 @@ export class ThrowEngine {
 			vec.x /= dist;
 			vec.y /= dist;
 
-			//with a tray, the dice start outside its rim and are thrown in, see PhysicsWorker._letIn
-			const outside = this.diceScene.spawnOutside || 0;
-			const W = outside ? this.diceScene.display.innerWidth * BARRIERS_SCALE + outside : this.diceScene.display.innerWidth * 0.9;
-			const H = outside ? this.diceScene.display.innerHeight * BARRIERS_SCALE + outside : this.diceScene.display.innerHeight * 0.9;
+			let W = this.diceScene.display.innerWidth;
+			let H = this.diceScene.display.innerHeight;
 			let pos;
 			if (launch.from) {
 				pos = this._startAround(launch.from, launch.direction, walls);
 			} else {
 				pos = {
-					x: W * (vec.x > 0 ? -1 : 1) + (Math.random() * 2 - 1) * SPAWN_PLANAR_JITTER,
+					x: W * (vec.x > 0 ? -1 : 1) * 0.9 + (Math.random() * 2 - 1) * SPAWN_PLANAR_JITTER,
 					y: Math.random() * SPAWN_HEIGHT_RANGE + SPAWN_HEIGHT_MIN,
-					z: H * (vec.y > 0 ? -1 : 1) + (Math.random() * 2 - 1) * SPAWN_PLANAR_JITTER
+					z: H * (vec.y > 0 ? -1 : 1) * 0.9 + (Math.random() * 2 - 1) * SPAWN_PLANAR_JITTER
 				};
 
 				let projector = Math.abs(vec.x / vec.y);
@@ -169,14 +176,6 @@ export class ThrowEngine {
 				};
 			}
 
-			//from outside a tray, the die flies over the rim: it gets the speed to cross it before it falls on the desk
-			if (outside && !launch.from) {
-				const fall = (velocity.y + Math.sqrt(velocity.y ** 2 + 2 * GRAVITY * pos.y)) / GRAVITY;
-				const reach = (outside + this.diceScene.display.scale) / fall / Math.max(Math.abs(velvec.x), Math.abs(velvec.y));
-				velocity.x += velvec.x * reach;
-				velocity.z += velvec.y * reach;
-			}
-
 			notationVectors.dice[i].vectors = {
 				type: diceobj.type,
 				role: notationVectors.dice[i].role || "basic",
@@ -185,8 +184,77 @@ export class ThrowEngine {
 				angle,
 				axis
 			};
+			if (tray) this._intoTray(tray, notationVectors.dice[i].vectors, diceobj.scale * this.diceScene.display.scale, lanes?.[i]);
 		}
 		return notationVectors;
+	}
+
+	_tray() {
+		const scene = this.diceScene;
+		if (!scene.rollShape) return null;
+		const walls = scene._areaWalls();
+		const outline = scene._areaOutline();
+		return {
+			outline,
+			//the margin _startAround keeps from the walls: a launch start in a rectangle stays where it is
+			inside: RollArea.inset(outline, scene.display.scale),
+			center: { x: (walls.left + walls.right) / 2, z: (walls.top + walls.bottom) / 2 },
+			rim: scene.rimWidth,
+			rimHeight: scene.rimHeight,
+			board: { x: scene.display.containerWidth, z: scene.display.containerHeight }
+		};
+	}
+
+	//side by side along the heading, so the dice don't hit each other before they are inside, in more rows for a narrow tray, each starting higher and landing further
+	_trayLanes(tray, heading, count) {
+		const across = tray.outline.map(([x, z]) => (x - tray.center.x) * -heading.z + (z - tray.center.z) * heading.x);
+		const scale = this.diceScene.display.scale;
+		const middle = (Math.max(...across) + Math.min(...across)) / 2;
+		const span = Math.max(0, Math.max(...across) - Math.min(...across) - 2 * TRAY_LAND_INSET * scale);
+		const perRow = Math.floor(span / (TRAY_LANE * scale)) + 1;
+		const shift = Math.random() * 0.5 - 0.25;
+		const draws = Array.from({ length: count }, () => Math.random());
+		return draws.map(draw => {
+			const rank = draws.filter(other => other < draw).length;
+			const row = Math.floor(rank / perRow);
+			const inRow = Math.min(perRow, count - row * perRow);
+			const side = middle + ((rank % perRow + 0.5 + shift) / inRow - 0.5) * span;
+			return { heading, x: tray.center.x - heading.z * side, z: tray.center.z + heading.x * side, raise: row * TRAY_LANE * scale };
+		});
+	}
+
+	_intoTray(tray, vectors, radius, lane) {
+		const { pos, velocity } = vectors;
+		const [x, z] = RollArea.clamp(tray.inside, pos.x, pos.z);
+		const inside = { pos: { x, y: pos.y, z }, velocity: { ...velocity } };
+		const start = lane ? this._aimIntoTray(tray, lane, velocity, radius, pos.y + lane.raise + tray.rimHeight) : null;
+		if (!start) {
+			vectors.pos = inside.pos;
+			return;
+		}
+		vectors.pos = start.pos;
+		vectors.velocity = start.velocity;
+		//where the worker starts the die if it has to simulate the throw again
+		vectors.inside = inside;
+	}
+
+	_aimIntoTray(tray, { heading, x, z, raise }, velocity, radius, height) {
+		const [back] = RollArea.chord(tray.outline, x, z, heading.x, heading.z, -(tray.rim + radius * TRAY_START_GAP));
+		const start = { x: x + heading.x * back, z: z + heading.z * back };
+		if (Math.abs(start.x) > tray.board.x || Math.abs(start.z) > tray.board.z) return null;
+
+		//raised by its size over the rim's height, the die clears the rim, and it touches down after a fall of that height
+		const fall = (velocity.y + Math.sqrt(velocity.y ** 2 + 2 * GRAVITY * height)) / GRAVITY;
+		let [first, last] = RollArea.chord(tray.outline, x, z, heading.x, heading.z, radius * TRAY_LAND_INSET);
+		if (first > last) {
+			const [a, b] = RollArea.chord(tray.outline, x, z, heading.x, heading.z);
+			first = last = (a + b) / 2;
+		}
+		const reach = MathUtils.clamp(Math.hypot(velocity.x, velocity.z) * fall + raise, first - back, last - back);
+		return {
+			pos: { x: start.x, y: height + radius, z: start.z },
+			velocity: { x: heading.x * reach / fall, y: velocity.y, z: heading.z * reach / fall }
+		};
 	}
 
 	_startAround(from, direction, { min, max }) {
@@ -738,7 +806,7 @@ export class ThrowEngine {
 					return true;
 			}
 		}
-		return !!this.objectGroup?.children.length && DiceScene.needsFrames(this.objectGroup);
+		return (!!this.objectGroup?.children.length && DiceScene.needsFrames(this.objectGroup)) || (!!this.trayGroup && DiceScene.needsFrames(this.trayGroup));
 	}
 
 	fireResultEvents() {

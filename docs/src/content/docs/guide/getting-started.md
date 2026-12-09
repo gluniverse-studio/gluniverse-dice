@@ -43,6 +43,7 @@ The settings dialog shows its tabs in a column on the left, with **Dice of** abo
 - **Special Effects** - Add animations triggered by specific roll results.
 - **Display** - Adjust rendering quality and visual options.
 - **Profiles & Data** - Manage setting profiles and back up or restore your configuration.
+- **Dice Board** - Roll your dice on a board instead of the whole screen (see [Dice Board](/foundryvtt-dice-so-nice/guide/dice-board/)).
 
 ## GM Settings
 
@@ -50,10 +51,9 @@ GM settings are configured in the Module Settings panel and affect all players i
 
 ### Action Buttons
 
-Four buttons are available in the Dice So Nice! section of Module Settings:
+Three buttons are available in the Dice So Nice! section of Module Settings:
 
 - **Dice So Nice!** - Opens the main configuration dialog.
-- **Rollable Area** - Opens the rollable area configuration (see [Rollable Area](/foundryvtt-dice-so-nice/guide/rollable-area/)).
 - **Dice Roles** (GM only) - Opens the Dice Roles table, where the world-wide appearance of each dice role (damage types, special system dice...) is set (see [Preferences](/foundryvtt-dice-so-nice/guide/preferences/#dice-roles-table-gm-only)).
 - **Custom Dice Terms** (GM only) - Opens the custom dice terms dialog (see [Custom Dice Terms](/foundryvtt-dice-so-nice/guide/custom-dice-terms/)).
 

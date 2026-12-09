@@ -24,15 +24,16 @@ export class AutoQuality {
         this._page = null;
         this._slowThrows = 0;
         this._lowering = null;
-        document.addEventListener("visibilitychange", () => {
+        this._onVisibility = () => {
             if (this._throw) this._throw.hidden = true;
-        });
+        };
     }
 
     attach(box) {
         this.box = box;
         this._throw = null;
         box.throwWatch = this;
+        box.view.document.addEventListener("visibilitychange", this._onVisibility);
         //a rebuild makes long frames, we don't want them in the measure of the page
         box.lastRenderAt = performance.now();
     }
@@ -80,7 +81,7 @@ export class AutoQuality {
         const quality = DsnSettings.autoQuality();
         const lowered = { level: quality.imageQuality, gpu: DsnSettings.rendererInfo() };
         //on a high density screen (4K, Retina...), uhd alone can make the dice slow: we turn it off first and keep the rest
-        if (quality.useHighDPI && window.devicePixelRatio > 1)
+        if (quality.useHighDPI && this.box.view.devicePixelRatio > 1)
             lowered.uhd = false;
         else
             lowered.level = levels[levels.indexOf(lowered.level) - 1];

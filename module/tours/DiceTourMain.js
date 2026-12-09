@@ -120,7 +120,14 @@ export class DiceTourMain extends DiceTour {
             {
                 id: "show-data",
                 title: game.i18n.localize("DICESONICE.TourMainTitleShowBackup"),
-                content: game.i18n.localize("DICESONICE.TourMainContentShowBackup")
+                content: game.i18n.localize("DICESONICE.TourMainContentShowBackup"),
+                action: "click",
+                target: ".dice-so-nice a[data-tab=\"tray\"]"
+            },
+            {
+                id: "show-tray",
+                title: game.i18n.localize("DICESONICE.TourMainTitleShowTray"),
+                content: game.i18n.localize("DICESONICE.TourMainContentShowTray")
             },
             {
                 id: "end-tour",
@@ -188,8 +195,9 @@ export class DiceTourMain extends DiceTour {
                 return ".dice-so-nice div.tab.active[data-tab=\"performance\"]";
             case "show-data":
                 return ".dice-so-nice div.tab.active[data-tab=\"data\"]";
+            case "show-tray":
             case "end-tour":
-                return ".dice-so-nice div.tab.active[data-tab=\"data\"]";
+                return ".dice-so-nice div.tab.active[data-tab=\"tray\"]";
         }
         return null;
     }

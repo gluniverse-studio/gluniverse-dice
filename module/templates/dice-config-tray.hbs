@@ -1,0 +1,122 @@
+<div class="tab {{tab.cssClass}}" data-tab="tray" data-group="dsn-main">
+    <div class="settings-list dsn-tray-tab">
+        {{#if tray.isGM}}
+        <div class="form-fields dsn-tray-whose" role="group">
+            <button type="button" data-tray-view="table" aria-pressed="false"><i class="fa-solid fa-users" inert></i><span>{{localize "DICESONICE.TrayOfTable"}}</span></button>
+            <button type="button" data-tray-view="own" aria-pressed="false"><i class="fa-solid fa-user" inert></i><span>{{localize "DICESONICE.TrayOfMine"}}</span></button>
+        </div>
+        {{/if}}
+        <div class="form-group dsn-tray-show">
+            <div class="dsn-tray-label">
+                <label for="dsn-tray-show">{{localize "DICESONICE.TrayShow"}}</label>
+                <span class="dsn-own-look" data-tray-own="show" hidden>{{localize "DICESONICE.OwnLook"}}<button type="button" data-tray-back="show" data-tooltip="{{localize "DICESONICE.BackToTableTray"}}" aria-label="{{localize "DICESONICE.BackToTableTray"}}"><i class="fa-solid fa-xmark"></i></button></span>
+            </div>
+            <select id="dsn-tray-show" data-tray-field="show">
+                {{selectOptions tray.shows}}
+            </select>
+        </div>
+        <div class="dsn-tray-below">
+            <div class="dsn-tray-preview" {{#if tray.noScene}}hidden{{/if}}><div class="dsn-tray-outline" hidden></div></div>
+            <div class="dsn-settings-container">
+                <div class="dsn-appearance dsn-tray-look">
+                    <div class="dsn-appearance-title">
+                        <span class="dsn-appearance-name">{{localize "DICESONICE.settingsAppearance"}}</span>
+                        <span data-tray-same hidden>{{localize "DICESONICE.SameAsTable"}}</span>
+                        <span class="dsn-own-look" data-tray-own="look" hidden>{{localize "DICESONICE.OwnLook"}}<button type="button" data-tray-back="look" data-tooltip="{{localize "DICESONICE.BackToTableTray"}}" aria-label="{{localize "DICESONICE.BackToTableTray"}}"><i class="fa-solid fa-xmark"></i></button></span>
+                    </div>
+                    <div class="dsn-appearance-top">
+                        <div class="form-group" data-tray-model>
+                            <label>{{localize "DICESONICE.TrayModel"}}</label>
+                            <div class="form-fields">
+                                <select data-tray-field="model">{{selectOptions tray.models}}</select>
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label>{{localize "DICESONICE.TrayShape"}}</label>
+                            <div class="form-fields">
+                                <select data-tray-field="shape">{{selectOptions tray.shapes}}</select>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="dsn-appearance-grid dsn-tray-grid">
+                        <div class="form-group">
+                            <label>{{localize "DICESONICE.TraySurface"}}</label>
+                            <div class="form-fields">
+                                <select data-tray-field="surface">{{selectOptions tray.surfaces}}</select>
+                            </div>
+                        </div>
+                        <div class="form-group" data-tray-rim>
+                            <label>{{localize "DICESONICE.TrayRimMaterial"}}</label>
+                            <div class="form-fields">
+                                <select data-tray-field="rimMaterial">{{selectOptions tray.rimMaterials}}</select>
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label>{{localize "DICESONICE.TrayDesign"}}</label>
+                            <div class="form-fields">
+                                <select data-tray-field="design">{{selectOptions tray.designs}}</select>
+                                <button type="button" class="icon fa-solid fa-file-image" data-tray-file data-tooltip="{{localize "DICESONICE.TrayDesignFile"}}" aria-label="{{localize "DICESONICE.TrayDesignFile"}}"></button>
+                            </div>
+                        </div>
+                        <div class="form-group" data-tray-design-material>
+                            <label>{{localize "DICESONICE.TrayDesignMaterial"}}</label>
+                            <div class="form-fields">
+                                <select data-tray-field="designMaterial">{{selectOptions tray.designMaterials}}</select>
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label>{{localize "DICESONICE.TraySurfaceColor"}}</label>
+                            <div class="form-fields">
+                                <input type="text" data-tray-field="surfaceColor">
+                                <input type="color" data-tray-color="surfaceColor">
+                                <button type="button" class="icon fa-solid fa-xmark" data-tray-clear="surfaceColor" data-tooltip="{{localize "DICESONICE.TraySurfaceOwnColor"}}" aria-label="{{localize "DICESONICE.TraySurfaceOwnColor"}}"></button>
+                            </div>
+                        </div>
+                        <div class="form-group" data-tray-rim>
+                            <label>{{localize "DICESONICE.TrayRimColor"}}</label>
+                            <div class="form-fields">
+                                <input type="text" data-tray-field="rimColor">
+                                <input type="color" data-tray-color="rimColor">
+                                <button type="button" class="icon fa-solid fa-xmark" data-tray-clear="rimColor" data-tooltip="{{localize "DICESONICE.TrayDefaultColor"}}" aria-label="{{localize "DICESONICE.TrayDefaultColor"}}"></button>
+                            </div>
+                        </div>
+                        <div class="form-group" data-tray-design-color>
+                            <label>{{localize "DICESONICE.TrayDesignColor"}}</label>
+                            <div class="form-fields">
+                                <input type="text" data-tray-field="designColor">
+                                <input type="color" data-tray-color="designColor">
+                                <button type="button" class="icon fa-solid fa-xmark" data-tray-clear="designColor" data-tooltip="{{localize "DICESONICE.TrayDefaultColor"}}" aria-label="{{localize "DICESONICE.TrayDefaultColor"}}"></button>
+                            </div>
+                        </div>
+                        <div class="form-group" data-tray-design-relief>
+                            <label>{{localize "DICESONICE.TrayDesignRelief"}}</label>
+                            <div class="form-fields">
+                                <input type="checkbox" data-tray-field="designRelief">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <hr>
+                <div class="form-group">
+                    <div class="dsn-tray-label">
+                        <label>{{localize "DICESONICE.DiceSizeFollowsTray"}}</label>
+                        <span class="dsn-own-look" data-tray-own="diceSizeFollowsRollArea" hidden>{{localize "DICESONICE.OwnLook"}}<button type="button" data-tray-back="diceSizeFollowsRollArea" data-tooltip="{{localize "DICESONICE.BackToTableTray"}}" aria-label="{{localize "DICESONICE.BackToTableTray"}}"><i class="fa-solid fa-xmark"></i></button></span>
+                    </div>
+                    <input type="checkbox" data-tray-field="diceSizeFollowsRollArea">
+                </div>
+            </div>
+        </div>
+        <div class="form-group dsn-tray-sound">
+            <div class="dsn-tray-label">
+                <label>{{localize "DICESONICE.soundsSurface"}}</label>
+                <span class="dsn-own-look" data-tray-own="soundsSurface" hidden>{{localize "DICESONICE.OwnLook"}}<button type="button" data-tray-back="soundsSurface" data-tooltip="{{localize "DICESONICE.BackToTableTray"}}" aria-label="{{localize "DICESONICE.BackToTableTray"}}"><i class="fa-solid fa-xmark"></i></button></span>
+            </div>
+            <div class="form-fields">
+                <select data-soundsSurface data-tray-field="soundsSurface" name="soundsSurface">
+                    {{selectOptions soundsSurfaceList}}
+                </select>
+                <button type="button" class="icon fa-solid fa-play" data-sound-try data-tooltip="{{localize "DICESONICE.sfxTry"}}" aria-label="{{localize "DICESONICE.sfxTry"}}"></button>
+            </div>
+        </div>
+    </div>
+</div>

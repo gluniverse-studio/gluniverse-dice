@@ -267,11 +267,16 @@ export class DicePainter {
     }
 
     static materialMap(scopedTextureCache, key, layout) {
-        const texture = scopedTextureCache[key];
-        if (!texture || !layout.packed)
-            return texture;
+        if (!layout.packed)
+            return scopedTextureCache[key];
         const span = this._span(layout);
-        const repeat = [layout.width / span, layout.height / span];
+        return this.repeatedMap(scopedTextureCache, key, [layout.width / span, layout.height / span]);
+    }
+
+    //the map of a material repeated over a surface: a die's layout, the design of a dice board
+    static repeatedMap(scopedTextureCache, key, repeat) {
+        if (!scopedTextureCache[key])
+            return scopedTextureCache[key];
         const cache = this._rendererCache(scopedTextureCache);
         const name = `${key}@${repeat.join(",")}`;
         if (!cache[name]) {

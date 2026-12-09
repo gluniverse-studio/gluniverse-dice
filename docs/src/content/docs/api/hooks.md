@@ -96,6 +96,14 @@ Hooks.on('diceSoNiceRollComplete', (messageId, companionIds) => {
     //...
 });
 ```
+## diceSoNiceTrayChanged
+Called when the [dice tray](/foundryvtt-dice-so-nice/api/dice-tray/#reading-the-tray) of this screen is moved, resized, changed, added or removed. While the player drags it, the hook is called on each step. It is not called when a tray set to **Shown while dice roll** shows and hides.
+* `tray`: what `game.dice3d.getTray()` returns, `null` when there is no tray
+```javascript
+Hooks.on('diceSoNiceTrayChanged', (tray) => {
+    //...
+});
+```
 ## Dice events
 Called for every die on the board, whatever its dice system, thrown or persistent. Each hook gets an event object with the die, its type, its result and its role, see the [Events API](/foundryvtt-dice-so-nice/api/events/#any-die).
 * `diceSoNiceDiceSpawn`: a die appears on the board.

@@ -1,8 +1,10 @@
 import { DiceMaterial } from '../DiceMaterial.js';
+import { RollArea } from './RollArea.js';
 
 export class SoundManager {
 
     static impactSounds = new Map();
+    //{ id, name, sounds, look, group, picture }: look is the floor of a tray, { color, roughness, metalness } with maps and size as a rim material has them
     static surfaces = new Map();
     static DEFAULT_SURFACE = "felt";
 
@@ -26,8 +28,7 @@ export class SoundManager {
         this.sounds = true;
         this.volume = 1;
         this.soundsSurface = SoundManager.DEFAULT_SURFACE;
-        //the surface of the tray shown on the board, it wins over the setting
-        this.surfaceOverride = null;
+        this.traySurface = null;
         this.muteSoundSecretRolls = false;
         this.queued = false;
         this.preloaded = false;
@@ -123,9 +124,26 @@ export class SoundManager {
         let list = this.sets.get(sounds)?.[source];
         if (list?.length) return list;
         if (source === "dice") return this.sets.get("plastic")?.dice;
-        list = this.sets.get(SoundManager.surfaces.get(this.surfaceOverride ?? this.soundsSurface)?.sounds)?.table;
+        list = this._surfaceList(this.soundsSurface === "auto" ? this.traySurface : this.soundsSurface);
         if (list?.length) return list;
-        return this.sets.get(SoundManager.surfaces.get(SoundManager.DEFAULT_SURFACE).sounds)?.table;
+        return this._surfaceList(SoundManager.DEFAULT_SURFACE);
+    }
+
+    _surfaceList(surfaceId) {
+        return this.sets.get(SoundManager.surfaces.get(surfaceId)?.sounds)?.table;
+    }
+
+    //the table hits of a 3d6 roll, [step of 1/60 s, strength]
+    static ROLL_HITS = [[0, 1], [3, 1], [7, 0.71], [8, 0.87], [11, 0.74], [14, 0.62], [15, 1], [17, 0.7], [19, 0.63], [22, 1], [28, 0.97], [33, 0.29], [34, 1], [40, 0.59], [43, 0.31], [47, 0.23]];
+
+    playSurface(surfaceId) {
+        const list = this._surfaceList(surfaceId);
+        if (!list?.length) return;
+        for (const timer of this._surfaceTimers ?? []) clearTimeout(timer);
+        this._surfaceTimers = SoundManager.ROLL_HITS.map(([step, strength]) => setTimeout(() => {
+            const [source, sound] = list[Math.floor(Math.random() * list.length)];
+            this.playAudioSprite(source, sound, strength);
+        }, step * 1000 / 60));
     }
 
     generateCollisionSounds(hits) {
@@ -166,14 +184,29 @@ export class SoundManager {
 for (const id of ["plastic", "metal", "wood", "coin"])
     SoundManager.addImpactSounds({ id, dice: [], sprites: `dicehit_${id}` });
 
-const BUILTIN_SURFACES = {
-    "felt": ["DICESONICE.SurfaceFelt", { texture: "felt", color: "#1f4d36", roughness: 0.95, metalness: 0, relief: 0.6, sheen: 1, sheenRoughness: 0.6 }],
-    "wood_table": ["DICESONICE.SurfaceWoodTable", { texture: "wood", color: "#6b4528", roughness: 0.6, metalness: 0, relief: 0.5, clearcoat: 0.35, clearcoatRoughness: 0.35 }],
-    "wood_tray": ["DICESONICE.SurfaceWoodTray", { texture: "wood", color: "#9a6a3c", roughness: 0.55, metalness: 0, relief: 0.5, clearcoat: 0.6, clearcoatRoughness: 0.2 }],
-    "metal": ["DICESONICE.SurfaceMetal", { texture: "brushed", color: "#8f969c", roughness: 0.4, metalness: 0.9, relief: 0.3 }]
+//a floor drawn with the maps the module ships, one copy of them covers a square of size dice: large for a pattern that must not repeat on a board
+const floor = (id, color, roughness, size = 2, metalness = 0) => {
+    const { picture, maps } = RollArea.shipped(id);
+    return { picture, look: { color, roughness, metalness, maps, size: [size, size] } };
 };
-//look: how the floor of a tray on this surface is drawn, see RollAreaTray. A surface without a look is drawn plain
-for (const [id, [name, look]] of Object.entries(BUILTIN_SURFACES)) {
+const BUILTIN_SURFACES = {
+    "felt": ["DICESONICE.SurfaceFelt", floor("felt", "#015d3a", 0.73, 3)],
+    "wood_table": ["DICESONICE.SurfaceWoodTable", floor("wood_table", "#5a3f34", 0.73)],
+    //sounds only: it is not a floor of the dice board
+    "wood_tray": ["DICESONICE.SurfaceWoodTray"],
+    "metal": ["DICESONICE.SurfaceMetal", floor("metal", "#929292", 0.25, 3.5, 1)]
+};
+for (const [id, [name, drawn]] of Object.entries(BUILTIN_SURFACES)) {
     SoundManager.addImpactSounds({ id: `surface.${id}`, table: [], sprites: `surface_${id}` });
-    SoundManager.addSurface({ id, name, sounds: `surface.${id}`, look });
+    SoundManager.addSurface({ id, name, sounds: `surface.${id}`, ...drawn });
 }
+SoundManager.addImpactSounds({ id: "surface.marble", table: [], sprites: "surface_marble" });
+for (const [id, name, sounds, drawn] of [
+    ["leather", "DICESONICE.SurfaceLeather", "surface.felt", floor("leather", "#4e301e", 0.46, 3.5)],
+    ["velvet", "DICESONICE.SurfaceVelvet", "surface.felt", floor("velvet", "#2f7faf", 0.55, 4)],
+    ["neoprene", "DICESONICE.SurfaceNeoprene", "surface.felt", floor("neoprene", "#222425", 0.44, 7.5)],
+    ["marble", "DICESONICE.SurfaceMarble", "surface.marble", floor("marble", "#d8d6d1", 0.08, 10)]
+])
+    SoundManager.addSurface({ id, name, sounds, ...drawn });
+//one flat colour and no maps, also what a green screen needs. It has no sounds of its own
+SoundManager.addSurface({ id: "plain", name: "DICESONICE.SurfacePlain", sounds: "surface.felt", look: { color: "#4a4d52", roughness: 0.8, metalness: 0 } });

@@ -9,7 +9,7 @@ If you are not sure a material is what you need: a [colorset](/foundryvtt-dice-s
 
 Materials should be registered from the [`diceSoNiceReady` hook](/foundryvtt-dice-so-nice/api/hooks/#dicesoniceready).
 
-If your code can't import the classes of Dice So Nice from its `api.js` file (not an ES module, or a build tool that can't resolve the path), they are also in `dice3d.exports` inside the `diceSoNiceReady` hook: `DiceSystem`, `DiceMaterial`, `DiceLabelInk`, `DiceSFX` and `TabletopObject`.
+If your code can't import the classes of Dice So Nice from its `api.js` file (not an ES module, or a build tool that can't resolve the path), they are also in `dice3d.exports` inside the `diceSoNiceReady` hook: `DiceSystem`, `DiceMaterial`, `DiceLabelInk`, `DiceSFX`, `TabletopObject`, `TrayModel`, `TraySurface` and `TrayMaterial`.
 
 ```javascript
 // at the top of your file
@@ -158,6 +158,10 @@ Note 3: A die with its own material no longer follows what you change later on t
 `setImpactSounds(id)` changes the sounds of the dice using your material. The id is the one of a [set of impact sounds](/foundryvtt-dice-so-nice/api/sounds-surfaces-environments/#impact-sounds), either a default one or one you registered. In the first example, the copper uses the same `metal` sounds as the default metal material.
 
 If the dice system has its own impact sounds, they are used instead.
+
+## Floor designs
+
+`setTrayDesign()` offers your material in the **Design Material** list of the [Dice Board tab](/foundryvtt-dice-so-nice/guide/dice-board/), for the design drawn on the floor of a [dice tray](/foundryvtt-dice-so-nice/api/dice-tray/#adding-a-floor-design). The design gets the base of your material and its roughness and metalness maps, not its shaders. Without **Realistic Lighting**, the design is a flat paint.
 
 ## Weight
 

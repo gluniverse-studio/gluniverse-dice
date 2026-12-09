@@ -24,9 +24,8 @@ Some modules put objects on the tabletop, like a mascot or a dice tower. Dice bo
 - **Sound Effects** - Enable collision sounds with realistic rolling effects.
 - **Mute all sounds for GM/Blind/Self rolls** - Prevents players from hearing your secret dice through voice chat.
 - **Sound Volume** - Dice sound effect volume. Applied on top of Foundry's "Interface" volume slider.
-- **Table surface for sounds** - The type of surface sound: felt, wood table, wood tray, or metal. Game systems and modules can add more surfaces to this list.
 
-Some dice have their own sounds: metal and wood dice, coins, and some of the dice presets and materials added by your game system or a module. When they come with their own table sound, it is used instead of your table surface.
+The surface your dice sound on, **Board collision sounds**, is in the [Dice Board](/foundryvtt-dice-so-nice/guide/dice-board/#dice-sound) tab.
 
 ## Scale and Speed
 
@@ -40,6 +39,8 @@ Some dice have their own sounds: metal and wood dice, coins, and some of the dic
   - **Auto** - Respects Foundry's focus system. The 3D overlay layer position adjusts based on what currently has focus (the canvas, a character sheet, etc.), following Foundry's native window stacking behavior.
   - **Over sheets** - Dice always appear on top of everything.
   - **Under sheets** - Dice appear below the UI, visible only on the canvas.
+
+With a [dice board](/foundryvtt-dice-so-nice/guide/dice-board/) on, the dice are at the level of the board, and the board stacks like any other window. A roll brings the board to the front, except with **Under sheets**.
 
 ## Physics
 

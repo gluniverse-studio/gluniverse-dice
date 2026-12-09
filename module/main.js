@@ -8,7 +8,6 @@ import { InitiativeMask } from './ui/InitiativeMask.js';
 import { CompanionLink } from './CompanionLink.js';
 import { RollRules } from './throw/RollRules.js';
 import { Utils } from './Utils.js';
-import { RollArea } from './engine/RollArea.js';
 import { CustomDiceTerms } from './engine/CustomDiceTerms.js';
 import { DiceLibrary } from './engine/DiceLibrary.js';
 
@@ -62,16 +61,17 @@ Hooks.once('init', () => {
     game.settings.register("dice-so-nice", "tableTray", {
         scope: "world",
         type: Object,
-        default: null,
+        default: DsnSettings.DEFAULT_TABLE_TRAY,
         config: false,
-        onChange: () => game.dice3d?.applyRollArea()
+        onChange: () => game.dice3d?._applyRollArea()
     });
 
-    game.settings.register("dice-so-nice", "rollAreaWindow", {
+    game.settings.register("dice-so-nice", "trayWindow", {
         scope: "client",
         type: Object,
-        default: { mode: "dark", color: "#00b140" },
-        config: false
+        default: DsnSettings.DEFAULT_TRAY_WINDOW,
+        config: false,
+        onChange: () => game.dice3d?._applyRollArea()
     });
 
     game.settings.register("dice-so-nice", "formatVersion", {
@@ -461,8 +461,8 @@ const setupDiceSoNice = () => {
     }
     Utils.migrateOldSettings().then(async (updated) => {
         if (updated) {
-            await RollArea.migrateLegacy();
             if (!game.settings.get("core", "noCanvas")){
+                await Utils.migrateRollableArea();
                 game.dice3d = new Dice3D();
                 game.dice3d.init();
             }
@@ -741,13 +741,9 @@ Hooks.on("updateUser", (user, changes) => {
     const flags = changes.flags?.["dice-so-nice"] ?? {};
     if (user.isSelf && ("color" in changes || ["appearance", "saved", "diceLibrary"].some(key => key in flags)))
         game.dice3d?.box.prepareUserLook();
-    if (user.isSelf && "settings" in flags)
-        game.dice3d?.applyRollArea();
-});
-
-document.addEventListener("visibilitychange", function () {
-    //if there was roll while the tab was hidden
-    if (!document.hidden) game.dice3d?.queue?.flushHidden();
+    //the settings are saved by removing the flag then writing it whole: the roll area follows the second write only
+    if (user.isSelf && "settings" in flags && user.getFlag("dice-so-nice", "settings"))
+        game.dice3d?._applyRollArea();
 });
 
 //Chat Command integration

@@ -1,6 +1,8 @@
 import { Utils } from '../Utils.js';
 import { DiceLibrary } from '../engine/DiceLibrary.js';
 import { DiceSFXManager } from '../sfx/DiceSFXManager.js';
+import { RollArea } from '../engine/RollArea.js';
+import { TrayFrame } from '../ui/TrayFrame.js';
 
 //resolves the effective dsn settings of a user: options, appearance, role scopes and special effects
 //reads game.dice3d lazily for the factory defaults and the box, so it works before the facade exists
@@ -22,7 +24,7 @@ export class DsnSettings {
             shadowQuality: quality.shadowQuality,
             bumpMapping: quality.bumpMapping,
             sounds: true,
-            soundsSurface: 'felt',
+            soundsSurface: null,
             soundsVolume: 0.5,
             canvasZIndex: 'auto',
             throwingForce: 'medium',
@@ -36,14 +38,34 @@ export class DsnSettings {
             muteSoundSecretRolls: false,
             enableFlavorColorset: true,
             skipAnimationOnInactiveTab: false,
-            rollArea: { mode: "table", mine: null },
+            trayAppearanceFrom: "table",
+            trayAppearance: { ...RollArea.DEFAULT_APPEARANCE },
+            trayShow: "always",
+            diceSizeFollowsRollArea: null,
             persistentDiceSpawnLocation: "center",
             interactiveThrowsUser: "default",
             interactiveThrowsAutoSpawn: false
         };
     }
 
+    //world setting tableTray: the table tray switch, how it shows ("always" or "rolling"), and what the players who follow the table get: the appearance, the dice size switch, the dice sound
+    static get DEFAULT_TABLE_TRAY() {
+        return { enabled: false, show: "always", appearance: { ...RollArea.DEFAULT_APPEARANCE }, diceSizeFollowsRollArea: false, soundsSurface: "auto" };
+    }
+
+    //client setting trayWindow: state is "follow" until the player opens or closes the tray on this device, position is the tray window in css pixels { left, top, width, height }
+    static get DEFAULT_TRAY_WINDOW() {
+        return { state: "follow", position: null };
+    }
+
     static QUALITY_KEYS = ["bumpMapping", "shadowQuality", "glow", "antialiasing", "useHighDPI", "advancedGlass"];
+
+    static TRAY_KEYS = ["trayAppearanceFrom", "trayAppearance", "trayShow", "diceSizeFollowsRollArea"];
+
+    //options a player leaves to the table's tray while they are null
+    static TABLE_OPTIONS = ["diceSizeFollowsRollArea", "soundsSurface"];
+
+    static BOARD_KEYS = [...new Set([...DsnSettings.TRAY_KEYS, ...DsnSettings.TABLE_OPTIONS])];
 
     static AUTO_LEVELS = ["low", "medium", "high"];
 
@@ -229,11 +251,52 @@ export class DsnSettings {
     }
 
     static CONFIG(user = game.user) {
+        const config = DsnSettings.OWN_CONFIG(user);
+        if (DsnSettings.TABLE_OPTIONS.some(key => config[key] === null)) {
+            const table = DsnSettings.TABLE_TRAY();
+            for (const key of DsnSettings.TABLE_OPTIONS) config[key] ??= table[key];
+        }
+        return config;
+    }
+
+    //the options as the player saved them, with null where they follow the table's tray
+    static OWN_CONFIG(user = game.user) {
         let userSettings = user.getFlag("dice-so-nice", "settings") ? foundry.utils.duplicate(user.getFlag("dice-so-nice", "settings")) : {};
         let config = foundry.utils.mergeObject(DsnSettings.DEFAULT_OPTIONS, userSettings, { applyOperators: true });
         delete config.appearance;
         delete config.sfxLine;
         return DsnSettings._resolveAutoQuality(config, userSettings);
+    }
+
+    //the tray when it is shown on this device, else the whole board: its window less the rim, where it is on screen (live) or where it was left
+    static ROLL_AREA(live = null, tray = DsnSettings.TRAY()) {
+        if (DsnSettings.CONFIG().visibility === "none" || tray.show === "off") return new RollArea();
+        return TrayFrame.rollArea(live ?? DsnSettings.TRAY_PLACE(), tray.appearance);
+    }
+
+    //how it shows ("off", "always" or "rolling") and its appearance, from the settings or from what the settings window holds
+    static TRAY({ table = DsnSettings.TABLE_TRAY(), state = DsnSettings.TRAY_WINDOW().state, own = DsnSettings.CONFIG() } = {}) {
+        const tableShow = table.enabled ? table.show : "off";
+        return {
+            show: state === "follow" ? tableShow : state === "closed" ? "off" : own.trayShow,
+            appearance: own.trayAppearanceFrom === "own" ? own.trayAppearance : table.appearance
+        };
+    }
+
+    static TABLE_TRAY() {
+        return foundry.utils.mergeObject(DsnSettings.DEFAULT_TABLE_TRAY, game.settings.get("dice-so-nice", "tableTray"));
+    }
+
+    static TRAY_WINDOW() {
+        return foundry.utils.mergeObject(DsnSettings.DEFAULT_TRAY_WINDOW, game.settings.get("dice-so-nice", "trayWindow"));
+    }
+
+    static saveTrayWindow(changes) {
+        return game.settings.set("dice-so-nice", "trayWindow", { ...DsnSettings.TRAY_WINDOW(), ...changes });
+    }
+
+    static TRAY_PLACE() {
+        return DsnSettings.TRAY_WINDOW().position ?? TrayFrame.defaultPosition();
     }
 
     static APPEARANCE(user = game.user, actor = null) {

@@ -3,7 +3,7 @@ title: Add dice sounds, table surfaces and lighting
 description: Change the impact sounds of your dice, and add table surfaces and lighting environments players can pick.
 ---
 
-You can change the sounds of your dice with a set of impact sounds: register it with `addImpactSounds`, then give it to your dice system with `setImpactSounds`. You can also add choices to the players' **Table surface for sounds** and **Ambiance** lists. Everything is registered from the `diceSoNiceReady` hook.
+You can change the sounds of your dice with a set of impact sounds: register it with `addImpactSounds`, then give it to your dice system with `setImpactSounds`. You can also add choices to the players' **Board collision sounds** and **Ambiance** lists. Everything is registered from the `diceSoNiceReady` hook.
 
 ```javascript
 import { DiceSystem } from '../dice-so-nice/api.js';

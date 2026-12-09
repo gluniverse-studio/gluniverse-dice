@@ -30,10 +30,19 @@ export class PicturePicker {
 		if (picture?.url) square.replaceChildren(PicturePicker._image(picture.url));
 		else if (picture?.sign) square.replaceChildren(PicturePicker._element("i", `dsn-picker-sign ${picture.sign}`));
 		else if (picture?.text) square.replaceChildren(PicturePicker._element("span", "dsn-picker-text", picture.text));
-		else square.replaceChildren();
+		else if (picture?.mask) {
+			const shape = PicturePicker._element("span", "dsn-picker-mask");
+			shape.style.maskImage = `url("${picture.mask}")`;
+			shape.style.backgroundColor = picture.color;
+			square.replaceChildren(shape);
+		} else if (picture?.color) {
+			const swatch = PicturePicker._element("span", "dsn-picker-swatch");
+			swatch.style.backgroundColor = picture.color;
+			square.replaceChildren(swatch);
+		} else square.replaceChildren();
 	}
 
-	//picture(entry): { url }, { draw(signal) } that resolves to a url or null, { sign } with the classes of an icon, { text } drawn as text, or null for a name only
+	//picture(entry): { url }, { draw(signal) } that resolves to a url or null, { sign } with the classes of an icon, { text } drawn as text, { mask, color } the alpha of a picture filled with a color, { color } a plain css color, or null for a name only
 	//entries(): [{ value, label, group, part, disabled, keywords }], the options of the select by default. a part is a title over the groups that follow,
 	//keywords are more words the filter finds the entry by (data-keywords on an option)
 	//extra(entry): { icon, label, run(entry) }, a button over the tile. area(): the rect the open list covers

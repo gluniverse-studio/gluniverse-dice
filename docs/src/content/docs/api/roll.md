@@ -320,7 +320,7 @@ game.dice3d
 ```
 
 ## Getting the screen position of a die
-Projects a die mesh to viewport coordinates, in CSS pixels. Useful to place any DOM element or canvas effect on top of a 3D die. It accounts for the rolling area offset and returns `null` when the 3D canvas is not ready. It takes any three.js object of the 3D scene, so it also works with the model of a [tabletop object](/foundryvtt-dice-so-nice/api/tabletop-objects/), a part of it, or an object added by your special effect.
+Projects a die mesh to viewport coordinates, in CSS pixels. Useful to place any DOM element or canvas effect on top of a 3D die. It returns `null` when the 3D canvas is not ready. It takes any three.js object of the 3D scene, so it also works with the model of a [tabletop object](/foundryvtt-dice-so-nice/api/tabletop-objects/), a part of it, or an object added by your special effect.
 ```js
 /**
  * Project a three.js object to screen space

@@ -85,11 +85,12 @@ Built on [Three.js](https://threejs.org/), [cannon-es](https://pmndrs.github.io/
 ## Theme and model credits
 
 - **Spencer Thayer:** `Thylean Bronze` theme
-- **Foundry VTT:** For the FVTT Logo in the `Foundry VTT` preset.
+- **Foundry VTT:** For the FVTT Logo in the `Foundry VTT` preset and in the Dice Board designs.
 - **LyncsCwtsh:** For the `Spectrum` system.
 - **MajorVictory:** For all the other themes in this module!
 - Additional sound effects from https://www.zapsplat.com
 - **Kenney:** For various textures and assets (CC0) on https://kenney.nl
+- **Lorc** and **Delapouite:** For Dice Board designs (CC BY 3.0) on https://game-icons.net
 
 Many thanks to the people who continue to support us on Discord, to the amazing system and module developers who integrate our module, and to the artists who have let us integrate their textures in Dice So Nice!
 

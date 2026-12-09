@@ -1,4 +1,3 @@
-import { RollAreaTab } from './RollAreaTab.js';
 import { DsnSettings } from '../settings/DsnSettings.js';
 import { DiceScene } from '../engine/DiceScene.js';
 import { DiceFactory } from '../engine/DiceFactory.js';
@@ -16,6 +15,7 @@ import { DiceLibraryDialog } from './DiceLibraryDialog.js';
 import { DiceEditor } from './DiceEditor.js';
 import { WorldRoleScopeTarget } from './WorldRoleScopeTarget.js';
 import { PicturePicker } from './PicturePicker.js';
+import { TrayTab } from './TrayTab.js';
 import SlimSelect from 'slim-select';
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
@@ -89,8 +89,8 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         this._liftAt = { pointer: null, focus: null };
         this._hoverShown = false;
         this._lockedFields = new WeakMap();
-        this.rollAreaTab = this.isUser ? new RollAreaTab(this) : null;
         if (!this.isUser) this.position.width = 760;
+        this.trayTab = this.isUser ? new TrayTab(this) : null;
 
         this.canvas = document.createElement("div");
         this.canvas.id = "dice-configuration-canvas";
@@ -179,10 +179,10 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             tabs: [
                 { id: "general", icon: "fa-solid fa-dice-d20", label: "DICESONICE.settingsAppearance" },
                 { id: "preferences", icon: "fa-solid fa-cog", label: "DICESONICE.settingsPreferences" },
-                { id: "rollArea", icon: "fa-solid fa-vector-square", label: "DICESONICE.RollAreaTab" },
                 { id: "sfx", icon: "fa-solid fa-meteor", label: "DICESONICE.settingsSpecialEffects" },
                 { id: "performance", icon: "fa-solid fa-desktop", label: "DICESONICE.settingsDisplay" },
-                { id: "data", icon: "fa-solid fa-database", label: "DICESONICE.settingsProfilesData" }
+                { id: "data", icon: "fa-solid fa-database", label: "DICESONICE.settingsProfilesData" },
+                { id: "tray", icon: "fa-solid fa-inbox", label: "DICESONICE.TrayTitle" }
             ],
             initial: "general"
         },
@@ -207,10 +207,6 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             template: "modules/dice-so-nice/templates/dice-config-preferences.hbs",
             scrollable: [""]
         },
-        rollArea: {
-            template: "modules/dice-so-nice/templates/dice-config-rollarea.hbs",
-            scrollable: [""]
-        },
         sfx: {
             template: "modules/dice-so-nice/templates/dice-config-sfx.hbs",
             scrollable: [""]
@@ -221,6 +217,10 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         },
         data: {
             template: "modules/dice-so-nice/templates/dice-config-data.hbs",
+            scrollable: [""]
+        },
+        tray: {
+            template: "modules/dice-so-nice/templates/dice-config-tray.hbs",
             scrollable: [""]
         },
         footer: {
@@ -234,7 +234,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         if (partId === "data") {
             context.isGM = game.user.isGM;
         }
-        if (partId === "rollArea" && this.rollAreaTab) Object.assign(context, this.rollAreaTab.context());
+        if (partId === "tray") context.tray = this.trayTab.context();
         return context;
     }
 
@@ -1134,14 +1134,20 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         }
     }
 
+    //a window with the same id replaces the open one in the page and foundry never closes it: its tray preview leaves the board. A detached one is not replaced
+    async _preFirstRender(context, options) {
+        await super._preFirstRender(context, options);
+        const replaced = foundry.applications.instances.get(this.id);
+        if (replaced?.rendered && !replaced.window.windowId) replaced.trayTab?.close();
+    }
+
     async _onRender(context, options) {
-        const rollAreaPart = this.element.querySelector('.tab[data-tab="rollArea"]');
-        if (rollAreaPart && options.parts?.includes("rollArea")) this.rollAreaTab?.activate(rollAreaPart);
         if (this.hasAppearanceTab) this.changeTab(this.tabGroups["dsn-dice"], "dsn-dice", { force: true });
 
         if (this.isUser) {
             this.toggleHideAfterRoll();
             this.toggleAutoScale();
+            this.toggleSounds();
         }
         this.toggleCustomization();
         this.filterSystems();
@@ -1465,6 +1471,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         this._fillSettings(this.element);
         this.activateDialogListeners(this.element);
         this._resetUndo();
+        if (options.parts.includes("tray")) this.trayTab.activate(this.element.querySelector('.tab[data-tab="tray"]'));
 
         const container = this.element.querySelector("#dice-configuration-canvas-container");
         if (!container) return;
@@ -1885,8 +1892,18 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         for (const user of targets) {
             try {
                 for (const key of Object.keys(payload)) {
+                    let value = payload[key];
+                    if (key === "settings") {
+                        //the board is not pushed, the default board for players is there for that
+                        const own = user.getFlag("dice-so-nice", "settings") ?? {};
+                        value = { ...value };
+                        for (const k of [...DsnSettings.BOARD_KEYS, "rollingArea"]) {
+                            delete value[k];
+                            if (k in own) value[k] = own[k];
+                        }
+                    }
                     await user.unsetFlag("dice-so-nice", key);
-                    await user.setFlag("dice-so-nice", key, payload[key]);
+                    await user.setFlag("dice-so-nice", key, value);
                 }
                 await DsnSettings.markSaved(user, { appearance: !!parts.appearance, sfx: !!parts.sfxList });
                 pushedIds.push(user.id);
@@ -2068,6 +2085,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
     toggleSounds() {
         let sounds = this.element.querySelector("[data-sounds]").checked;
         this.element.querySelector("[data-soundsSurface]").disabled = !sounds;
+        this.element.querySelector("[data-sound-try]").disabled = !sounds;
         this.element.querySelector("[data-soundsVolume]").disabled = !sounds;
     }
 
@@ -2934,6 +2952,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
     onReset() {
         if (this._scope !== this._openerScope) this._leaveLook(this._openerScope);
         this.reset = true;
+        this.trayTab.load(true);
         this._roleBuffers = {};
         this._roleHiddenSlots = {};
         this.render();
@@ -3127,9 +3146,11 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         //disabled inputs are not submitted and some settings have no field here: keep the saved value
         for (const key of Object.keys(settings))
             if (!(key in formData)) settings[key] = currentSettings[key];
+        if (currentSettings.rollingArea) settings.rollingArea = currentSettings.rollingArea;
+        Object.assign(settings, this.trayTab.ownOptions());
 
         await game.user.setFlag('dice-so-nice', 'settings', settings);
-        await this.rollAreaTab?.save();
+        await this.trayTab.save();
         if (this._autoQualityPicked && settings.imageQuality === "auto")
             await game.settings.set("dice-so-nice", "autoQuality", {});
         if (withAppearance) await game.user.setFlag("dice-so-nice", "appearance", appearance);
@@ -3158,14 +3179,20 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
     //save after a reset: clear the player's settings so they start from the package defaults again
     async _clearUserRecord() {
         const currentSettings = DsnSettings.CONFIG();
+        const savedKeys = Object.keys(game.user.getFlag("dice-so-nice", "settings") ?? {});
         for (const key of ["saved", "sfxList", "appearance", "roleAppearance", "settings"])
             await game.user.unsetFlag("dice-so-nice", key);
-        //no field in this form for these two
+        //no field in this form for these
         const kept = {};
-        if (currentSettings.rollArea?.mode !== "table" || currentSettings.rollArea?.mine) kept.rollArea = currentSettings.rollArea;
+        if (currentSettings.rollingArea) kept.rollingArea = currentSettings.rollingArea;
         if (currentSettings.protectPersistent) kept.protectPersistent = currentSettings.protectPersistent;
+        const tray = this.trayTab.ownOptions();
+        for (const key of DsnSettings.TRAY_KEYS)
+            if (savedKeys.includes(key) || this.trayTab.changed(key)) kept[key] = tray[key];
+        if (tray.soundsSurface !== null) kept.soundsSurface = tray.soundsSurface;
         if (!foundry.utils.isEmpty(kept))
             await game.user.setFlag("dice-so-nice", "settings", kept);
+        await this.trayTab.save();
         await game.settings.set("dice-so-nice", "autoQuality", {});
 
         game.socket.emit("module.dice-so-nice", { type: "update", user: game.user.id });
@@ -3558,8 +3585,8 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     close(options) {
-        this.rollAreaTab?.close();
         this._closePickers();
+        this.trayTab?.close();
         this._destroySlimSelects();
         this._undoSteps = [];
         this._undoBase = null;

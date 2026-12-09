@@ -111,6 +111,7 @@ export class PersistentDice {
         } finally {
             box._preparingThrow = false;
         }
+        box.applyHeldRollArea();
         if (locked.length) {
             await box.persistentDiceManager.addRemoteConstraints(locked);
             box.updateSelectionOutlines();
@@ -225,9 +226,10 @@ export class PersistentDice {
         engine.iteration = Math.max(engine.iterationsNeeded || 0, engine.minIterations || 0) + 1;
         engine.hitCursor = engine.replayHits.length;
         await new Promise(resolve => {
+            //a timer of the page: a frame asked of the tray's own window never comes if that window closes
             const poll = () => {
                 if (!box.rolling) resolve();
-                else requestAnimationFrame(poll);
+                else setTimeout(poll, 16);
             };
             poll();
         });
@@ -533,8 +535,9 @@ export class PersistentDice {
             if (!mesh) continue;
             //ignore late-arriving moves for already-released dice
             if (!mesh.userData?.lockedBy) continue;
-            const world = this.box.diceScene.areaToWorld(entry);
-            mesh.userData.remoteMoveTarget = { x: world.x, z: world.z };
+            const scene = this.box.diceScene;
+            const world = scene.areaToWorld(entry);
+            mesh.userData.remoteMoveTarget = scene.areaOutline ? scene.clampDie(mesh, world.x, world.z) : { x: world.x, z: world.z };
         }
     }
 

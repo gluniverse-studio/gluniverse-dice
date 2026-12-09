@@ -6,6 +6,7 @@ import { DiceSystem } from '../DiceSystem.js';
 import { DiceEvents } from '../engine/DiceEvents.js';
 import { InputHandler } from '../interaction/InputHandler.js';
 import { PersistentDiceManager } from '../interaction/PersistentDiceManager.js';
+import { SpawnLayout } from '../interaction/SpawnLayout.js';
 import { SoundManager } from '../engine/SoundManager.js';
 import { ThrowEngine } from '../engine/ThrowEngine.js';
 import { BlobShadows } from '../engine/BlobShadows.js';
@@ -13,11 +14,13 @@ import { Utils } from '../Utils.js';
 import { ShaderUtils } from '../engine/ShaderUtils.js';
 import { DiceOutlines } from './DiceOutlines.js';
 import { RollArea } from '../engine/RollArea.js';
+import { WindowFrames } from './WindowFrames.js';
 import Stats from 'stats-gl';
 
 import {
 	Color,
-	SRGBColorSpace
+	SRGBColorSpace,
+	Vector3
 } from 'three';
 
 
@@ -29,6 +32,9 @@ export class DiceBox {
 	//the dice on the table and the dice held before a throw play faster than real time
 	static LIVE_SPEED = 1.5;
 	static SETTLED_TIME = 1000;
+	//in world units: far above the rounding of a place read as a part of the roll area and put back
+	static PLACE_EPSILON = 1e-9;
+	static _reaches = new WeakMap();
 
 	constructor(element_container, dice_factory, config) {
 		this.container = element_container;
@@ -80,6 +86,23 @@ export class DiceBox {
 
 		this._userLookWanted = false;
 		this._userLookBuild = null;
+
+		this._heldRollArea = null;
+		this._packedDice = new WeakSet();
+
+		this._setView(element_container.ownerDocument.defaultView);
+	}
+
+	//the board is drawn on the frames of its browser window: foundry's ticker in the page, the window's own frames in the tray's window
+	_setView(view) {
+		this.view = view;
+		this.frames = view === window ? null : new WindowFrames(view, () => this.animateThrow());
+	}
+
+	useView(view) {
+		const looping = this._stopLoop();
+		this._setView(view);
+		if (looping) this._runLoop();
 	}
 
 	//getters delegating to DiceScene
@@ -114,6 +137,10 @@ export class DiceBox {
 
 	get keepsCanvas() {
 		return this.persistentDiceList.length > 0 || !!this.tabletopObjects?.hasPersistent() || !!this.rollAreaTray?.keepsCanvas;
+	}
+
+	get keepsFrames() {
+		return !!this.tabletopObjects?.keepsFrames() || !!this.rollAreaTray?.keepsFrames;
 	}
 
 	get diceAnimating() {
@@ -223,8 +250,7 @@ export class DiceBox {
 					margin: this.display.containerMargin
 				});
 
-				this.rollShape = this.config.dimensions?.shape ?? "rect";
-				this._sendWallSegments();
+				this._setRollShape(this.config.dimensions.shape);
 
 				this.physicsWorker.off('hit');
 				this.physicsWorker.on('hit', (hit) => {
@@ -270,6 +296,7 @@ export class DiceBox {
 				this.throwEngine.throwingForce = this.config.throwingForce;
 			}
 			this.initialized = true;
+			this.applyHeldRollArea();
 			resolve();
 		});
 		return this.ready;
@@ -347,12 +374,13 @@ export class DiceBox {
 
 	_redraw() {
 		if (!this.initialized || !this.isVisible) return;
-		if (Utils.hasTicker(this.animateThrow)) {
+		if (this._looping()) {
 			this.requestDraw();
 		} else {
 			//the dice left on the board after a throw are not drawn by the loop
 			//not through this.renderScene: its frame events would get the idle time as delta
 			this.renderer.info.reset();
+			this._placeTrayDice();
 			this.diceScene.renderScene();
 		}
 	}
@@ -375,8 +403,116 @@ export class DiceBox {
 		return { darkness, color };
 	}
 
+	//the dice of a throw rest where it was recorded: a change of the roll area waits for its end
+	changeRollArea(dimensions) {
+		if (!this.initialized || this._preparingThrow || this.throwEngine.rolling) {
+			this._heldRollArea = dimensions;
+			return;
+		}
+		this._heldRollArea = null;
+		const dice = this._lyingDice();
+		const before = dice.map(mesh => {
+			const { x, z } = mesh.parent.position;
+			return { x, z, place: this.diceScene.worldToArea(x, z), depth: this.diceScene.depthInArea(x, z) };
+		});
+		this.updateBoundaries(dimensions);
+		if (dice.length) this._layDice(dice, before);
+		this._redraw();
+	}
+
+	applyHeldRollArea() {
+		if (this._heldRollArea) this.changeRollArea(this._heldRollArea);
+	}
+
+	_lyingDice() {
+		const held = this.inputHandler.mouse.constrainedEphemeral;
+		const dice = new Set([...this.throwEngine.diceList, ...this.throwEngine.deadDiceList, ...this.persistentDiceList]);
+		return [...dice].filter(mesh => mesh.parent && mesh !== held && !mesh.userData.constrained && !mesh.userData.lockedBy);
+	}
+
+	_layDice(dice, before) {
+		const scene = this.diceScene;
+		const reaches = dice.map(mesh => DiceBox._reach(mesh));
+		//a die lying against a wall is closer to it than its reach: it must not hop away from it
+		const targets = before.map(({ place, depth }, i) => {
+			const { x, z } = scene.areaToWorld(place);
+			return scene.clampDie(dice[i], x, z, depth < 0 ? reaches[i] : Math.min(reaches[i], depth));
+		});
+		const gap = (a, b, i, j) => Math.hypot(a.x - b.x, a.z - b.z) - reaches[i] - reaches[j];
+		//dice side by side can be closer than their reaches: only the dice the change brings closer, or that an earlier change left on others, are laid out again
+		const crowded = new Set();
+		for (let i = 0; i < dice.length; i++) {
+			for (let j = i + 1; j < dice.length; j++) {
+				const after = gap(targets[i], targets[j], i, j);
+				const packed = this._packedDice.has(dice[i]) || this._packedDice.has(dice[j]);
+				if (after < 0 && (packed || after < gap(before[i], before[j], i, j) - DiceBox.PLACE_EPSILON)) crowded.add(i).add(j);
+			}
+		}
+		const places = targets.map((target, i) => crowded.has(i) ? null : target);
+		if (crowded.size) {
+			//the grid of the spawn layout over the whole area, half a die apart so a free place can be found between dice
+			const walls = scene._areaWalls();
+			const size = Math.max(...reaches);
+			const spread = Math.max(1, size / (SpawnLayout.COL_SPACING * (walls.right - walls.left)), size / (SpawnLayout.ROW_SPACING * (walls.bottom - walls.top)));
+			const side = Math.ceil(1 / (Math.min(SpawnLayout.COL_SPACING, SpawnLayout.ROW_SPACING) * spread)) + 1;
+			const cells = Array.from({ length: side * side }, (_, k) => scene.areaToWorld(SpawnLayout.computeSpawnPosition(k, side * side, "center", spread)));
+			for (const i of crowded) {
+				const inside = scene.insetArea(reaches[i]);
+				const spots = cells.map(cell => {
+					const [x, z] = RollArea.clamp(inside, cell.x, cell.z);
+					return { x, z };
+				});
+				let nearest = targets[i], nearestDistance = Infinity;
+				for (const point of [targets[i], ...spots]) {
+					if (places.some((other, j) => other && gap(point, other, i, j) < 0)) continue;
+					const distance = Math.hypot(point.x - targets[i].x, point.z - targets[i].z);
+					if (distance < nearestDistance) {
+						nearest = point;
+						nearestDistance = distance;
+					}
+				}
+				places[i] = nearest;
+				if (nearestDistance === Infinity) this._packedDice.add(dice[i]);
+				else this._packedDice.delete(dice[i]);
+			}
+		}
+		const updates = dice.map((mesh, i) => {
+			const container = mesh.parent;
+			container.position.x = places[i].x;
+			container.position.z = places[i].z;
+			return { id: mesh.id, position: { x: places[i].x, y: container.position.y, z: places[i].z } };
+		});
+		this.physicsWorker.exec("setBodyPositions", { updates });
+	}
+
+	//how far a die lying on the table reaches around its center as it lies, a fifth less than its radius for a d6 lying flat
+	static _reach(dicemesh) {
+		const container = dicemesh.parent;
+		const kept = DiceBox._reaches.get(dicemesh);
+		if (kept?.body.equals(container.quaternion) && kept.mesh.equals(dicemesh.quaternion)) return kept.reach;
+		container.updateWorldMatrix(true, true);
+		const center = new Vector3().setFromMatrixPosition(container.matrixWorld);
+		const point = new Vector3();
+		let reach = 0;
+		dicemesh.traverse(node => {
+			const position = node.geometry?.getAttribute?.("position");
+			if (!position) return;
+			for (let i = 0; i < position.count; i++) {
+				point.fromBufferAttribute(position, i).applyMatrix4(node.matrixWorld);
+				reach = Math.max(reach, Math.hypot(point.x - center.x, point.z - center.z));
+			}
+		});
+		DiceBox._reaches.set(dicemesh, { body: container.quaternion.clone(), mesh: dicemesh.quaternion.clone(), reach });
+		return reach;
+	}
+
 	updateBoundaries(dimensions) {
 		if (!this.initialized) return;
+		//the walls of a held change of the roll area are the latest ones
+		if (this._heldRollArea) {
+			this._heldRollArea = dimensions;
+			return;
+		}
 		const newDimensions = this.diceScene.updateBoundaries(dimensions);
 		if (this.config.boxType == "board") {
 			this.dicefactory.setScale(this.display.scale);
@@ -384,17 +520,20 @@ export class DiceBox {
 
 		if (this.physicsWorker) {
 			this.physicsWorker.exec('updateBarriers', newDimensions);
-			if (dimensions.shape) this.rollShape = dimensions.shape;
-			this._sendWallSegments();
+			this._setRollShape(dimensions.shape);
 		}
 		this.tabletopObjects?.layout();
-		this.rollAreaTray?.layout();
 		this.requestDraw();
 	}
 
-	_sendWallSegments() {
-		const walls = this.diceScene._areaWalls();
-		this.physicsWorker.exec('setWallSegments', { segments: RollArea.wallSegments(this.rollShape, walls), outline: RollArea.boundary(this.rollShape, walls) });
+	//only a roll area with a rectangle has a shape: the whole board keeps its four walls and nothing else
+	_setRollShape(shape) {
+		const scene = this.diceScene;
+		if (!shape && !scene.rollShape) return;
+		const walls = scene._areaWalls();
+		scene.rollShape = shape;
+		scene.areaOutline = RollArea.outline(shape, walls);
+		this.physicsWorker.exec('setWallSegments', shape ? { segments: RollArea.wallSegments(shape, walls), outline: scene._areaOutline() } : {});
 	}
 
 	updateScale(scale = 100, autoscale = false) {
@@ -435,19 +574,33 @@ export class DiceBox {
 
 	//a loop that was stopped starts its frame events with a delta of 0, not the time the board was idle
 	_addLoop() {
-		if (!Utils.removeTicker(this.animateThrow)) {
+		if (!this._stopLoop()) {
 			this.last_frame = 0;
 			this._lastDiceFrame = 0;
 			this._lastParticleUpdate = 0;
 			if (this.tabletopObjects) this.tabletopObjects._lastFrame = 0;
+			if (this.rollAreaTray) this.rollAreaTray._lastFrame = 0;
 			this.throwWatch?.measurePage();
 		}
-		canvas.app.ticker.add(this.animateThrow, this);
+		this._runLoop();
+	}
+
+	_runLoop() {
+		if (this.frames) this.frames.start();
+		else canvas.app.ticker.add(this.animateThrow, this);
+	}
+
+	_stopLoop() {
+		return this.frames ? this.frames.stop() : Utils.removeTicker(this.animateThrow);
+	}
+
+	_looping() {
+		return this.frames ? this.frames.running : Utils.hasTicker(this.animateThrow);
 	}
 
 	stopLoopIfIdle() {
 		if (!this.throwEngine.rolling && !this._preparingThrow && !this._needsLoop())
-			Utils.removeTicker(this.animateThrow);
+			this._stopLoop();
 	}
 
 	_needsLoop() {
@@ -488,7 +641,7 @@ export class DiceBox {
 
 		//clean up if no more dice
 		if (this.persistentDiceList.length === 0 && !this.throwEngine.rolling && this.throwEngine.diceList.length === 0 && this.throwEngine.deadDiceList.length === 0 && this.fadingDice.length === 0) {
-			if (!this.tabletopObjects?.keepsFrames()) Utils.removeTicker(this.animateThrow);
+			if (!this.keepsFrames) this._stopLoop();
 			if (!this.keepsCanvas) this.isVisible = false;
 		}
 
@@ -561,7 +714,7 @@ export class DiceBox {
 			this.stats.update();
 
 		if (this._throwFrames && !this._preparingThrow && this.throwEngine.rolling)
-			this._throwFrames.push(canvas.app.ticker.elapsedMS);
+			this._throwFrames.push((this.frames ?? canvas.app.ticker).elapsedMS);
 
 		if (!this._preparingThrow) {
 			if(this.throwEngine.iteration == 0) {
@@ -645,7 +798,7 @@ export class DiceBox {
 			if (this.fadingDice.length === 0 && this.persistentDiceList.length === 0 && !this.throwEngine.rolling) {
 				//one last frame without the faded meshes, otherwise the canvas keeps the half-transparent one
 				this.renderScene();
-				if (!this.tabletopObjects?.keepsFrames()) Utils.removeTicker(this.animateThrow);
+				if (!this.keepsFrames) this._stopLoop();
 				if (!this.keepsCanvas) this.isVisible = false;
 			}
 		}
@@ -659,6 +812,7 @@ export class DiceBox {
 			this._lastDiceFrame = 0;
 			this._lastParticleUpdate = 0;
 			if (this.tabletopObjects) this.tabletopObjects._lastFrame = 0;
+			if (this.rollAreaTray) this.rollAreaTray._lastFrame = 0;
 		}
 
 		this.last_time = this.last_time + neededSteps * this.throwEngine.framerate * 1000;
@@ -701,7 +855,8 @@ export class DiceBox {
 					//a package can set the animated flag of a die during the throw, ex: in a result event
 					this.diceScene.animatedDiceDetected = this.throwEngine.checkForAnimatedDice();
 					if (!this._needsLoop())
-						Utils.removeTicker(this.animateThrow);
+						this._stopLoop();
+					this.applyHeldRollArea();
 				}).catch(err => {
 					//in case of an unexpected failing sfx or worker call, we make sure to unstuck the queue
 					console.error("[Dice So Nice] throw completion failed", err);
@@ -709,6 +864,7 @@ export class DiceBox {
 					if (!this.throwEngine.rolling) return;
 					this.throwEngine.rolling = false;
 					this.throwEngine.callback(this.throwEngine.throws);
+					this.applyHeldRollArea();
 				});
 			}
 			this.throwEngine.running = false;
@@ -724,7 +880,7 @@ export class DiceBox {
 			await this._prepareDie(dice[i], notation.dsnConfig);
 			setTimeout(() => next(i + 1));
 		};
-		requestAnimationFrame(() => setTimeout(() => next(0)));
+		this.view.requestAnimationFrame(() => setTimeout(() => next(0)));
 	}
 
 	async _prepareDie(die, { appearance, roleContext, diceLibrary }) {
@@ -791,14 +947,15 @@ export class DiceBox {
 
 	async _quietMoment() {
 		const current = () => this.animationQueue?.box === this;
+		const doc = this.view.document;
 		while (current() && DsnSettings.isEnabled()) {
-			if (document.hidden) {
-				await new Promise(resolve => document.addEventListener("visibilitychange", resolve, { once: true }));
+			if (doc.hidden) {
+				await new Promise(resolve => doc.addEventListener("visibilitychange", resolve, { once: true }));
 			} else if (this.diceAnimating) {
 				await this.whenQuiet(current);
 			} else {
-				await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve)));
-				if (current() && !document.hidden && !this.diceAnimating) return true;
+				await new Promise(resolve => this.view.requestAnimationFrame(() => setTimeout(resolve)));
+				if (current() && !doc.hidden && !this.diceAnimating) return true;
 			}
 		}
 		return false;
@@ -813,6 +970,8 @@ export class DiceBox {
 		await this.throwEngine.startUnifiedBatch(throws, persistentThrowData, callback);
 		this.dicefactory.trimBoardCache([this.scene, ...this.throwEngine.diceList, ...this.throwEngine.deadDiceList]);
 		this._preparingThrow = false;
+		//a throw the worker could not simulate never rolls, so no end of throw applies the held roll area
+		if (!this.rolling) this.applyHeldRollArea();
 		this.isVisible = true;
 		this.last_time = 0;
 		this._addLoop();
@@ -834,8 +993,8 @@ export class DiceBox {
 			die.die._keepsResult = false;
 		}
 		//keep ticker alive if persistent dice or fading dice exist
-		if (this.persistentDiceList.length === 0 && this.fadingDice.length === 0 && !this.tabletopObjects?.keepsFrames()) {
-			Utils.removeTicker(this.animateThrow);
+		if (this.persistentDiceList.length === 0 && this.fadingDice.length === 0 && !this.keepsFrames) {
+			this._stopLoop();
 		}
 
 		this.renderScene();
@@ -926,12 +1085,19 @@ export class DiceBox {
 		}
 		if (this.tabletopObjects?.listensFrames) this.tabletopObjects.fireFrame();
 		else if (this.tabletopObjects) this.tabletopObjects._lastFrame = 0;
+		if (this.rollAreaTray?.listensFrames) this.rollAreaTray.fireFrame();
+		else if (this.rollAreaTray) this.rollAreaTray._lastFrame = 0;
 		if (this.throwEngine && DiceEvents.framesWanted()) this._fireDiceFrame();
 		else this._lastDiceFrame = 0;
 		if (this._particlesLive()) this._updateParticles();
 		else this._lastParticleUpdate = 0;
 		this._placeSpots();
+		this._placeTrayDice();
 		this.diceScene.renderScene();
+	}
+
+	_placeTrayDice() {
+		if (this.rollAreaTray?.wantsDice) this.rollAreaTray.placeDice(this.scene.children, this.fadingDice);
 	}
 
 	_updateParticles() {
@@ -985,7 +1151,7 @@ export class DiceBox {
 		if (this.stats) this.stats.dom.remove();
 		this._throwFrames = null;
 
-		Utils.removeTicker(this.animateThrow);
+		this._stopLoop();
 	}
 
 	//facade: delegate input handling to InputHandler

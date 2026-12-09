@@ -1,128 +1,119 @@
-import { DsnSettings } from '../settings/DsnSettings.js';
-import { TrayTextures } from '../rendering/TrayTextures.js';
 import { BARRIERS_SCALE } from './SceneConstants.js';
 
-//the part of the board where the dice roll on this screen: a place, a shape, and the look of a tray or nothing
-//rect is in fractions of the board, so the area follows the size of the window. A null rect is the whole board
+//where the dice roll on this screen: a rectangle in css pixels of the board (none: the whole board), the shape of its walls and the appearance of its tray (none: nothing drawn)
 export class RollArea {
 
-    static DEFAULT_RECT = Object.freeze({ x: 0.25, y: 0.2, w: 0.5, h: 0.6 });
-
-    //smallest area in CSS pixels, a smaller one leaves no room for the dice
-    static MIN_SIZE = Object.freeze({ width: 240, height: 180 });
-
-    static MODES = ["table", "mine", "none"];
-
-    static SHOW = ["always", "rolls"];
-
-    //rimWidth and radius in CSS pixels, designSize a part of the smaller side of the floor
-    static DEFAULT_TRAY = Object.freeze({
-        surface: "felt", color: "#1f4d36", image: "",
-        rim: "wood", rimColor: "#4a2f1b", rimWidth: 16, radius: 10,
-        design: "none", designImage: "", designColor: "#d8b25a", designSize: 0.55, designOpacity: 0.7
+    //transparent draws nothing and keeps rectangle walls, an empty colour is one the player did not change
+    static DEFAULT_APPEARANCE = Object.freeze({
+        transparent: false,
+        model: "plain",
+        shape: "rect",
+        surface: "felt",
+        surfaceColor: "",
+        //rimMaterial and designMaterial are "none" or a registered id, design is "none", a registered id or "custom" for designImage
+        rimMaterial: "walnut",
+        rimColor: "",
+        design: "none",
+        designImage: "",
+        designColor: "",
+        designMaterial: "none",
+        designRelief: true
     });
 
+    //css pixels of a die in the drawing of a tray, the unit of its lengths: a die at the default scale on a 1920 x 1080 board is 85 px
+    static DIE = 85;
+
+    //{ id, name, icon, outline, ellipse, corners, group, fixed, picture }: a fixed shape sets the rest of its appearance
     static shapes = new Map();
 
-    //{ id, name, color, texture?, roughness, metalness, sounds }: texture as in TrayTextures.texture, sounds an id of SoundManager.impactSounds played when a die hits the rim
-    static rims = new Map();
+    static models = new Map();
 
-    //{ id, name, draw?: (ctx, size) in white, src?: a picture used as a stencil }
+    static rimMaterials = new Map();
+
     static designs = new Map();
+
+    //the dice one copy of the maps of a rim material or a floor covers when it gives no size
+    static SIZE = [2, 2];
 
     static addShape(shape) {
         if (!shape?.id || RollArea.shapes.has(shape.id)) return;
         RollArea.shapes.set(shape.id, shape);
     }
 
-    static addRim(rim) {
-        if (!rim?.id || RollArea.rims.has(rim.id)) return;
-        RollArea.rims.set(rim.id, rim);
+    static addModel(model) {
+        if (!RollArea.models.has(model.id)) RollArea.models.set(model.id, model);
+    }
+
+    static addRimMaterial(material) {
+        if (!RollArea.rimMaterials.has(material.id)) RollArea.rimMaterials.set(material.id, material);
     }
 
     static addDesign(design) {
-        if (!design?.id || RollArea.designs.has(design.id)) return;
-        RollArea.designs.set(design.id, design);
+        if (!RollArea.designs.has(design.id)) RollArea.designs.set(design.id, design);
     }
 
-    constructor({ rect = null, shape = "rect", tray = null, show = "always" } = {}) {
-        this.rect = RollArea.normalizeRect(rect);
-        this.shape = RollArea.shapes.has(shape) ? shape : "rect";
-        this.tray = tray ? RollArea.normalizeTray(tray) : null;
-        this.show = RollArea.SHOW.includes(show) ? show : "always";
+    constructor({ rect = null, shape = "rect", appearance = null } = {}) {
+        this.rect = rect;
+        this.shape = shape;
+        this.appearance = appearance;
     }
 
-    get isWholeBoard() {
-        return !this.rect;
+    static shipped(id) {
+        const folder = "modules/dice-so-nice/textures/tray/";
+        return { picture: `${folder}${id}.webp`, maps: Object.fromEntries(["color", "normal", "orm"].map(map => [map, `${folder}${id}-${map}.webp`])) };
     }
 
-    toObject() {
-        return { rect: this.rect && { ...this.rect }, shape: this.shape, tray: this.tray && foundry.utils.deepClone(this.tray), show: this.show };
+    static modelOf(appearance) {
+        return RollArea.models.get(appearance.model) ?? RollArea.models.get(RollArea.DEFAULT_APPEARANCE.model);
     }
 
-    //the roll area of a player on this screen: the table tray of the Gamemaster, their own, or the whole board
-    static forUser(user = game.user) {
-        const { mode = "table", mine = null } = DsnSettings.CONFIG(user).rollArea ?? {};
-        if (mode === "none") return new RollArea();
-        if (mode === "mine") return new RollArea(mine ?? {});
-        const table = game.settings.get("dice-so-nice", "tableTray");
-        return new RollArea(table ?? {});
+    static supports(model, shapeId) {
+        return !model?.shapes || model.shapes.includes(shapeId);
     }
 
-    static normalizeTray(tray) {
-        const t = { ...RollArea.DEFAULT_TRAY, ...tray };
-        const d = RollArea.DEFAULT_TRAY;
-        const color = (value, fallback) => /^#[0-9a-f]{6}$/i.test(value) ? value : fallback;
-        const number = (value, min, max, fallback) => Number.isFinite(Number(value)) ? Math.min(max, Math.max(min, Number(value))) : fallback;
-        return {
-            surface: String(t.surface || d.surface),
-            color: color(t.color, d.color),
-            image: typeof t.image === "string" ? t.image : "",
-            rim: String(t.rim || d.rim),
-            rimColor: color(t.rimColor, d.rimColor),
-            rimWidth: number(t.rimWidth, 0, 48, d.rimWidth),
-            radius: number(t.radius, 0, 80, d.radius),
-            design: String(t.design || d.design),
-            designImage: typeof t.designImage === "string" ? t.designImage : "",
-            designColor: color(t.designColor, d.designColor),
-            designSize: number(t.designSize, 0.15, 1, d.designSize),
-            designOpacity: number(t.designOpacity, 0, 1, d.designOpacity)
-        };
+    static rimWidth(appearance, scale = 1) {
+        return appearance ? RollArea.modelOf(appearance).rim.width * scale * RollArea.DIE : 0;
     }
 
-    static normalizeRect(rect) {
-        if (!rect) return null;
-        const clamp = (value, min, max) => Math.min(max, Math.max(min, Number.isFinite(value) ? value : min));
-        const w = clamp(rect.w, 0.05, 1);
-        const h = clamp(rect.h, 0.05, 1);
-        return { x: clamp(rect.x, 0, 1 - w), y: clamp(rect.y, 0, 1 - h), w, h };
+    static rimHeight(appearance, scale = 1) {
+        return appearance ? RollArea.modelOf(appearance).rim.height * scale * RollArea.DIE : 0;
     }
 
-    //the area in CSS pixels of a board, grown to the smallest size and kept inside the board
-    static pixels(rect, width, height) {
-        const r = RollArea.normalizeRect(rect) ?? { x: 0, y: 0, w: 1, h: 1 };
-        const w = Math.min(width, Math.max(RollArea.MIN_SIZE.width, r.w * width));
-        const h = Math.min(height, Math.max(RollArea.MIN_SIZE.height, r.h * height));
-        const left = Math.min(width - w, Math.max(0, r.x * width));
-        const top = Math.min(height - h, Math.max(0, r.y * height));
-        return { left, top, width: w, height: h };
+    static profile(appearance, scale = 1) {
+        const { section, rim } = RollArea.modelOf(appearance);
+        return (section ?? [[0, 0], [0, rim.height], [rim.width, rim.height], [rim.width, 0]]).map(([x, y]) => [x * scale * RollArea.DIE, y * scale * RollArea.DIE]);
     }
 
-    static fractions({ left, top, width, height }, boardWidth, boardHeight) {
-        return RollArea.normalizeRect({ x: left / boardWidth, y: top / boardHeight, w: width / boardWidth, h: height / boardHeight });
+    static ratio(appearance) {
+        const model = appearance && RollArea.modelOf(appearance);
+        if (!model?.file) return null;
+        const [width, height] = model.file.floor, { rim } = model;
+        return (width + 2 * rim.width) / (height + 2 * rim.width);
     }
 
-    //the margins of the walls, as the sidebar gives them. null for the whole board
-    //the walls are drawn in a bit toward the middle of the board (BARRIERS_SCALE), so the margins make up for it: the walls fall on the rect
+    static scale(appearance, width, height) {
+        const model = appearance && RollArea.modelOf(appearance);
+        if (!model?.file) return 1;
+        const [floorWidth, floorHeight] = model.file.floor, { rim } = model;
+        return Math.min(width / (floorWidth + 2 * rim.width), height / (floorHeight + 2 * rim.width)) / RollArea.DIE;
+    }
+
+    get scale() {
+        const model = this.appearance && RollArea.modelOf(this.appearance);
+        if (!model?.file) return 1;
+        const [width, height] = model.file.floor;
+        return Math.min(this.rect.width / width, this.rect.height / height) / RollArea.DIE;
+    }
+
     margins(width, height) {
-        if (!this.rect) return null;
-        const r = RollArea.pixels(this.rect, width, height);
-        const margin = (edge, size) => Math.max(0, ((2 * edge - size) / BARRIERS_SCALE + size) / 2);
+        const { left, top, width: w, height: h } = this.rect;
+        //the walls are drawn BARRIERS_SCALE toward the middle of the board: a wall near the edge of the board has a margin below 0
+        const margin = (edge, size) => ((2 * Math.max(0, edge) - size) / BARRIERS_SCALE + size) / 2;
         return {
-            top: margin(r.top, height),
-            left: margin(r.left, width),
-            right: margin(width - r.left - r.width, width),
-            bottom: margin(height - r.top - r.height, height)
+            top: margin(top, height),
+            left: margin(left, width),
+            right: margin(width - left - w, width),
+            bottom: margin(height - top - h, height)
         };
     }
 
@@ -132,10 +123,9 @@ export class RollArea {
         if (!shape?.outline) return null;
         const cx = (walls.left + walls.right) / 2, cz = (walls.top + walls.bottom) / 2;
         const hw = (walls.right - walls.left) / 2, hh = (walls.bottom - walls.top) / 2;
-        return shape.outline().map(([u, v]) => [cx + u * hw, cz + v * hh]);
+        return shape.outline(hw, hh).map(([u, v]) => [cx + u * hw, cz + v * hh]);
     }
 
-    //the edges of the outline that the four walls don't already cover, each one a wall of its own
     static wallSegments(shapeId, walls) {
         const points = RollArea.outline(shapeId, walls);
         if (!points) return [];
@@ -151,12 +141,11 @@ export class RollArea {
         return segments;
     }
 
-    //the outline of the area in world units, a rectangle when the shape has none, clockwise on screen
+    //clockwise on screen, the four walls for a shape with no outline
     static boundary(shapeId, walls) {
         return RollArea.outline(shapeId, walls) ?? [[walls.left, walls.top], [walls.right, walls.top], [walls.right, walls.bottom], [walls.left, walls.bottom]];
     }
 
-    //the same convex outline moved outward by distance (inward when negative)
     static offset(points, distance) {
         const lines = points.map((a, i) => {
             const b = points[(i + 1) % points.length];
@@ -173,40 +162,112 @@ export class RollArea {
         });
     }
 
+    static spread(shapeId, walls) {
+        const shape = RollArea.shapes.get(shapeId);
+        if (!shape?.outline || shape.ellipse || shape.corners) return [1, 1, 1, 1];
+        const moved = RollArea.offset(RollArea.outline(shapeId, walls), 1);
+        const xs = moved.map(([x]) => x), zs = moved.map(([, z]) => z);
+        return [walls.left - Math.min(...xs), walls.top - Math.min(...zs), Math.max(...xs) - walls.right, Math.max(...zs) - walls.bottom];
+    }
+
+    //offset turns inside out where distance is more than the outline's curve, like the ends of a flat round
+    static inset(points, distance) {
+        let polygon = points;
+        points.forEach((a, i) => {
+            const b = points[(i + 1) % points.length];
+            const dx = b[0] - a[0], dz = b[1] - a[1];
+            const length = Math.hypot(dx, dz) || 1;
+            const room = ([x, z]) => ((z - a[1]) * dx - (x - a[0]) * dz) / length - distance;
+            polygon = polygon.flatMap((p, j) => {
+                const q = polygon[(j + 1) % polygon.length];
+                const from = room(p), to = room(q);
+                const kept = from >= 0 ? [p] : [];
+                if ((from >= 0) !== (to >= 0)) kept.push([p[0] + (q[0] - p[0]) * from / (from - to), p[1] + (q[1] - p[1]) * from / (from - to)]);
+                return kept;
+            });
+        });
+        return polygon;
+    }
+
+    static depth(points, x, z) {
+        return Math.min(...points.map((a, i) => {
+            const b = points[(i + 1) % points.length];
+            const dx = b[0] - a[0], dz = b[1] - a[1];
+            return ((z - a[1]) * dx - (x - a[0]) * dz) / (Math.hypot(dx, dz) || 1);
+        }));
+    }
+
+    static clamp(points, x, z) {
+        let inside = true, nearest = null, nearestDistance = Infinity;
+        points.forEach((a, i) => {
+            const b = points[(i + 1) % points.length];
+            const dx = b[0] - a[0], dz = b[1] - a[1];
+            if ((x - a[0]) * dz - (z - a[1]) * dx > 0) inside = false;
+            const t = Math.min(1, Math.max(0, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz)));
+            const px = a[0] + dx * t, pz = a[1] + dz * t;
+            const distance = (x - px) ** 2 + (z - pz) ** 2;
+            if (distance < nearestDistance) {
+                nearestDistance = distance;
+                nearest = [px, pz];
+            }
+        });
+        return inside ? [x, z] : nearest;
+    }
+
+    //the part of the line from (x, z) along (dx, dz) inside the outline shrunk by inset, as [from, to] distances: from > to when it misses
+    static chord(points, x, z, dx, dz, inset = 0) {
+        let from = -Infinity, to = Infinity;
+        points.forEach((a, i) => {
+            const b = points[(i + 1) % points.length];
+            const length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+            const nx = (b[1] - a[1]) / length, nz = -(b[0] - a[0]) / length;
+            const room = (a[0] - x) * nx + (a[1] - z) * nz - inset;
+            const toward = dx * nx + dz * nz;
+            if (toward > 0) to = Math.min(to, room / toward);
+            else if (toward < 0) from = Math.max(from, room / toward);
+            else if (room < 0) to = -Infinity;
+        });
+        return [from, to];
+    }
+
+    static rounded(hw, hh, corners, steps) {
+        const r = corners * Math.min(hw, hh);
+        const points = [];
+        for (const [sx, sz, quarter] of RollArea.QUARTERS) {
+            for (let i = 0; i <= steps; i++) {
+                const angle = (quarter + i / steps) * Math.PI / 2;
+                points.push([sx * (1 - r / hw) + Math.cos(angle) * r / hw, sz * (1 - r / hh) + Math.sin(angle) * r / hh]);
+            }
+        }
+        return points;
+    }
+
+    static QUARTERS = [[1, 1, 0], [-1, 1, 1], [-1, -1, 2], [1, -1, 3]];
+
     static polygon(sides, start = 0) {
         return Array.from({ length: sides }, (_, i) => {
             const angle = start + i * 2 * Math.PI / sides;
             return [Math.cos(angle), Math.sin(angle)];
         });
     }
-
-    //a Rollable Area saved in pixels before 6.6 becomes the player's own area, in fractions of this window
-    static async migrateLegacy(user = game.user) {
-        const settings = user.getFlag("dice-so-nice", "settings");
-        const legacy = settings?.rollingArea;
-        if (!settings || !("rollingArea" in settings)) return;
-        const update = { rollingArea: new foundry.data.operators.ForcedDeletion() };
-        if (legacy && !settings.rollArea) {
-            const rect = RollArea.fractions(legacy, window.innerWidth, window.innerHeight - 1);
-            update.rollArea = { mode: "mine", mine: { rect, shape: "rect", tray: null, show: "always" } };
-        }
-        await user.update({ "flags.dice-so-nice.settings": update });
-    }
 }
 
-const SURFACE_SOUNDS = { felt: "surface.felt", wood: "surface.wood_tray", table: "surface.wood_table", metal: "surface.metal" };
-RollArea.addRim({ id: "plain", name: "DICESONICE.RollAreaRimPlain", color: "#3a3532", roughness: 0.5, metalness: 0, clearcoat: 0.4, clearcoatRoughness: 0.3, sounds: SURFACE_SOUNDS.table });
-RollArea.addRim({ id: "wood", name: "DICESONICE.RollAreaRimWood", color: "#4a2f1b", texture: "wood", roughness: 0.55, metalness: 0, relief: 0.6, clearcoat: 0.3, clearcoatRoughness: 0.35, sounds: SURFACE_SOUNDS.wood });
-RollArea.addRim({ id: "leather", name: "DICESONICE.RollAreaRimLeather", color: "#5a3a22", texture: "leather", roughness: 0.65, metalness: 0, relief: 1.2, sheen: 0.4, sheenRoughness: 0.5, sounds: SURFACE_SOUNDS.felt });
-RollArea.addRim({ id: "stone", name: "DICESONICE.RollAreaRimStone", color: "#77736b", texture: "stone", roughness: 0.8, metalness: 0, relief: 0.8, sounds: SURFACE_SOUNDS.table });
-RollArea.addRim({ id: "metal", name: "DICESONICE.RollAreaRimMetal", color: "#a3a7ab", texture: "brushed", roughness: 0.32, metalness: 0.95, relief: 0.3, sounds: SURFACE_SOUNDS.metal });
+//one copy of the maps of a built-in rim material is 4 dice along the rim and the unrolled section of Plain across it, or larger in the same ratio
+const rimMaterial = (id, name, color, width = 4) => RollArea.addRimMaterial({ id, name, color, size: [width, width * 2.203 / 4], ...RollArea.shipped(id) });
+rimMaterial("walnut", "DICESONICE.RollAreaMaterialWalnut", "#5f3d25");
+rimMaterial("mahogany", "DICESONICE.RollAreaMaterialMahogany", "#a95122");
+rimMaterial("steel", "DICESONICE.RollAreaMaterialSteel", "#808080");
+rimMaterial("painted", "DICESONICE.RollAreaMaterialPainted", "#d93420", 9);
+rimMaterial("plastic", "DICESONICE.RollAreaMaterialPlastic", "#1c1c1c");
+rimMaterial("carbon", "DICESONICE.RollAreaMaterialCarbon", "#272727", 5);
 
-RollArea.addDesign({ id: "none", name: "DICESONICE.RollAreaDesignNone" });
-for (const id of Object.keys(TrayTextures.designs))
-    RollArea.addDesign({ id, name: `DICESONICE.RollAreaDesign${id[0].toUpperCase()}${id.slice(1)}`, draw: TrayTextures.designs[id] });
+//one-colour pictures: only their alpha is drawn, in the design colour
+for (const [id, name] of [["compass", "Compass"], ["sun", "Sun"], ["moon", "Moon"], ["tree", "Tree"], ["crown", "Crown"], ["fleur_de_lis", "FleurDeLis"], ["dragon", "Dragon"], ["dragon_head", "DragonHead"], ["wolf", "Wolf"], ["crow", "Crow"], ["compass_needle", "CompassNeedle"], ["crossed_swords", "CrossedSwords"], ["crowned_skull", "CrownedSkull"], ["d20", "D20"], ["ouroboros", "Ouroboros"], ["pentagram_rose", "PentagramRose"], ["foundry", "Foundry"]])
+    RollArea.addDesign({ id, name: `DICESONICE.RollAreaDesign${name}`, src: `modules/dice-so-nice/textures/tray/design-${id}.webp` });
 
-//outline: a convex polygon in a square from -1 to 1, clockwise on screen, x to the right and y down. No outline: the four walls
-RollArea.addShape({ id: "rect", name: "DICESONICE.RollAreaShapeRect", icon: "fa-regular fa-square" });
-RollArea.addShape({ id: "round", name: "DICESONICE.RollAreaShapeRound", icon: "fa-regular fa-circle", outline: () => RollArea.polygon(24) });
+//outline: a convex polygon in a square from -1 to 1, clockwise on screen, x to the right and y down, none for the four walls
+RollArea.addShape({ id: "rect", name: "DICESONICE.RollAreaShapeRect", icon: "fa-regular fa-square-full" });
+RollArea.addShape({ id: "rounded", name: "DICESONICE.RollAreaShapeRounded", icon: "fa-regular fa-square", outline: (hw, hh) => RollArea.rounded(hw, hh, 0.2, 4), corners: 0.2 });
+RollArea.addShape({ id: "round", name: "DICESONICE.RollAreaShapeRound", icon: "fa-regular fa-circle", outline: () => RollArea.polygon(24), ellipse: true });
 RollArea.addShape({ id: "hexagon", name: "DICESONICE.RollAreaShapeHexagon", icon: "fa-solid fa-hexagon", outline: () => [[-1, 0], [-0.5, -1], [0.5, -1], [1, 0], [0.5, 1], [-0.5, 1]] });
 RollArea.addShape({ id: "octagon", name: "DICESONICE.RollAreaShapeOctagon", icon: "fa-solid fa-octagon", outline: () => [[-0.5, -1], [0.5, -1], [1, -0.5], [1, 0.5], [0.5, 1], [-0.5, 1], [-1, 0.5], [-1, -0.5]] });

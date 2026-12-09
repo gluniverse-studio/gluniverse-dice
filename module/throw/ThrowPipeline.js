@@ -532,7 +532,7 @@ export class ThrowPipeline {
     //we hide the rolls from other players even if the user hide the roll
     //otherwise that player can read the result in the chat and spoil the fun
     _holdRoll(roll, user, speaker) {
-        if (window.document.hidden || game.settings.get("dice-so-nice", "immediatelyDisplayChatMessages")) {
+        if (this.box.view.document.hidden || game.settings.get("dice-so-nice", "immediatelyDisplayChatMessages")) {
             return Promise.resolve(false);
         }
         const actor = ChatMessage.getSpeakerActor(speaker);
@@ -557,7 +557,7 @@ export class ThrowPipeline {
                 }
 
                 if (!blind) {
-                    if (window.document.hidden) {
+                    if (this.box.view.document.hidden) {
                         if (DsnSettings.CONFIG().skipAnimationOnInactiveTab) {
                             resolve(false);
                         } else {

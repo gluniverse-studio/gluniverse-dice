@@ -6,6 +6,7 @@ import { SoundManager } from './engine/SoundManager.js';
 import { DiceScene } from './engine/DiceScene.js';
 import { DsnSettings } from './settings/DsnSettings.js';
 import { DiceSFXManager } from './sfx/DiceSFXManager.js';
+import { RollArea } from './engine/RollArea.js';
 
 /**
  * Generic utilities class...
@@ -219,6 +220,11 @@ export class Utils {
 
         if(Utils.isVersionLessThan(formatversion, "6.5")) {
             await Utils.migrateLibraryGlow();
+            //felt was the default: the player takes the sound of the table's tray, auto unless the Gamemaster picks another
+            await Promise.all(game.users.map(async (user) => {
+                if (user.getFlag("dice-so-nice", "settings")?.soundsSurface === "felt")
+                    await user.setFlag("dice-so-nice", "settings", { soundsSurface: null });
+            }));
             migrated = true;
         }
 
@@ -226,6 +232,33 @@ export class Utils {
         if (migrated)
             ui.notifications.info(game.i18n.format("DICESONICE.migrateMessage", { version: Utils.DATA_FORMAT_VERSION }));
         return true;
+    }
+
+    //a Rollable Area of 6.4 becomes a tray with no appearance: a place in pixels belongs to one browser window, so each device does it once and the rectangle stays in the flag
+    static async migrateRollableArea() {
+        const saved = game.user.getFlag("dice-so-nice", "settings") ?? {};
+        const rect = saved.rollingArea;
+        if (!rect) return;
+        if (!DsnSettings.TRAY_WINDOW().position) {
+            const { clientWidth, clientHeight } = document.documentElement;
+            const width = Math.min(rect.width, clientWidth);
+            const height = Math.min(rect.height, clientHeight);
+            const position = {
+                left: Math.clamp(rect.left, 0, clientWidth - width),
+                top: Math.clamp(rect.top, 0, clientHeight - height),
+                width,
+                height
+            };
+            await DsnSettings.saveTrayWindow({ state: "open", position });
+        }
+        //a tray option already saved, by the player or by another device, is kept
+        if (!DsnSettings.TRAY_KEYS.some(key => key in saved)) {
+            await game.user.setFlag("dice-so-nice", "settings", {
+                trayAppearanceFrom: "own",
+                trayAppearance: { ...RollArea.DEFAULT_APPEARANCE, transparent: true },
+                diceSizeFollowsRollArea: true
+            });
+        }
     }
 
     //only what changes is written, once and whole: a pass cut short, or a second Gamemaster at the same time, finds each flag as it was or converted
@@ -380,8 +413,15 @@ export class Utils {
         return { "auto": game.i18n.localize("DICESONICE.InkTheme"), ...Utils._localizeList(DiceLabelInk.inks) };
     };
 
+    //the list of the sounds: a floor of the dice board that plays the sounds of another surface is not a choice of its own
     static prepareSurfaceList() {
-        return Utils._localizeList(SoundManager.surfaces);
+        const sounds = new Set(), listed = new Map();
+        for (const surface of SoundManager.surfaces.values()) {
+            if (surface.look && sounds.has(surface.sounds)) continue;
+            sounds.add(surface.sounds);
+            listed.set(surface.id, surface);
+        }
+        return { "auto": game.i18n.localize("DICESONICE.Automatic"), ...Utils._localizeList(listed) };
     };
 
     static prepareEnvironmentList() {

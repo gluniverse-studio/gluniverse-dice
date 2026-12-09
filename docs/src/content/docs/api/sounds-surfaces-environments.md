@@ -3,7 +3,7 @@ title: Sounds, Surfaces and Environments
 description: API for adding impact sounds, table surfaces and lighting environments to Dice So Nice.
 ---
 
-Your package can change the sounds of its dice, and add new choices to the **Table surface for sounds** and **Ambiance** lists of the players.
+Your package can change the sounds of its dice, and add new choices to the **Board collision sounds** and **Ambiance** lists of the players.
 
 Everything on this page should be registered from the [`diceSoNiceReady` hook](/foundryvtt-dice-so-nice/api/hooks/#dicesoniceready). Prefix your ids with your package id (`my-module.wet`) to avoid conflicts: if an id is already registered, the new one is not registered.
 
@@ -38,7 +38,7 @@ The `sounds` parameter has the following attributes:
 
 A sound is an object with the path of an audio file (`src`). If your file contains multiple sounds, use `start` and `end` (in seconds) to select one of them. For each hit, a sound is picked at random in the array.
 
-You can also use the default sets: `plastic`, `metal`, `wood` and `coin` for the dice, `surface.felt`, `surface.wood_table`, `surface.wood_tray` and `surface.metal` for the table.
+You can also use the default sets: `plastic`, `metal`, `wood` and `coin` for the dice, `surface.felt`, `surface.wood_table`, `surface.wood_tray`, `surface.metal` and `surface.marble` for the table.
 
 ### Dice system and material
 
@@ -48,7 +48,7 @@ Both a [dice system](/foundryvtt-dice-so-nice/api/dice-systems/#animated-shaders
 
 ## Table surfaces
 
-Players select the surface of their table with the **Table surface for sounds** setting. You can add your own to the list:
+Players select the surface of their table with the **Board collision sounds** setting. You can add your own to the list:
 
 ```javascript
 Hooks.once('diceSoNiceReady', (dice3d) => {
@@ -62,6 +62,8 @@ The `surface` parameter has the following attributes:
 - **name** is the name displayed in the list. It can be a localization key
 - **sounds** is the id of a set of impact sounds with `table` sounds
 - **group** (Optional) is the group of the surface in the list, ex: the name of your package. It can be a localization key
+
+With a `look`, your surface is also a floor of the dice tray, see [Floors](/foundryvtt-dice-so-nice/api/dice-tray/#adding-a-floor).
 
 ## Lighting environments
 

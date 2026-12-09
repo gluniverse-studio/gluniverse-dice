@@ -89,6 +89,14 @@ export class PersistentDiceManager {
 			vectordata.axis = PersistentDiceManager._axisAngle(opts.pose.body);
 		}
 
+		let objectContainer = new Group();
+		if(dicemesh.userData.modelScale){
+			objectContainer.scale.setScalar(dicemesh.userData.modelScale);
+		}
+		objectContainer.add(dicemesh);
+		//a place given in parts of the roll area, like a corner, can be outside the outline of a round tray
+		if (this.diceScene.areaOutline) Object.assign(vectordata.pos, this.diceScene.clampDie(dicemesh, vectordata.pos.x, vectordata.pos.z));
+
 		dicemesh.notation = vectordata;
 		dicemesh.result = null;
 		dicemesh.stopped = 0;
@@ -125,11 +133,6 @@ export class PersistentDiceManager {
 			return null;
 		}
 
-		let objectContainer = new Group();
-		if(dicemesh.userData.modelScale){
-			objectContainer.scale.setScalar(dicemesh.userData.modelScale);
-		}
-		objectContainer.add(dicemesh);
 		objectContainer.position.set(vectordata.pos.x, vectordata.pos.y, vectordata.pos.z);
 		if (opts.pose) {
 			objectContainer.quaternion.copy(opts.pose.body);

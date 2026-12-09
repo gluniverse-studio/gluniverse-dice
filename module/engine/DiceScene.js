@@ -36,12 +36,15 @@ import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { LEGACY_TO_METERS, BARRIERS_SCALE } from './SceneConstants.js';
 import { ShaderUtils } from './ShaderUtils.js';
 import { BlobShadows } from './BlobShadows.js';
+import { RollArea } from './RollArea.js';
 
 //shared rendering foundation: scene, renderer, camera, lighting, shadow plane, display
 export class DiceScene {
 
 	static environments = new Map();
 	static DEFAULT_ENVIRONMENT = "foyer_1k";
+
+	static FOV = 20;
 	static _decodedFiles = new Map();
 
 	//the default environments are registered at the bottom of this file, before any package, so a package can't replace them
@@ -198,6 +201,13 @@ export class DiceScene {
 
 		//set by consumers when animated dice are present (skips mixer updates when false)
 		this.animatedDiceDetected = false;
+
+		this.rollShape = null;
+		this.areaOutline = null;
+		//set while a tray is drawn, the rim's size in world units
+		this.trayFloor = false;
+		this.rimWidth = 0;
+		this.rimHeight = 0;
 	}
 
 	initialize() {
@@ -261,7 +271,8 @@ export class DiceScene {
 	}
 
 	pixelRatio() {
-		const pixelRatio = this.dicefactory.useHighDPI ? window.devicePixelRatio : 1;
+		//the screen of the window the scene is drawn in: the tray's own window can be on another screen
+		const pixelRatio = this.dicefactory.useHighDPI ? this.container.ownerDocument.defaultView.devicePixelRatio : 1;
 		return Math.min(pixelRatio, this.config.maxPixelRatio ?? Infinity);
 	}
 
@@ -442,7 +453,7 @@ export class DiceScene {
 
 		this.renderer.setSize(this.display.currentWidth, this.display.currentHeight);
 
-		const cameraFovDeg = 20;
+		const cameraFovDeg = DiceScene.FOV;
 		this.cameraHeight.max = this.display.containerHeight / this.display.aspect / Math.tan((cameraFovDeg / 2) * Math.PI / 180);
 
 		this.cameraHeight.medium = this.cameraHeight.max / 1.5;
@@ -839,9 +850,11 @@ export class DiceScene {
 		}
 	}
 
+	//the diagonal of the canvas, or of the roll area the box was built for when the dice size follows it
 	computeAutoScale() {
-		const w = this.display.containerWidth;
-		const h = this.display.containerHeight;
+		const reference = this.config.dimensions?.sizeReference;
+		const w = reference ? reference.width * LEGACY_TO_METERS : this.display.containerWidth;
+		const h = reference ? reference.height * LEGACY_TO_METERS : this.display.containerHeight;
 		return Math.sqrt(w * w + h * h) / 13;
 	}
 
@@ -870,11 +883,41 @@ export class DiceScene {
 		};
 	}
 
-	//same formulas as PhysicsWorker.addBarriers. The camera looks down with -Z at the top of the screen
-	_areaWalls() {
+	areaWalls(area) {
+		const margin = area.margins(this.display.containerWidth / LEGACY_TO_METERS, this.display.containerHeight / LEGACY_TO_METERS);
+		return this._areaWalls({ top: margin.top * LEGACY_TO_METERS, bottom: margin.bottom * LEGACY_TO_METERS, left: margin.left * LEGACY_TO_METERS, right: margin.right * LEGACY_TO_METERS });
+	}
+
+	depthInArea(x, z) {
+		return RollArea.depth(this._areaOutline(), x, z);
+	}
+
+	clampDie(dicemesh, x, z, inset = BlobShadows.radiusOf(dicemesh)) {
+		const [cx, cz] = RollArea.clamp(this.insetArea(inset), x, z);
+		return { x: cx, z: cz };
+	}
+
+	insetArea(inset) {
+		return RollArea.inset(this._areaOutline(), inset);
+	}
+
+	//the camera looks straight down on the middle of the layer: a point this high above the floor, in css pixels, is drawn farther from that middle by this part of its foot's distance
+	lean(height) {
+		return height / (DiceScene.cameraAbove(this.display.currentHeight, this.camera.fov) - height);
+	}
+
+	static cameraAbove(layerHeight, fov = DiceScene.FOV) {
+		return layerHeight / (2 * Math.tan(fov * Math.PI / 360));
+	}
+
+	_areaOutline() {
+		return this.areaOutline ?? RollArea.boundary(null, this._areaWalls());
+	}
+
+	//same formulas as PhysicsWorker.addBarriers, -Z is the top of the screen
+	_areaWalls(m = this.display.containerMargin || { top:0,bottom:0,left:0,right:0 }) {
 		const width = this.display.containerWidth;
 		const height = this.display.containerHeight;
-		const m = this.display.containerMargin || { top:0,bottom:0,left:0,right:0 };
 		return {
 			left: (-width + m.left * 2) * BARRIERS_SCALE,
 			right: (width - m.right * 2) * BARRIERS_SCALE,

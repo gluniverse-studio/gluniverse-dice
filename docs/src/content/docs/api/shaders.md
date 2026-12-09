@@ -102,6 +102,8 @@ You can call them in `main()`, or in a function you add after `#include <common>
 ## Materials
 The same two callbacks and `setAnimated()` are also available on a [custom material](/foundryvtt-dice-so-nice/api/materials/#custom-shaders). The callbacks of the material are called before the ones of the dice system.
 
+The floor and the rim material of a dice tray can have their own shader too, see [Custom shaders](/foundryvtt-dice-so-nice/api/dice-tray/#custom-shaders).
+
 ## Custom Program Cache Key
 Should your shader modification in `registerBeforeShaderCompileCallback` need a custom cache logic, `registerProcessMaterialCallback` is a good place to modify the [material.customProgramCacheKey](https://threejs.org/docs/#api/en/materials/Material.customProgramCacheKey) function.
 By default, Dice So Nice will use the uncompiled fragmentShader and vertexShader strings as the key.

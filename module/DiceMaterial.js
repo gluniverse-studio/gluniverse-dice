@@ -31,6 +31,7 @@ export class DiceMaterial extends DiceSettings {
         this._fallback = "plastic";
         this._translucent = false;
         this._animated = false;
+        this._trayDesign = false;
         this._impactSounds = null;
         this._weight = 1;
         this._uniforms = new Map();
@@ -65,6 +66,10 @@ export class DiceMaterial extends DiceSettings {
 
     get animated() {
         return this._animated;
+    }
+
+    get trayDesign() {
+        return this._trayDesign;
     }
 
     get impactSounds() {
@@ -118,6 +123,17 @@ export class DiceMaterial extends DiceSettings {
      */
     setAnimated(animated = true) {
         this._animated = animated;
+        return this;
+    }
+
+    /**
+     * Offer this material in the Design Material list of the Dice Board tab, for the floor design of a dice tray.
+     * The design gets the base of the material and its roughness and metalness maps, not its callbacks.
+     * @param {boolean} [trayDesign=true]
+     * @return {DiceMaterial} this material, for chaining
+     */
+    setTrayDesign(trayDesign = true) {
+        this._trayDesign = trayDesign;
         return this;
     }
 
@@ -213,3 +229,5 @@ DiceMaterial.materials.get("wood").setImpactSounds("wood").setWeight(0.65);
 for (const id of ["glass", "resin", "frosted"])
     DiceMaterial.materials.get(id).setWeight(2);
 DiceMaterial.materials.get("stone").setWeight(1.5);
+for (const id of ["metal", "plastic", "pristine", "stone", "wood"])
+    DiceMaterial.materials.get(id).setTrayDesign();
