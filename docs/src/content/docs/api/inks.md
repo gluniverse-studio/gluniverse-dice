@@ -136,7 +136,7 @@ The default inks are `paint`, `metal`, `holographic` and `glowing`. Dice without
 - a [dice preset](/foundryvtt-dice-so-nice/api/customization/#adding-a-custom-dicepreset-dice-faces): the dice of your system use it, whatever the ink of the player or of the colorset
 - the [appearance of a roll](/foundryvtt-dice-so-nice/api/customization/#specifying-a-custom-appearance), or the defaults of a [dice role](/foundryvtt-dice-so-nice/api/roles/#registering-a-role)
 
-The labels of a [dice preset](/foundryvtt-dice-so-nice/api/customization/#adding-a-custom-dicepreset-dice-faces) that are images take no ink. To make them glow, give the preset its `emissiveMaps`.
+The labels of a [dice preset](/foundryvtt-dice-so-nice/api/customization/#adding-a-custom-dicepreset-dice-faces) that are images take no ink. To make them glow, give the preset its `emissiveMaps` and an `emissive` color.
 
 If the ink of a look is not registered, for example because its package was disabled, the numbers are drawn as if the look had no ink.
 

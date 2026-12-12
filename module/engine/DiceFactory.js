@@ -1487,7 +1487,7 @@ export class DiceFactory {
 		let contextBump = canvasBump?.getContext("2d", {alpha: true}) ?? DicePainter.NOTHING;
 		contextBump.globalAlpha = 0;
 
-		let canvasEmissive = this.realisticLighting || ownEmissive ? document.createElement("canvas") : null;
+		let canvasEmissive = ownEmissive ? document.createElement("canvas") : null;
 		let contextEmissive = canvasEmissive?.getContext("2d") ?? DicePainter.NOTHING;
 
 		let canvasLabel = document.createElement("canvas");
@@ -1633,11 +1633,13 @@ export class DiceFactory {
 				Object.defineProperty(mat.userData, "labelMap", { value: NormalMapPass.labelField(scopedTextureCache.renderer, labelTexture, layout.tileSize, game.dice3d.box.anisotropy), writable: true, configurable: true });
 			}
 			if(this.realisticLighting || ownEmissive) {
-				let emissiveMap = new CanvasTexture(canvasEmissive);
-				if(this.realisticLighting)
-					emissiveMap.colorSpace = SRGBColorSpace;
-				emissiveMap.flipY = false;
-				mat.emissiveMap = emissiveMap;
+				const emissiveMap = canvasEmissive ? new CanvasTexture(canvasEmissive) : null;
+				if(emissiveMap) {
+					if(this.realisticLighting)
+						emissiveMap.colorSpace = SRGBColorSpace;
+					emissiveMap.flipY = false;
+					mat.emissiveMap = emissiveMap;
+				}
 
 				mat.emissiveIntensity = diceobj.emissiveIntensity ? diceobj.emissiveIntensity:1;
 				mat.emissive = new Color(diceobj.emissive).convertLinearToSRGB();
