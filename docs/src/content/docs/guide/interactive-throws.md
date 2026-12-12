@@ -5,6 +5,8 @@ description: Roll by throwing the 3D dice yourself on the tabletop.
 
 Interactive throws let a player roll by picking up the 3D dice on the tabletop and throwing them. Foundry still decides the result when the roll is made: the throw only shows it, and each die lands on the number Foundry already picked.
 
+A roll resolved by the [physics engine](/foundryvtt-dice-so-nice/guide/physics-roll-resolver/) never waits for an interactive throw because its dice are thrown as soon as it is made.
+
 ## Enabling It (GM)
 
 Interactive throws are built on [persistent dice](/foundryvtt-dice-so-nice/guide/persistent-dice/). In the module settings, the GM needs:

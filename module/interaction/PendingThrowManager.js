@@ -43,6 +43,8 @@ export class PendingThrowManager {
 
         const rolls = DsnSettings.rollsFromMessage(message);
         if (!rolls.length || !rolls[0].dice.length) return false;
+        //we check the throw id and not the method, a system can drop the method of a term
+        if (rolls.some(roll => roll.dice.some(term => term.options?.dsnThrowId))) return false;
 
         //private rolls stay on the existing secret/ghost path
         if (message.whisper?.length || message.blind) return false;

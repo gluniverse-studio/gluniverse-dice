@@ -60,7 +60,8 @@ export class DiceShapeLibrary {
         const def = this.shapes.get(name);
         if (!def) return null;
 
-        const { rotationCombinations, ...workerDef } = def;
+        const { rotationCombinations, colliderVertices, ...workerDef } = def;
+        if (colliderVertices) workerDef.vertices = colliderVertices;
         return workerDef;
     }
 }

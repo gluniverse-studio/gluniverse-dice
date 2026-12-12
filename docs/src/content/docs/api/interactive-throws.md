@@ -19,7 +19,7 @@ Eligibility is decided once, when the message is created, from:
 - the user's own setting (world default / never / only when requested / whenever possible),
 - the per-roll request flags described below,
 - the features it depends on: dice interaction and persistent dice must be enabled, chat messages must not be displayed immediately, and the roller must have 3D dice active on their own client,
-- the roll itself: it must be public (not whispered, not blind) and contain at least one die Dice So Nice! can animate in 3D whose term is not already fulfilled by an interactive fulfillment method (manual input, connected dice).
+- the roll itself: it must be public (not whispered, not blind) and contain at least one die Dice So Nice! can animate in 3D whose term is not already fulfilled by an interactive fulfillment method (manual input, connected dice). A roll whose dice were thrown before it was evaluated, by the [Dice So Nice! fulfillment method](/foundryvtt-dice-so-nice/api/physics-roll-resolver/) or `physicsThrow`, never waits for a throw.
 
 ## Request flags
 
@@ -57,7 +57,7 @@ Dice So Nice! reads the flag once, when the message is created. A flag added or 
 
 The roll is fully evaluated before the pending throw opens. Anything your system or module does with the evaluated roll (apply damage, update a tracker, post a follow-up message) runs right away. Dice So Nice! only holds back what it controls itself: the chat message, the initiative value in the combat tracker, and Foundry's core dice sound. If your follow-up output must appear after the throw, wait for the completion API described below.
 
-Dice So Nice! does not register a Foundry dice fulfillment resolver. The throw does not produce the result. It only shows the result Foundry already produced.
+Interactive throws do not go through a fulfillment resolver. The throw does not produce the result. It only shows the result Foundry already produced. To let the dice produce it, see the [Physics Roll Resolver](/foundryvtt-dice-so-nice/api/physics-roll-resolver/).
 
 ## Completion timing
 

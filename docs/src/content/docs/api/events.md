@@ -55,7 +55,7 @@ Hooks.once('diceSoNiceReady', (dice3d) => {
 Every event has the following attributes:
 - **dice** is the three.js mesh of the die
 - **type** is the die type, ex: `"d20"`
-- **result** is the result of the die, ex: `17`. Dice So Nice knows it before the throw, so you already have it when the die spawns
+- **result** is the result of the die, ex: `17`. Dice So Nice knows it before the throw, so you already have it when the die spawns. A die thrown by the [physics roll resolver](/foundryvtt-dice-so-nice/api/physics-roll-resolver/) is read before it is shown, so you also have its result when it spawns
 - **role** is the [role](/foundryvtt-dice-so-nice/api/roles/) of the die, `"basic"` for a die without a role
 
 A click event also has the `position` of the click, a frame event the `delta`, and a hit has the fields described in [Hits](#hits).

@@ -66,6 +66,7 @@ Most GM settings are self-explanatory from their in-app labels and hints. The fo
 - **Same-message rolls are merged** - When a single chat message contains multiple rolls, play all dice at once instead of sequentially by roll order.
 - **Show Ghost dice for hidden rolls** - Shows faceless dice to players on GM/Blind rolls. Three options: disabled, visible to all players, or visible to the roll author only.
 - **Dice can be flipped** - Lets newly rolling dice flip settled dice on impact. Purely visual, does not affect results.
+- **Allow the 3D physics roll resolver** - Lets players pick **3D Dice (Dice So Nice!)** in Foundry's Dice Configuration. The faces their dice land on then become the result of their rolls (see [Physics Roll Resolver](/foundryvtt-dice-so-nice/guide/physics-roll-resolver/)).
 
 ## Sidebar Tab
 

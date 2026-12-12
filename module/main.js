@@ -7,6 +7,7 @@ import { DsnSidebarTab } from './ui/DsnSidebarTab.js';
 import { InitiativeMask } from './ui/InitiativeMask.js';
 import { CompanionLink } from './CompanionLink.js';
 import { RollRules } from './throw/RollRules.js';
+import { DiceFulfillment } from './throw/DiceFulfillment.js';
 import { Utils } from './Utils.js';
 import { CustomDiceTerms } from './engine/CustomDiceTerms.js';
 import { DiceLibrary } from './engine/DiceLibrary.js';
@@ -270,6 +271,17 @@ Hooks.once('init', () => {
         config: true
     });
 
+    game.settings.register("dice-so-nice", "physicsResults", {
+        name: "DICESONICE.physicsResults",
+        hint: "DICESONICE.physicsResultsHint",
+        scope: "world",
+        type: Boolean,
+        default: false,
+        config: true,
+        requiresReload: true
+    });
+    if (game.settings.get("dice-so-nice", "physicsResults")) DiceFulfillment.register();
+
     // -- Appearance --
 
     game.settings.register("dice-so-nice", "forceCharacterOwnerAppearance", {
@@ -506,8 +518,9 @@ const shouldInterceptMessage = (chatMessage, options = {dsnCountAddedRoll: 0, ds
     if (willTrigger3DRoll && chatMessage.isRoll && game.settings.get("dice-so-nice", "disabledForManualRolls")) {
         const fulfillmentMethods = CONFIG.Dice.fulfillment?.methods ?? {};
         const rollsWithDice = chatMessage.rolls.slice(options.dsnIndexAddedRoll).filter(roll => roll.dice.length > 0);
+        //our own method is interactive too, but its dice are still thrown on the other screens
         const allInteractive = rollsWithDice.length > 0 && rollsWithDice.every(roll =>
-            roll.dice.every(term => fulfillmentMethods[term.method]?.interactive === true)
+            roll.dice.every(term => term.method !== DiceFulfillment.METHOD && fulfillmentMethods[term.method]?.interactive === true)
         );
         if (allInteractive) willTrigger3DRoll = false;
     }

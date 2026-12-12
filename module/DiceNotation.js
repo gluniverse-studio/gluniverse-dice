@@ -12,15 +12,25 @@ export class DiceNotation {
 	static SUPPORTED_FACES = [2, 3, 4, 5, 6, 7, 8, 10, 12, 14, 16, 20, 24, 30, 100, 1000, 10000];
 
 	static applyCompoundResult(primary, secondaries, rawResult, places, setFace) {
-		setFace(primary, Math.floor(rawResult / places[0].divisor) % 10);
+		setFace(primary, DiceNotation.compoundDigit(rawResult, places[0]));
 		primary.notation.compositeResult = rawResult;
 		primary.notation.compositeType = primary.notation.type;
 		for (const sec of secondaries) {
 			const dp = sec.userData?.digitPlace;
-			if (dp != null && places[dp]) setFace(sec, Math.floor(rawResult / places[dp].divisor) % 10);
+			if (dp != null && places[dp]) setFace(sec, DiceNotation.compoundDigit(rawResult, places[dp]));
 			sec.notation.compositeResult = rawResult;
 			sec.notation.compositeType = primary.notation.type;
 		}
+	}
+
+	static compoundDigit(result, place) {
+		return Math.floor(result / place.divisor) % 10;
+	}
+
+	//a 0 on every die is the largest value, ex: 00 and 0 make 100
+	static compoundResult(digits, places) {
+		const result = places.reduce((sum, place, i) => sum + digits[i] % 10 * place.divisor, 0);
+		return result || places[0].divisor * 10;
 	}
 
 	static isRealReroll(r) {
@@ -119,23 +129,51 @@ export class DiceNotation {
 			termIndex++;
 		});
 	}
-	addDie({fvttDie, index, digitPlace = null, compositeType = null, isCompoundPrimary = false, options = {}, termIndex = null}){
-		let dsnDie = {};
-		let dieValue = fvttDie.results[index].result;
+	addDie(die){
+		const dsnDie = this._die(die);
+		this.throws[dsnDie.fvttResult.indexThrow].dice.push(dsnDie);
+	}
 
-		if(digitPlace) {
-			const rawDigit = Math.floor(dieValue / digitPlace.divisor);
-			const digit = rawDigit % 10;
-			dsnDie.resultLabel = fvttDie.getResultLabel({result: digit * digitPlace.divisor});
-			dieValue = digit;
-			dsnDie.compositeResult = fvttDie.results[index].result;
-			dsnDie.compositeType = compositeType;
-		} else {
-			dsnDie.resultLabel = fvttDie.getResultLabel({result:dieValue});
+	static forTerms(parts, userConfig, user = game.user){
+		const notation = new DiceNotation({ dice: [] }, userConfig, user);
+		for (const { term, from, count, termIndex } of parts) {
+			const options = { owner: user.id };
+			if (term.modifiers.length)
+				options.modifiers = term.modifiers;
+			const places = COMPOUND_DICE[term.faces];
+			for (let index = from; index < from + count; index++) {
+				if (places)
+					places.forEach((digitPlace, p) => notation.throws[0].dice.push(notation._die({ fvttDie: term, index, digitPlace, compositeType: 'd' + term.faces, isCompoundPrimary: p === 0, options, termIndex })));
+				else
+					notation.throws[0].dice.push(notation._die({ fvttDie: term, index, options, termIndex }));
+			}
 		}
+		return notation;
+	}
 
-		dsnDie.result = dieValue;
-		dsnDie.fvttResult = fvttDie.results[index];
+	_die({fvttDie, index, digitPlace = null, compositeType = null, isCompoundPrimary = false, options = {}, termIndex = null}){
+		let dsnDie = {};
+		const fvttResult = fvttDie.results[index];
+
+		if(!fvttResult) {
+			dsnDie.result = null;
+			if(digitPlace)
+				dsnDie.compositeType = compositeType;
+		} else {
+			let dieValue = fvttResult.result;
+			if(digitPlace) {
+				const digit = DiceNotation.compoundDigit(dieValue, digitPlace);
+				dsnDie.resultLabel = fvttDie.getResultLabel({result: digit * digitPlace.divisor});
+				dieValue = digit;
+				dsnDie.compositeResult = fvttResult.result;
+				dsnDie.compositeType = compositeType;
+			} else {
+				dsnDie.resultLabel = fvttDie.getResultLabel({result:dieValue});
+			}
+
+			dsnDie.result = dieValue;
+			dsnDie.fvttResult = fvttResult;
+		}
 		dsnDie.resultIndex = index;
 
 		const Die = foundry.dice.terms.Die;
@@ -216,8 +254,7 @@ export class DiceNotation {
 			delete dsnDie.options.flavor;
 			delete dsnDie.options.type;
 		}
-
-		this.throws[dsnDie.fvttResult.indexThrow].dice.push(dsnDie);
+		return dsnDie;
 	}
 
 	static mergeQueuedRollCommands(queue){
@@ -238,17 +275,19 @@ export class DiceNotation {
 		for(let i=0;i<mergedRollCommands.length;i++){
 			//Then we loop on throws
 			for(let j=0;j<mergedRollCommands[i].length;j++){
-
-				const sfxList = mergedRollCommands[i][j].dsnConfig.specialEffects;
-				const messageId = mergedRollCommands[i][j].messageId;
-				const matched = SFXFormulaMatcher.matchLines(Object.values(sfxList), mergedRollCommands[i][j].dice, mergedRollCommands[i][j].rollTotal);
-				for (const [dsnDie, specialEffects] of matched) {
-					if (!dsnDie.specialEffects) dsnDie.specialEffects = [];
-					dsnDie.specialEffects.push(...specialEffects.map(s => ({...s, _messageId: messageId})));
-					dsnDie.specialEffects = SFXFormulaMatcher.dedupe(dsnDie.specialEffects);
-				}
+				const throwData = mergedRollCommands[i][j];
+				if (throwData.effectsMatched) continue;
+				DiceNotation.matchEffects(throwData.dice, Object.values(throwData.dsnConfig.specialEffects), throwData.rollTotal, { _messageId: throwData.messageId });
 			}
 		}
 		return mergedRollCommands;
+	}
+
+	static matchEffects(dice, lines, rollTotal, extra = null){
+		for (const [dsnDie, specialEffects] of SFXFormulaMatcher.matchLines(lines, dice, rollTotal)) {
+			if (!dsnDie.specialEffects) dsnDie.specialEffects = [];
+			dsnDie.specialEffects.push(...(extra ? specialEffects.map(s => ({...s, ...extra})) : specialEffects));
+			dsnDie.specialEffects = SFXFormulaMatcher.dedupe(dsnDie.specialEffects);
+		}
 	}
 }

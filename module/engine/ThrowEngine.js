@@ -58,6 +58,7 @@ export class ThrowEngine {
 		this.nbIterationsBetweenRolls = 15;
 		this.rolling = false;
 		this.running = false;
+		this.holding = false;
 
 		this.throws = null;
 		this.callback = null;
@@ -148,12 +149,7 @@ export class ThrowEngine {
 					z: Math.random() * vec.x * 5 + diceobj.inertia * vec.x
 				};
 
-				axis = {
-					x: 0,
-					y: 0,
-					z: 0,
-					a: 0
-				};
+				axis = ThrowLaunch.randomPose();
 			} else {
 				//coin flip
 				velocity = {
@@ -273,13 +269,7 @@ export class ThrowEngine {
 		const diceobj = this.dicefactory.get(dicemesh.notation.type);
 
 		let value = parseInt(faceValue);
-		let result = parseInt(dicemesh.forcedResult);
-
-		if (diceobj.shape == 'd10' && result == 0) result = 10;
-
-		if (diceobj.valueMap) { //die with special values
-			result = diceobj.valueMap[result];
-		}
+		let result = diceobj.faceOf(dicemesh.forcedResult);
 
 		if (value == result) return;
 
@@ -339,7 +329,7 @@ export class ThrowEngine {
 	}
 
 	//creates one dicemesh and collects the worker spec for batched physics creation
-	async spawnDiceMesh(dicedata, appearance, diceLibrary = null, workerSpecs) {
+	async spawnDiceMesh(dicedata, appearance, diceLibrary = null, workerSpecs, dice = this.diceList) {
 		let vectordata = dicedata.vectors;
 		const result = await this.createDiceMesh(vectordata.type, appearance, diceLibrary, null, dicedata.materialData);
 		if (!result) return;
@@ -382,7 +372,7 @@ export class ThrowEngine {
 		}
 		objectContainer.add(dicemesh);
 
-		this.diceList.push(dicemesh);
+		dice.push(dicemesh);
 	}
 
 	//spawns one dicemesh object from a single vectordata object
@@ -548,10 +538,24 @@ export class ThrowEngine {
 	//unified batch: handles any mix of ephemeral throws and persistent dice in one sim
 	async startUnifiedBatch(throws, persistentThrowData, callback) {
 		if (this.rolling) return;
+		const record = await this.simulate(throws, persistentThrowData);
+		if (!record) {
+			callback?.(throws);
+			return;
+		}
+		if (persistentThrowData?.decide) await persistentThrowData.decide(record);
+		this.play(record, callback);
+	}
 
-		this.throws = null;
-		this.callback = null;
-		this.clearDice();
+	async simulate(throws, persistentThrowData, held = null) {
+		let dice = [];
+		if (!held) {
+			this.throws = null;
+			this.callback = null;
+			this.clearDice();
+			dice = this.diceList;
+		}
+		let minIterations = 0;
 
 		// === EPHEMERAL PREPARE ===
 
@@ -564,7 +568,7 @@ export class ThrowEngine {
 			}
 
 			let maxDiceNumber = game.settings.get("dice-so-nice", "maxDiceNumber");
-			if (this.deadDiceList.length + this.diceList.length + countNewDice > maxDiceNumber) {
+			if ((!held || held.clear) && this.deadDiceList.length + this.diceList.length + countNewDice > maxDiceNumber) {
 				if (this.onClearAll) await this.onClearAll();
 			}
 
@@ -575,18 +579,16 @@ export class ThrowEngine {
 				let notationVectors = throws[j];
 				for (let i = 0, len = notationVectors.dice.length; i < len && spawned < maxDiceNumber; ++i) {
 					notationVectors.dice[i].startAtIteration = j * this.nbIterationsBetweenRolls;
-					await this.spawnDiceMesh(notationVectors.dice[i], notationVectors.dice[i].resolvedAppearance, notationVectors.dsnConfig.diceLibrary, workerSpecs);
+					await this.spawnDiceMesh(notationVectors.dice[i], notationVectors.dice[i].resolvedAppearance, notationVectors.dsnConfig.diceLibrary, workerSpecs, dice);
 					spawned++;
 					lastGroup = j;
 				}
 			}
 			//base the stagger floor on groups that actually spawned, so dropped tail groups don't reserve dead iterations
-			this.minIterations = lastGroup * this.nbIterationsBetweenRolls;
+			minIterations = lastGroup * this.nbIterationsBetweenRolls;
 			if (workerSpecs.length > 0) {
 				await this.physicsWorker.exec('createDiceBatch', workerSpecs);
 			}
-		} else {
-			this.minIterations = 0;
 		}
 
 		// === PERSISTENT PREPARE ===
@@ -624,19 +626,19 @@ export class ThrowEngine {
 		if (ghostifiedIds.length > 0) {
 			await this.physicsWorker.exec("setCollisionResponse", { ids: ghostifiedIds, enabled: false });
 		}
-		this._ghostifiedIds = ghostifiedIds;
 
 		// === SIMULATE (one unified worker call) ===
 
 		const persistentSfxList = persistentThrowData ? (persistentThrowData.sfxList || this.persistentDiceManager?.sfxListForUser?.(game.user) || []) : [];
 		const hitEvents = DiceEvents.hitsWanted()
 			|| !!throws?.some(notation => notation.dice.some(dice => dice.specialEffects?.some(sfx => sfx.moment === "collide")))
-			|| persistentSfxList.some(sfx => sfx.moment === "collide");
+			|| persistentSfxList.some(sfx => sfx.moment === "collide")
+			|| !!held?.hitEvents;
 
 		this.rolling = true;
 
 		const simResult = await this.physicsWorker.exec('simulateThrow', {
-			minIterations: this.minIterations,
+			minIterations: minIterations,
 			nbIterationsBetweenRolls: this.nbIterationsBetweenRolls,
 			framerate: this.framerate,
 			canBeFlipped: game.settings.get("dice-so-nice", "diceCanBeFlipped"),
@@ -650,14 +652,28 @@ export class ThrowEngine {
 			if (ghostifiedIds.length > 0) {
 				await this.physicsWorker.exec("setCollisionResponse", { ids: ghostifiedIds, enabled: true });
 			}
-			callback?.(throws);
-			return;
+			return null;
 		}
 
 		const { ids, quaternionsBuffers, positionsBuffers, hits, deads, iterationsNeeded, faceValues, finalQuaternions } = simResult;
-		const quaternions = quaternionsBuffers.map(buffer => new Float32Array(buffer));
-		const positions = positionsBuffers.map(buffer => new Float32Array(buffer));
+		return {
+			throws, persistentThrowData, dice, minIterations, ghostifiedIds, persistentSfxList, hitEvents,
+			ids, hits, deads, iterationsNeeded, faceValues, finalQuaternions,
+			quaternions: quaternionsBuffers.map(buffer => new Float32Array(buffer)),
+			positions: positionsBuffers.map(buffer => new Float32Array(buffer)),
+			//mesh => the value read on it. A die whose result is this value is not turned
+			read: null
+		};
+	}
 
+	play(record, callback) {
+		const { throws, persistentThrowData, ids, quaternions, positions, hits, deads, iterationsNeeded, faceValues, finalQuaternions, ghostifiedIds, persistentSfxList, hitEvents } = record;
+		if (record.dice !== this.diceList) {
+			this.clearDice();
+			this.diceList = record.dice;
+		}
+		this.minIterations = record.minIterations;
+		this._ghostifiedIds = ghostifiedIds;
 		this.iterationsNeeded = iterationsNeeded;
 
 		const idToIndex = new Map();
@@ -686,6 +702,7 @@ export class ThrowEngine {
 
 		for (const dicemesh of this.diceList) {
 			if (!dicemesh) continue;
+			if (record.read?.has(dicemesh) && record.read.get(dicemesh) === dicemesh.forcedResult) continue;
 			this.swapDiceFace(dicemesh, faceValues[dicemesh.id]);
 		}
 
@@ -728,7 +745,7 @@ export class ThrowEngine {
 
 				dicemesh.quaternion.set(0, 0, 0, 1);
 				dicemesh.forcedResult = forcedByMesh.get(dicemesh);
-				this.swapDiceFace(dicemesh, faceValues[dicemesh.id]);
+				if (record.read?.get(dicemesh) !== dicemesh.forcedResult) this.swapDiceFace(dicemesh, faceValues[dicemesh.id]);
 
 				const swapQuat = dicemesh.quaternion.clone();
 				this.bakeSwapIntoQuaternionBuffer(stepQuaternions, swapQuat, iterationsNeeded);

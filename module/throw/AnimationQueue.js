@@ -72,6 +72,16 @@ export class AnimationQueue {
         });
     }
 
+    enqueueHeld(hold) {
+        return new Promise((resolve) => {
+            this.nextAnimation.addItem({
+                type: "held",
+                params: hold,
+                resolve: resolve
+            }, { immediate: true });
+        });
+    }
+
     deferHidden(data, config) {
         return new Promise((resolve) => {
             this.hiddenAnimationQueue.push({
@@ -113,6 +123,17 @@ export class AnimationQueue {
         if (binds.length) this.pendingThrows?.noteBindsLanded(binds);
     }
 
+    _playHeld(item) {
+        this.queue.push(async () => {
+            this.canvasVisibility.show();
+            await this.box.ready;
+            await item.params.run(this.box);
+            this.canvasVisibility.hide();
+            item.resolve(true);
+        });
+        return this._processQueue();
+    }
+
     //each animation in the queue is executed one at a time in sequence
     async _processQueue() {
         if (this.queue.length === 0) return;
@@ -141,6 +162,11 @@ export class AnimationQueue {
                 items = items.filter(i => i.type === "persistent");
             }
 
+            for (const item of items.filter(i => i.type === "held"))
+                this._currentAnimation = this._currentAnimation.then(() => this._playHeld(item));
+            items = items.filter(i => i.type !== "held");
+            if (!items.length) return this._currentAnimation;
+
             //partition items by type
             const ephemeralItems = items.filter(i => i.type !== "persistent");
             const persistentItems = items.filter(i => i.type === "persistent");
@@ -153,8 +179,10 @@ export class AnimationQueue {
                 const allHeldDice = [];
                 const mergedForcedByMesh = new Map();
                 let roll = null, primaries = null, sfxList = null, queuedAt = Infinity;
+                const decisions = [];
                 for (const item of persistentItems) {
                     const p = item.params;
+                    if (p.decide) decisions.push(p.decide);
                     allHeldDice.push(...p.heldDice);
                     for (const [mesh, val] of p.forcedByMesh) {
                         mergedForcedByMesh.set(mesh, val);
@@ -172,6 +200,9 @@ export class AnimationQueue {
                     primaries,
                     sfxList: sfxList ?? undefined,
                     queuedAt: Number.isFinite(queuedAt) ? queuedAt : Date.now()
+                };
+                if (decisions.length) mergedPersistentData.decide = async record => {
+                    for (const decide of decisions) await decide(record, mergedForcedByMesh);
                 };
             }
 

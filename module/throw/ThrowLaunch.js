@@ -39,6 +39,22 @@ export class ThrowLaunch {
         return { direction, strength: Math.hypot(direction.x, direction.y) / ThrowLaunch.SPEED };
     }
 
+    //drawn evenly over all orientations (Shoemake)
+    static randomPose() {
+        const u1 = Math.random(), u2 = Math.random(), u3 = Math.random();
+        const a = Math.sqrt(1 - u1), b = Math.sqrt(u1);
+        return ThrowLaunch.axisAngle({ x: a * Math.sin(2 * Math.PI * u2), y: a * Math.cos(2 * Math.PI * u2), z: b * Math.sin(2 * Math.PI * u3), w: b * Math.cos(2 * Math.PI * u3) });
+    }
+
+    //the worker builds the rotation of a body from an axis and a fraction of a turn (a), not an angle
+    static axisAngle(quaternion) {
+        const sign = quaternion.w < 0 ? -1 : 1;
+        const angle = 2 * Math.acos(Math.min(1, sign * quaternion.w));
+        const s = Math.sin(angle / 2);
+        if (s < 1e-6) return { x: 0, y: 0, z: 0, a: 0 };
+        return { x: sign * quaternion.x / s, y: sign * quaternion.y / s, z: sign * quaternion.z / s, a: angle / (2 * Math.PI) };
+    }
+
     static _draw(seed) {
         if (!seed)
             return [Math.random(), Math.random(), Math.random()];

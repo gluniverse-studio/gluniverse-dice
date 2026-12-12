@@ -25,6 +25,7 @@ import { PersistentDice } from './interaction/PersistentDice.js';
 import { TabletopObjects } from './interaction/TabletopObjects.js';
 import { AnimationQueue } from './throw/AnimationQueue.js';
 import { ThrowPipeline } from './throw/ThrowPipeline.js';
+import { DiceThrow } from './throw/DiceThrow.js';
 import { RollDuration } from './throw/RollDuration.js';
 import { RollRules } from './throw/RollRules.js';
 import { LEGACY_TO_METERS } from './engine/SceneConstants.js';
@@ -578,7 +579,7 @@ export class Dice3D {
     }
 
     get canInteract() {
-        return !this.box.running || this.box.persistentDiceList.length > 0;
+        return !(this.box.running || this.box.holding) || this.box.persistentDiceList.length > 0;
     }
 
     async _preloadActorDocuments() {
@@ -1129,6 +1130,21 @@ export class Dice3D {
      */
     animateRoll(roll, messageData = {}, { messageMode } = {}) {
         return this.pipeline.animateRoll(roll, messageData, messageMode);
+    }
+
+    /**
+     * Throw the 3D dice of a roll that is not evaluated yet and read the faces they land on, on this client only.
+     * Useful to roll by throwing the dice, or to write your own fulfillment method.
+     * Nothing is shown until play() is called, so you can evaluate the roll with these faces first.
+     * Coins and the other shapes that are not fair enough are thrown too, then turned to the result the roll gives them.
+     * Once the roll is evaluated and posted to the chat, this client does not throw its dice again.
+     *
+     * @param {Roll} roll a Roll that is not evaluated yet
+     * @param {ChatMessage|Object} messageData the data of the chat message you will post. Only author, speaker and flags["dice-so-nice"].launch are read (default: the current user, no speaker)
+     * @returns {DiceThrow} the throw. results is a promise of the faces read for each dice term, add(term, count) throws more dice of a term, play() shows the dice
+     */
+    physicsThrow(roll, messageData = {}) {
+        return DiceThrow.physicsThrow(roll, messageData, { queue: this.queue, pipeline: this.pipeline, factory: this.DiceFactory });
     }
 
     /**

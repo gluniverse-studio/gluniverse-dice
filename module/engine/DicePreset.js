@@ -93,6 +93,18 @@ export class DicePreset {
 		this.valueMap = map;
 	}
 
+	faceOf(result) {
+		result = parseInt(result);
+		if (this.shape == 'd10' && result == 0) result = 10;
+		return this.valueMap ? this.valueMap[result] : result;
+	}
+
+	resultOf(face) {
+		const shown = (face - 1) % this.values.length + 1;
+		if (!this.valueMap) return shown;
+		return Number(Object.keys(this.valueMap).find(value => this.valueMap[value] == shown));
+	}
+
 	registerFaces(faces) {
 		// Faces is an object with keys: 'labels', 'bumps', and 'emissiveMaps'
 		// Each key points to another object with keys as the texture names and values as the loaded textures

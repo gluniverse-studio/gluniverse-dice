@@ -8,7 +8,7 @@ Persistent Dice lets you place 3D dice directly on the virtual tabletop. Unlike 
 
 ## How It Works
 
-Persistent dice use Foundry VTT's built-in random number generator (RNG) to determine results, not physics. When you throw a persistent die, Foundry generates the result and the die animation is adjusted to land on that number. This ensures fair, deterministic results while keeping the physics-based animation looking natural.
+By default, persistent dice use Foundry VTT's built-in random number generator (RNG) to determine results, not physics. When you throw a persistent die, Foundry generates the result and the die animation is adjusted to land on that number. This ensures fair, deterministic results while keeping the physics-based animation looking natural.
 
 ## Adding Dice
 

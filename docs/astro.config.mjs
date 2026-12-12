@@ -58,6 +58,7 @@ export default defineConfig({
 						{ label: 'Custom Dice Terms', slug: 'guide/custom-dice-terms' },
 						{ label: 'Persistent Dice', slug: 'guide/persistent-dice' },
 						{ label: 'Interactive Throws', slug: 'guide/interactive-throws' },
+						{ label: 'Physics Roll Resolver', slug: 'guide/physics-roll-resolver' },
 						{ label: 'Macros', slug: 'guide/macros' },
 					],
 				},
@@ -83,6 +84,7 @@ export default defineConfig({
 								{ label: 'Roll API', slug: 'api/roll' },
 								{ label: 'Companion Messages', slug: 'api/companion-messages' },
 								{ label: 'Interactive Throws', slug: 'api/interactive-throws' },
+								{ label: 'Physics Roll Resolver', slug: 'api/physics-roll-resolver' },
 							],
 						},
 						{

@@ -121,6 +121,7 @@ export class DiceBox {
 	//getters delegating to ThrowEngine
 	get running() { return this.throwEngine ? this.throwEngine.running : false; }
 	get rolling() { return this.throwEngine ? this.throwEngine.rolling : false; }
+	get holding() { return this.throwEngine ? this.throwEngine.holding : false; }
 
 	//getters delegating to PersistentDiceManager
 	get persistentDiceList() {
@@ -975,6 +976,29 @@ export class DiceBox {
 		this.isVisible = true;
 		this.last_time = 0;
 		this._addLoop();
+	}
+
+	hold(held) {
+		this._preparingThrow = held;
+		this.throwEngine.holding = held;
+		if (!held) {
+			this.applyHeldRollArea();
+			this.stopLoopIfIdle();
+		}
+	}
+
+	playHeld(record) {
+		return new Promise(resolve => {
+			this.isVisible = true;
+			this._preparingThrow = false;
+			this._throwFrames = this.throwWatch?.watch() ?? null;
+			this.throwEngine.play(record, () => {
+				this._preparingThrow = true;
+				resolve();
+			});
+			this.last_time = 0;
+			this._addLoop();
+		});
 	}
 
 	async clearAll() {

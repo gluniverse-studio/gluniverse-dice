@@ -341,6 +341,8 @@ class PhysicsWorker {
     createDice({id, shape, diceSounds, tableSounds, vectordata, mass, startAtIteration, options}) {
         const resolvedShape = this.shapeList.get(shape);
         const body = new Body({ allowSleep: true, sleepSpeedLimit: 75, sleepTimeLimit: 0.9, mass: mass, shape: resolvedShape, material: this.dice_body_material });
+        const evenInertia = this.shapeDefs.get(shape)?.evenInertia;
+        if (evenInertia) this._evenInertia(body, evenInertia);
         body.type = Body.DYNAMIC;
         body.position.set(vectordata.pos.x * METERS_TO_LEGACY, vectordata.pos.y * METERS_TO_LEGACY, vectordata.pos.z * METERS_TO_LEGACY);
         body.quaternion.setFromAxisAngle(new Vec3(vectordata.axis.x, vectordata.axis.y, vectordata.axis.z), vectordata.axis.a * Math.PI * 2);
@@ -363,6 +365,13 @@ class PhysicsWorker {
         if (vectordata.inside) this._letIn(body, vectordata.inside);
 
         this.diceList.set(id, body);
+    }
+
+    _evenInertia(body, axes) {
+        const mean = axes.reduce((sum, axis) => sum + body.inertia[axis], 0) / axes.length;
+        for (const axis of axes) body.inertia[axis] = mean;
+        body.invInertia.set(1 / body.inertia.x, 1 / body.inertia.y, 1 / body.inertia.z);
+        body.updateInertiaWorld(true);
     }
 
     createDiceBatch(specs) {
@@ -756,6 +765,10 @@ class PhysicsWorker {
                 dice.result = null;
                 dice.wakeUp();
                 dice.type = Body.DYNAMIC;
+                if (imp.axis) {
+                    dice.quaternion.setFromAxisAngle(new Vec3(imp.axis.x, imp.axis.y, imp.axis.z), imp.axis.a * Math.PI * 2);
+                    this.forgetPreviousStep(dice);
+                }
                 dice.velocity.set(imp.velocity.x * METERS_TO_LEGACY, imp.velocity.y * METERS_TO_LEGACY, imp.velocity.z * METERS_TO_LEGACY);
                 dice.angularVelocity.set(imp.angularVelocity.x, imp.angularVelocity.y, imp.angularVelocity.z);
             }

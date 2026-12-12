@@ -4,6 +4,7 @@ import { InitiativeMask } from '../ui/InitiativeMask.js';
 import { CompanionLink } from '../CompanionLink.js';
 import { HideRules } from '../HideRules.js';
 import { RollRules } from './RollRules.js';
+import { DiceThrow } from './DiceThrow.js';
 
 //the roll pipeline: chat message to throws, queued animation, then the reveal of the message
 export class ThrowPipeline {
@@ -457,7 +458,9 @@ export class ThrowPipeline {
         if (visibility.ghost) roll.ghost = true;
         if (visibility.secret) roll.secret = true;
         const context = { roll, user: owner.user, users: null, blind: false };
-        Hooks.callAll("diceSoNiceRollStart", null, context);
+        //physicsThrow already called the hook for these dice
+        if (!DiceThrow.holdsAll(roll))
+            Hooks.callAll("diceSoNiceRollStart", null, context);
         if (context.blind) return false;
 
         return this.animateRolls([context.dsnRoll || context.roll], {
@@ -511,7 +514,7 @@ export class ThrowPipeline {
 
 
         //can be skipped in the middle of an interactive roll
-        if (!options.skipRollStartHook)
+        if (!options.skipRollStartHook && !DiceThrow.holdsAll(context.roll))
             Hooks.callAll("diceSoNiceRollStart", messageID, context);
         //We allow the hook to modify the roll to be shown without altering the original roll reference
         //This is useful for example to show a different roll than the one made by the user without relying on the manual showForRoll method
@@ -557,7 +560,17 @@ export class ThrowPipeline {
                 }
 
                 if (!blind) {
-                    if (this.box.view.document.hidden) {
+                    const thrown = DiceThrow.thrownHere(data);
+                    if (thrown) {
+                        let rest = false;
+                        if (thrown.throws.length) {
+                            //the dice already thrown count in the totals, so the effects are matched here with the whole roll and not by the queue
+                            const lines = Object.values(DsnSettings.ALL_CUSTOMIZATION(user, this.factory, actor).specialEffects);
+                            for (const throwData of data.throws) DiceNotation.matchEffects(throwData.dice, lines, data.rollTotal ?? null, { _messageId: data.messageId ?? null });
+                            rest = this.show({ ...data, throws: thrown.throws.map(throwData => ({ ...throwData, effectsMatched: true })) }, user, false, null, false, speaker);
+                        }
+                        Promise.all([thrown.landed, rest]).then(([landed, shown]) => resolve(landed || shown));
+                    } else if (this.box.view.document.hidden) {
                         if (DsnSettings.CONFIG().skipAnimationOnInactiveTab) {
                             resolve(false);
                         } else {
