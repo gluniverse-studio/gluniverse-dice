@@ -119,7 +119,7 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
 
             //if a library die is already selected, init from its stored appearance
             if (resolved.libraryDieId) {
-                const owner = resolved.libraryDieOwner ? DiceLibrary.resolveOwner(resolved.libraryDieOwner) : game.user;
+                const owner = resolved.libraryDieOwner ? DiceLibrary.resolveOwner(resolved.libraryDieOwner) : diceConfig?.lookUser ?? game.user;
                 const existingDie = owner ? DiceLibrary.getFromUser(owner, resolved.libraryDieId) : null;
                 if (existingDie?.baseAppearance) {
                     const base = existingDie.baseAppearance;

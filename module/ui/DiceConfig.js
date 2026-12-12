@@ -112,7 +112,8 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     get lookUser() {
-        return this.lookDocument instanceof User ? this.lookDocument : game.user;
+        if (this.lookDocument instanceof User) return this.lookDocument;
+        return RollRules.ownerOf(this.targetActor) ?? game.user;
     }
 
     get targetActor() {
@@ -359,6 +360,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             this.reset ? DsnSettings.ALL_DEFAULT_OPTIONS() : DsnSettings.ALL_CONFIG(game.user, this.isActor ? this.document : null)
         );
         delete data.sfxLine;
+        if (this.isActor) data.appearance = DsnSettings.APPEARANCE(this.lookUser, this.document);
 
         data.isUser = this.isUser;
         const ofPlayer = doc => doc instanceof Actor && game.user.isGM && !!RollRules.ownerOf(doc);
@@ -965,7 +967,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             out.libraryDieId = parsed.libraryDieId || "";
             if (worldOwner) out.libraryDieOwner = DiceLibrary.WORLD_OWNER;
             else if (parsed.libraryDieOwner) out.libraryDieOwner = parsed.libraryDieOwner;
-            else if (actorOwner) out.libraryDieOwner = game.user.id;
+            else if (actorOwner) out.libraryDieOwner = this.lookUser.id;
             else delete out.libraryDieOwner;
         } else {
             delete out.libraryDieId;
@@ -2601,7 +2603,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         }
 
         let formAppearance = look ?? this._readFormAppearance();
-        if (!formAppearance.global) formAppearance = DsnSettings.APPEARANCE(game.user, this.targetActor);
+        if (!formAppearance.global) formAppearance = DsnSettings.APPEARANCE(this.lookUser, this.targetActor);
         const parseLibrary = (scope) => {
             const out = {};
             for (const [tab, slot] of Object.entries(scope)) {
@@ -3230,7 +3232,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             if (formData.appearance[scope].libraryDieId) {
                 const parsed = DiceConfig._parseLibraryDieValue(formData.appearance[scope].libraryDieId);
                 formData.appearance[scope].libraryDieId = parsed.libraryDieId || "";
-                formData.appearance[scope].libraryDieOwner = parsed.libraryDieOwner || game.user.id;
+                formData.appearance[scope].libraryDieOwner = parsed.libraryDieOwner || this.lookUser.id;
             } else {
                 delete formData.appearance[scope].libraryDieId;
                 delete formData.appearance[scope].libraryDieOwner;
