@@ -5,6 +5,7 @@ import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadWorker } from '../tools/physics-bench/harness.mjs';
 import { DiceShapeLibrary } from '../module/engine/DiceShapeLibrary.js';
+import { sharedLaunch, splitRolls, tagRoll, TABLE, SCALE } from '../module/glu/SharedRoll.js';
 
 const W = 1920 * 0.016 / 50, H = 1080 * 0.016 / 50;
 const workers = {};
@@ -22,7 +23,58 @@ function spec(id, x, opts = {}) {
 
 const keysOf = (o) => Object.keys(o).sort();
 
+test('Rapier gives a balanced d6 time to tip and finishes on a face', async () => {
+    const w = workers.rapier;
+    await w.exec('init', { width: W, height: H, margin: {} });
+    const radius = 0.0488;
+    await w.exec('createShape', { name: 'd6', radius, definition: DiceShapeLibrary.getWorkerDefinition('d6') });
+    const die = spec(550, 0);
+    die.vectordata.pos.y = radius * Math.sqrt(2 / 3);
+    die.vectordata.velocity = { x: 0, y: 0, z: 0 };
+    die.vectordata.angle = { x: 0, y: 0, z: 0 };
+    die.vectordata.axis = { x: 0, y: 0, z: 1, a: 0.125 };
+    await w.exec('createDiceBatch', [die]);
+    const replay = await w.exec('simulateThrow', { minIterations: 0, nbIterationsBetweenRolls: 15, framerate: 1 / 60, canBeFlipped: false });
+    const q = new Float32Array(replay.quaternionsBuffers[0]);
+    assert.ok(Math.abs(q[4 * 5 + 2] - Math.sin(Math.PI / 8)) < 0.03);
+    assert.ok(replay.iterationsNeeded < 180);
+    assert.ok((await w.exec('getRestInfo', die.id)).tilt < 0.05);
+    await w.exec('removeDice', [die.id]);
+});
+
 for (const engine of ['cannon', 'rapier']) {
+    test(engine + ': shared tumbles survive different local boards, ids and bystanders', async () => {
+        const w = workers[engine];
+        async function replay(base, scale) {
+            await w.exec('init', { width: W * scale, height: H, margin: { left: 0, right: 0, top: 0, bottom: 0 } });
+            await w.exec('createShape', { name: 'd6', radius: SCALE * scale, definition: DiceShapeLibrary.getWorkerDefinition('d6') });
+            const specs = [spec(base, 0), spec(base + 1, 0)];
+            const group = { dice: specs.map(s => ({ vectors: s.vectordata })) };
+            tagRoll({ throws: [group] }, 'chat-id');
+            assert.equal(splitRolls([[group, group]], null).length, 1);
+            assert.equal(splitRolls([[group, group]], null, 3).length, 2);
+            sharedLaunch(group);
+            for (const s of specs) s.radius = SCALE;
+            await w.exec('createDiceBatch', [...specs, spec(base + 2, scale / 10)]);
+            const result = await w.exec('simulateShared', { specs, table: TABLE,
+                projection: { x: scale, y: scale, z: 1, dx: 0, dz: 0 },
+                args: { minIterations: 0, nbIterationsBetweenRolls: 15, canBeFlipped: scale === 2 } });
+            assert.deepEqual(result.ids, [base, base + 1]);
+            assert.ok(result.iterationsNeeded > 10 && result.iterationsNeeded < 1000);
+            assert.equal(await w.exec('getDiceValue', base), result.faceValues[base]);
+            assert.deepEqual(await w.exec('getBodyQuaternion', base), result.finalQuaternions[base]);
+            await w.exec('removeDice', [base, base + 1, base + 2]);
+            return result;
+        }
+        const a = await replay(101, 1), b = await replay(302, 2);
+        assert.equal(a.iterationsNeeded, b.iterationsNeeded);
+        assert.deepEqual(a.quaternionsBuffers, b.quaternionsBuffers);
+        for (let i = 0; i < 2; i++) {
+            const p = new Float32Array(a.positionsBuffers[i]);
+            assert.deepEqual(p.map((v, j) => j % 3 === 2 ? v : v * 2), new Float32Array(b.positionsBuffers[i]));
+        }
+    });
+
     test(`${engine}: full contract round-trip`, async () => {
         const w = workers[engine];
         const collides = [];

@@ -22,6 +22,7 @@
 // ThrowEngine.startUnifiedBatch (applyHandThrow).
 import { Group, Plane, Quaternion, Vector2, Vector3 } from 'three';
 import { MODULE_ID } from '../LegacyIdentity.js';
+import { TABLE, SCALE, boardProjection, encodeHand } from '../SharedRoll.js';
 import { DiceNotation } from '../../DiceNotation.js';
 import { DsnSettings } from '../../settings/DsnSettings.js';
 import { RollRules } from '../../throw/RollRules.js';
@@ -782,6 +783,11 @@ function throwHand(v) {
         });
     }
     startFlight(h, dice, W, parted);
+    const projection = boardProjection(box.diceScene.display, dieSize());
+    for (const [i, die] of dice.entries()) {
+        const v = die.vel;
+        Object.assign(die, encodeHand(parted[i], { x: v.x * W, y: v.y * W, z: v.z * W }, projection));
+    }
     const payload = { type: SOCKET_TYPE, messageId: h.messageId, user: game.user.id, dice };
     game.socket.emit(`module.${MODULE_ID}`, payload);
     release(h.messageId, payload);
@@ -833,7 +839,7 @@ function startFlight(h, dice, W, parted) {
         const w = new Vector3(sent.spin.x, sent.spin.y, sent.spin.z);
         //desk: y = p0.y + v.y t + g t^2 / 2 reaches the die's radius
         const floor = size * 0.75;
-        const a = gravity() / 2, b = v.y, c = p0.y - floor;
+        const a = gravity() * size / SCALE / 2, b = v.y, c = p0.y - floor;
         const disc = b * b - 4 * a * c;
         if (disc > 0) tMax = Math.min(tMax, (-b - Math.sqrt(disc)) / (2 * a));
         //walls: the centre reaches them less half a die
@@ -858,7 +864,7 @@ function flyHand(h) {
     const k = damped(linearDamping());
     const ka = damped(angularDamping());
     for (const d of f.dice) {
-        d.holder.position.set(d.p0.x + d.v.x * k, d.p0.y + d.v.y * k + gravity() * t * t / 2, d.p0.z + d.v.z * k)
+        d.holder.position.set(d.p0.x + d.v.x * k, d.p0.y + d.v.y * k + gravity() * h.size / SCALE * t * t / 2, d.p0.z + d.v.z * k)
             .addScaledVector(d.part, Math.exp(-t / PART_TAU));
         if (d.wLen > 1e-6) {
             _axis.copy(d.w).divideScalar(d.wLen);
@@ -918,12 +924,15 @@ export function isHandThrow(messageId) {
 export function applyHandThrow(throwEngine, notation) {
     const data = throws.get(notation?.messageId);
     if (!data) return;
-    const display = throwEngine.diceScene.display;
+    const display = notation.gluSeed ? {
+        innerWidth: TABLE.width, innerHeight: TABLE.height,
+        containerWidth: TABLE.width, containerHeight: TABLE.height
+    } : throwEngine.diceScene.display;
     const W = display.innerWidth;
     for (const die of notation.dice) {
         const d = data.dice[data.next++];
         if (!d || !die.vectors) continue;
-        const size = dieSize();
+        const size = notation.gluSeed ? SCALE : dieSize();
         const p = clampToWalls(display, { x: (d.pos.x - 0.5) * display.innerWidth, z: -(d.pos.y - 0.5) * display.innerHeight }, size * 0.7);
         die.vectors.pos = { x: p.x, y: Math.max(d.y * W, size * 0.8), z: p.z };
         die.vectors.velocity = { x: d.vel.x * W, y: d.vel.y * W, z: d.vel.z * W };

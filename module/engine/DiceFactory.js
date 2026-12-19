@@ -21,6 +21,7 @@ import { ShaderUtils } from './ShaderUtils';
 import PhysicsWorker from 'web-worker:../web-workers/PhysicsWorker.js';
 import WebworkerPromise from 'webworker-promise';
 import { createPhysicsWorker } from '../glu/PhysicsEngine.js'; //GLUniverse Dice
+import { ensureShape } from '../glu/ShapeCache.js'; //GLUniverse Dice
 import { extendMaterialOptions, decorateMaterial } from '../glu/materials/GluMaterials.js'; //GLUniverse Dice: M3 materials
 import { trimMaterialCache } from '../glu/MaterialBudget.js'; //GLUniverse Dice: texture budget
 
@@ -1046,11 +1047,7 @@ export class DiceFactory {
 		if(scopedTextureCache.type == "board" || scopedTextureCache.type == "persistent"){
 			//the worker has no shape data of its own: the full definition travels
 			//with the message so a fresh worker after a rebuild knows every shape
-			await this.physicsWorker.exec("createShape", {
-				name: diceobj.shape,
-				radius: diceobj.scale * scopedScale,
-				definition: DiceShapeLibrary.getWorkerDefinition(diceobj.shape)
-			});
+			await ensureShape(this.physicsWorker, diceobj.shape, diceobj.scale * scopedScale, DiceShapeLibrary); //GLUniverse Dice
 		}
 
 		if(diceobj.model){

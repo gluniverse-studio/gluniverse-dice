@@ -2,6 +2,7 @@ import { World, Material, NaiveBroadphase, ContactMaterial, Body, Plane, Vec3, S
 import { Vector3 } from 'three';
 import { LEGACY_TO_METERS } from '../engine/SceneConstants.js';
 import RegisterPromise from 'webworker-promise/lib/register';
+import { sharedReplay } from './sharedReplay.js'; //GLUniverse Dice
 
 //cannon-es only behaves well at legacy scale (~1000x meters), so the worker
 //runs internally at legacy scale. callers speak meters, conversion at I/O boundary.
@@ -30,6 +31,7 @@ class PhysicsWorker {
             .operation('setBodyPositions', this.setBodyPositions.bind(this))
             .operation('playStep', this.playStep.bind(this))
             .operation('simulateThrow', this.simulateThrow.bind(this))
+            .operation('simulateShared', this.simulateShared.bind(this)) //GLUniverse Dice
 
             .operation('updateBarriers', this.updateBarriers.bind(this))
             .operation('getWorldInfo', this.getWorldInfo.bind(this))
@@ -504,6 +506,22 @@ class PhysicsWorker {
         this.iterationsNeeded = 0;
         this.animstate = 'simulate';
         this.iteration = 0;
+    }
+
+    //GLUniverse Dice: isolated replay, without registering a second message handler
+    simulateShared(data) {
+        const world = Object.create(PhysicsWorker.prototype);
+        world.shapeList = new Map();
+        world.shapeDefs = new Map();
+        world.host = this.host;
+        return sharedReplay(this, world, data, (body, p, q, dead) => {
+            body.position.set(p.x * METERS_TO_LEGACY, p.y * METERS_TO_LEGACY, p.z * METERS_TO_LEGACY);
+            body.quaternion.copy(q);
+            body.aabbNeedsUpdate = true;
+            body.dead = dead;
+            if (dead) { body.mass = 0; body.updateMassProperties(); }
+            body.sleep();
+        });
     }
 
     simulateThrow({minIterations, nbIterationsBetweenRolls, framerate, canBeFlipped, impulses}) {

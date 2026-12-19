@@ -9,7 +9,7 @@ const OPERATIONS = [
     'init', 'addConstraint', 'removeConstraint', 'updateConstraint', 'createShape', 'getDiceValue',
     'createDice', 'createDiceBatch', 'removeDice', 'addDice', 'applyImpulse', 'getBodyQuaternion',
     'setBodyPosition', 'setBodyPositions', 'playStep', 'simulateThrow', 'updateBarriers',
-    'getWorldInfo', 'setCollisionResponse'
+    'getWorldInfo', 'setCollisionResponse', 'simulateShared'
 ];
 
 class RapierPhysicsWorker {

@@ -21,6 +21,18 @@ Changes from Dice So Nice, newest last:
 | 2026-11-07 | Materials (M3): gemstone, inner galaxy and pearlescent materials; "Enhanced materials" client setting for the built-in ones; Nice more Dice 1.4.2 (CC BY 4.0, LyncsCwtsh) bundled. See [Materials](#materials-m3). |
 | 2026-11-07 | Smoothness (M2): interpolated replay and live dice, real frame delta for live stepping, idle frames skipped, shader prewarm at load, cannon's `worldAsleep` fixed, Rapier coin settle and topple. See [Smoothness](#smoothness-m2). |
 | 2026-11-09 | The hand shows the character owner's dice when DSN's owner-appearance setting picks them for the throw. Rapier's tuning is fitted to cannon-es's motion (low rebound, cannon's gravity and damping) and settles sooner. See [Rapier backend](#rapier-backend) and [Grab and roll](#grab-and-roll-m5). |
+| 2026-12-19 | Shared replay and shape caching. Hooks in `module/throw/ThrowPipeline.js`, `module/throw/AnimationQueue.js`, `module/engine/ThrowEngine.js`, `module/engine/DiceFactory.js` and `module/web-workers/PhysicsWorker.js`. Both workers accept `simulateShared` with specs, table, projection and simulation arguments, returning the usual replay. Rapier contact and settle tuning, shorter number glow with a contrast outline. |
+
+Shared chat rolls use the message ID. Synchronized API rolls carry a seed in the existing
+payload. Each group runs on a clean 1920 by 1080 reference table, independent of local
+throw strength, previous dice and queue timing. Projection fits the local board. Only the
+final poses enter the live world, so local bystanders cannot deflect a shared throw.
+Matching engine, version, shapes and visible dice are required. Live interaction and
+persistent throws still use local physics. Actor groups in `module/throw/ThrowPipeline.js`
+have separate seeds. The hand sends the inverse of the viewer's projection, including margins.
+`module/throw/AnimationQueue.js` and `module/engine/ThrowEngine.js` play independently
+simulated groups together up to the world dice limit, holding shorter tracks at rest.
+Run `npm run bench -- --shared` for this path.
 
 The AGPL requires the corresponding source to be offered to everyone who receives the module.
 The repository was made public for the first release (2026-11-07), so the source is offered next
@@ -224,6 +236,7 @@ meters natively.
 | `playStep` | `{ time_diff, frame_dt?, interpolate? }` in seconds; fixed 1/60 s steps with an accumulator, at most 10 per call; ignored while a throw is simulating. `frame_dt`, when given, is the real time since the previous call and is used instead of `time_diff` (see below). `interpolate: true` returns each pose blended between the last two fixed steps by the leftover time; a teleport (`setBodyPosition(s)`) is never blended | `{ ids, quaternionsBuffers: ArrayBuffer, positionsBuffers: ArrayBuffer, worldAsleep }`: flat Float32 arrays, 4 resp. 3 floats per id, dead dice excluded; `ids` empty when `worldAsleep`. `worldAsleep` ignores static bodies | `DiceBox.animateThrow`, every frame while no replay is playing |
 | `simulateThrow` (M4 note) | `detectedCollides[i]` is `[source, type, material, strength, [x, y, z]]`: the 5th element (meters) is the midpoint of the two dice for `"dice"`, the die's centre for `"table"`. `SoundManager.generateCollisionSounds` reads the first four only | | |
 | `simulateThrow` | `{ minIterations, nbIterationsBetweenRolls, framerate, canBeFlipped, impulses: {[id]: {velocity, angularVelocity}} \| null }` | see below | `ThrowEngine.startUnifiedBatch` |
+| `simulateShared` | `{ specs, table, projection, args }` after `createDiceBatch`. Specs include canonical radius and mass. | Same as `simulateThrow` | `glu/SharedRoll.js` |
 | `updateBarriers` | same shape as `init`'s size | – | `DiceBox` on resize |
 | `getWorldInfo` | – | logs the world | debugging only |
 
