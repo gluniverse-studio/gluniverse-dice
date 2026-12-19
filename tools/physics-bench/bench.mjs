@@ -7,6 +7,7 @@
 // Throw vectors reproduce ThrowEngine.startUnifiedBatch / getVectors (medium force, 1920x1080
 // board, autoscale) with a seeded RNG, so both engines get identical spawn data per trial.
 import { loadWorker } from './harness.mjs';
+import { sharedLaunch, TABLE } from '../../module/glu/SharedRoll.js';
 import { DiceShapeLibrary } from '../../module/engine/DiceShapeLibrary.js';
 import { buildShapeGeometry, readFace } from '../../module/web-workers/rapier/shapeGeometry.js';
 import fs from 'node:fs';
@@ -17,6 +18,7 @@ const arg = (name, def) => {
     return i >= 0 ? args[i + 1] : def;
 };
 const TRIALS = Number(arg('trials', 200));
+const shared = args.includes('--shared');
 const JSON_OUT = arg('json', null);
 const TUNING = arg('tuning', null) ? JSON.parse(arg('tuning')) : null;
 const ENGINES = (arg('engines', 'cannon,rapier')).split(',');
@@ -165,9 +167,16 @@ async function runEngine(engine, scenarioName, types) {
     for (let trial = 0; trial < TRIALS; trial++) {
         const rand = mulberry32(1000 + trial);
         const specs = buildThrow(types, rand, 1 + trial * 100);
+        if (shared) {
+            sharedLaunch({ gluSeed: 'trial/' + trial, dice: specs.map(s => ({ vectors: s.vectordata })) });
+            for (const s of specs) s.radius = PRESETS[s.vectordata.type].scale * displayScale;
+        }
         await worker.exec('createDiceBatch', specs);
         const t0 = performance.now();
-        const res = await worker.exec('simulateThrow', { minIterations: 0, nbIterationsBetweenRolls: 15, framerate: 1 / 60, canBeFlipped: true, impulses: null });
+        const sim = { minIterations: 0, nbIterationsBetweenRolls: 15, framerate: 1 / 60, canBeFlipped: true, impulses: null };
+        const res = shared ? await worker.exec('simulateShared', {
+            specs, table: TABLE, projection: { x: 1, y: 1, z: 1, dx: 0, dz: 0 }, args: sim
+        }) : await worker.exec('simulateThrow', sim);
         out.simMs.push(performance.now() - t0);
         out.frames.push(res.iterationsNeeded);
         if (res.iterationsNeeded >= 1000) out.hitMax++;
@@ -288,5 +297,5 @@ for (const name of scenarioNames) {
         }
     }
 }
-if (JSON_OUT) fs.writeFileSync(JSON_OUT, JSON.stringify({ trials: TRIALS, tuning: TUNING, node: process.version, results }, null, 2));
+if (JSON_OUT) fs.writeFileSync(JSON_OUT, JSON.stringify({ shared, trials: TRIALS, tuning: TUNING, node: process.version, results }, null, 2));
 process.exit(0);

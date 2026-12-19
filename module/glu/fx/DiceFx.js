@@ -225,36 +225,31 @@ float gluLabel(vec2 uv) {
 void main() {
     vec2 px = 1.0 / vec2(textureSize(uMask, 0));
     float core = gluLabel(vUv);
-    float spill = 0.0;
-    float radius = mix(3.0, 18.0, uSpread);
-    for (int i = 0; i < 12; i++) {
-        float a = 6.2831853 * (float(i) + 0.5) / 12.0;
-        vec2 d = vec2(cos(a), sin(a)) * px * radius;
-        spill += gluLabel(vUv + d * 0.35) * 0.5 + gluLabel(vUv + d * 0.7) * 0.32 + gluLabel(vUv + d) * 0.18;
-    }
-    spill /= 12.0;
-
     //forging: light ignites at the centre of the digit and runs out through its strokes
     float dist = length((vUv - uCenter) * uScale);
     float lit = 1.0 - smoothstep(uReveal - 0.07, uReveal, dist);
-    float front = exp(-pow(dist - uReveal, 2.0) / 0.0016) * step(0.001, uReveal) * (1.0 - step(0.98, uReveal));
-
-    float coreA = core * (lit * 1.15 + front * 2.4);
-    float haloA = spill * 1.25 * uSpread * (lit + front * 0.8);
-    //white-hot core, forge-orange rim and halo while hot, all cooling to uTint (M8; white by default)
-    vec3 warm = vec3(1.0, 0.52, 0.18);
-    //the halo cools to the tint; the core keeps a white heart so the number stays readable
-    vec3 coreCool = mix(vec3(1.0), uTint, 0.35);
-    vec3 col = (coreA * mix(coreCool, vec3(1.0, 0.8, 0.55), uHeat * 0.8)
-              + haloA * mix(uTint, warm, min(1.0, uHeat * 1.3))
-              + core * front * 1.6 * warm * uHeat) * uIntensity * uGain;
-    float a = (coreA + haloA) * uIntensity * uGain;
-    //DSN's bloom amplifies whatever reaches its pass: feed it a dim core, so the halo stays soft
-    //and the number readable
-    float bloomA = (core * (lit * 0.3 + front * 0.6) + spill * 0.15 * uSpread * lit) * uIntensity * uGain;
-    float inBloom = step(0.5, uBloom);
-    col = mix(col, bloomA * mix(vec3(1.0), uTint, 0.6), inBloom);
-    a = mix(a, bloomA, inBloom);
+    float delta = dist - uReveal;
+    float front = exp(-delta * delta / 0.0016) * step(0.001, uReveal) * (1.0 - step(0.98, uReveal));
+    float energy = uIntensity * uGain;
+    vec3 rim = mix(uTint, vec3(1.0, 0.42, 0.09), uHeat);
+    // Bloom already blurs the mask. Feed it only the strokes, with a capped peak.
+    float a = core * min(0.44, energy * (0.26 * lit + 0.35 * front));
+    vec3 col = mix(vec3(1.0), rim, 0.65);
+    if (uBloom < 0.5) {
+        // Two rings in face units. A dark inner outline separates counters on pale dice.
+        vec2 d = max(px, 0.012 / uScale);
+        float nearMask = max(max(gluLabel(vUv + vec2(d.x, 0.0)), gluLabel(vUv - vec2(d.x, 0.0))),
+                             max(gluLabel(vUv + vec2(0.0, d.y)), gluLabel(vUv - vec2(0.0, d.y))));
+        vec2 r = d * mix(1.3, 2.9, uSpread);
+        float spill = (gluLabel(vUv + r) + gluLabel(vUv - r)
+                     + gluLabel(vUv + vec2(r.x, -r.y)) + gluLabel(vUv - vec2(r.x, -r.y))) * 0.25;
+        float stroke = core * min(1.0, energy * (1.32 * lit + 1.6 * front));
+        float outline = nearMask * min(0.78, energy * (lit + front)) * (1.0 - core);
+        float halo = spill * min(0.8, energy * uSpread * (lit + front)) * (1.0 - nearMask) * (1.0 - core);
+        vec3 heart = mix(vec3(1.0), rim, 0.23);
+        a = stroke + outline + halo;
+        col = (heart * stroke * (1.0 + 0.35 * front) + rim * halo) / max(a, 0.001);
+    }
     if (a < 0.003) discard;
     #include <logdepthbuf_fragment>
     gl_FragColor = vec4(col, min(a, 1.0));
@@ -336,7 +331,6 @@ function addGlow(box, mesh, look = null) {
         },
         transparent: true,
         depthWrite: false,
-        blending: AdditiveBlending,
         polygonOffset: true,
         polygonOffsetFactor: -2,
         polygonOffsetUnits: -2
@@ -363,7 +357,7 @@ function addGlow(box, mesh, look = null) {
 // its strokes behind a hot front, flashes, cools from warm to white, and settles to a steady
 // glow that stays while the die is on the table. Times in s from the die's own start (after its
 // cascade delay).
-const REVEAL = 0.42, SETTLE = 0.85, HOLD = 1.5, REST_AT = 2.3, FLASH = 1.5, REST = 0.75;
+const REVEAL = 0.28, SETTLE = 0.62, HOLD = 0.86, REST_AT = 1.35, FLASH = 1.4, REST = 0.8;
 const easeOutCubic = (x) => 1 - Math.pow(1 - x, 3);
 const easeInOutSine = (x) => -(Math.cos(Math.PI * x) - 1) / 2;
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
@@ -387,7 +381,7 @@ function glowEnvelope(t, calm) {
     let intensity;
     if (t < REVEAL) intensity = FLASH * easeOutCubic(t / REVEAL);
     else if (t < SETTLE) intensity = FLASH + (1 - FLASH) * easeOutCubic((t - REVEAL) / (SETTLE - REVEAL));
-    else if (t < HOLD) intensity = 1 + 0.04 * Math.sin((t - SETTLE) * 5.5);
+    else if (t < HOLD) intensity = 1;
     else intensity = 1 + (REST - 1) * easeInOutSine(clamp01((t - HOLD) / (REST_AT - HOLD)));
     //the front runs out a little past the glyph's reach (0.75) before the face counts as lit
     const reveal = t < REVEAL ? 0.8 * easeOutCubic(t / REVEAL) : 1;

@@ -22,6 +22,7 @@
 // ThrowEngine.startUnifiedBatch (applyHandThrow).
 import { Group, Plane, Quaternion, Vector2, Vector3 } from 'three';
 import { MODULE_ID } from '../LegacyIdentity.js';
+import { TABLE, SCALE } from '../SharedRoll.js';
 import { DiceNotation } from '../../DiceNotation.js';
 import { DsnSettings } from '../../settings/DsnSettings.js';
 import { RollRules } from '../../throw/RollRules.js';
@@ -918,12 +919,15 @@ export function isHandThrow(messageId) {
 export function applyHandThrow(throwEngine, notation) {
     const data = throws.get(notation?.messageId);
     if (!data) return;
-    const display = throwEngine.diceScene.display;
+    const display = notation.gluSeed ? {
+        innerWidth: TABLE.width, innerHeight: TABLE.height,
+        containerWidth: TABLE.width, containerHeight: TABLE.height
+    } : throwEngine.diceScene.display;
     const W = display.innerWidth;
     for (const die of notation.dice) {
         const d = data.dice[data.next++];
         if (!d || !die.vectors) continue;
-        const size = dieSize();
+        const size = notation.gluSeed ? SCALE : dieSize();
         const p = clampToWalls(display, { x: (d.pos.x - 0.5) * display.innerWidth, z: -(d.pos.y - 0.5) * display.innerHeight }, size * 0.7);
         die.vectors.pos = { x: p.x, y: Math.max(d.y * W, size * 0.8), z: p.z };
         die.vectors.velocity = { x: d.vel.x * W, y: d.vel.y * W, z: d.vel.z * W };

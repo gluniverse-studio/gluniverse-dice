@@ -1,6 +1,7 @@
 import { DsnSettings } from '../settings/DsnSettings.js';
 import { DiceNotation } from '../DiceNotation.js';
 import { InitiativeMask } from '../ui/InitiativeMask.js';
+import { tagRoll } from '../glu/SharedRoll.js'; //GLUniverse Dice
 import { CompanionLink } from '../CompanionLink.js';
 import { HideRules } from '../HideRules.js';
 import { RollRules } from './RollRules.js';
@@ -373,8 +374,11 @@ export class ThrowPipeline {
     //one bucket after the other, for rollOrder
     async _showRollList(rollList, user, speaker, messageId, options) {
         const results = [];
-        for (const roll of rollList)
-            results.push(await this.showForRoll(roll, user, false, null, false, messageId, speaker, options));
+        for (const [index, roll] of rollList.entries()) {
+            const seed = messageId || options.gluSeed; //GLUniverse Dice: distinct dependent throws
+            results.push(await this.showForRoll(roll, user, false, null, false, messageId, speaker,
+                seed ? { ...options, gluSeed: seed + '/' + index } : options));
+        }
         return results;
     }
 
@@ -425,12 +429,12 @@ export class ThrowPipeline {
             message.applyMode(game.settings.get("core", "messageMode"));
 
         const { author, speaker, whisper, blind } = message.toObject();
-        return { roll: rollData, author, speaker, whisper, blind };
+        return { roll: rollData, author, speaker, whisper, blind, gluSeed: foundry.utils.randomID() }; //GLUniverse Dice
     }
 
     //what this client shows for a roll sent by animateRoll, with the same rules as a chat roll
     //returns false when it shows nothing, else a promise with the result of each bucket
-    showAnimateRoll({ roll: rollData, author, speaker, whisper, blind }) {
+    showAnimateRoll({ roll: rollData, author, speaker, whisper, blind, gluSeed }) { //GLUniverse Dice
         let roll, message;
         try {
             roll = foundry.dice.Roll.fromData(rollData);
@@ -457,7 +461,7 @@ export class ThrowPipeline {
             speaker: owner.speaker,
             ghost: !!context.roll.ghost,
             secret: !!context.roll.secret,
-            skipRollStartHook: true
+            skipRollStartHook: true, gluSeed //GLUniverse Dice
         });
     }
 
@@ -506,6 +510,7 @@ export class ThrowPipeline {
         let notation = new DiceNotation(hookedRoll, DsnSettings.ALL_CONFIG(user, actor), user);
         notation.rollTotal = options.originalRollTotal ?? hookedRoll.total ?? null;
         notation.messageId = messageID;
+        tagRoll(notation, options.gluSeed || messageID); //GLUniverse Dice
         return this.show(notation, context.user, synchronize, context.users, context.blind, speaker);
     }
 
@@ -521,6 +526,7 @@ export class ThrowPipeline {
                 let actor = ChatMessage.getSpeakerActor(speaker);
 
                 if (synchronize) {
+                    tagRoll(data, foundry.utils.randomID()); //GLUniverse Dice
                     users = users && users.length > 0 ? (users[0]?.id ? users.map(user => user.id) : users) : users;
                     game.socket.emit("module.dice-so-nice", { type: "show", data: data, user: user.id, users: users, speaker: speaker });
                 }

@@ -1,0 +1,93 @@
+// Shared rolls use a fixed table. Only the playback coordinates depend on the viewer.
+export const TABLE = { width: 0.6144, height: 0.3456 };
+export const SCALE = Math.hypot(TABLE.width, TABLE.height) / 13;
+
+// Playback treats missing samples as inactive. Avoid allocating another 28 KB
+// per retired die, and keep fast-forward from reading a bogus origin pose.
+const empty = new Float32Array(0);
+export function clearReplay(sim) {
+    sim.stepPositions = sim.stepQuaternions = empty;
+}
+
+export function hasReplayFrame(mesh, iteration) {
+    const sim = mesh?.sim;
+    // Include the exact resting pose. Height distinguishes a recorded frame
+    // from padding even when the die crosses x = 0.
+    return !!sim && !mesh.userData?.constrained && (!sim.dead || sim.dead >= iteration)
+        && !!sim.stepPositions?.[iteration * 3 + 1];
+}
+
+export function tagRoll(data, seed) {
+    if (seed) data.throws.forEach((group, i) => { group.gluSeed = seed + '/' + i; });
+    return data;
+}
+
+export function splitRolls(batches, persistent) {
+    // Network timing must not decide which dice collide. Keep local throws together.
+    const separate = [];
+    for (const batch of batches) {
+        const local = batch.filter(group => !group.gluSeed);
+        if (local.length) separate.push(local);
+        for (const group of batch) if (group.gluSeed) separate.push([group]);
+    }
+    if (persistent && separate[0]?.[0]?.gluSeed) separate.unshift([]);
+    return separate;
+}
+
+function generator(seed) {
+    let state = 2166136261;
+    for (const c of seed) state = Math.imul(state ^ c.charCodeAt(0), 16777619);
+    return () => {
+        state = (Math.imul(1664525, state) + 1013904223) >>> 0;
+        return state / 4294967296;
+    };
+}
+
+export function sharedLaunch(group) {
+    if (!group.gluSeed) return;
+    const random = generator(group.gluSeed);
+    const direction = random() * Math.PI * 2;
+    const speed = 0.88 + random() * 0.42;
+    const x = Math.cos(direction), z = Math.sin(direction);
+    // Spread launches across the table. Keep every centre clear of
+    // the walls, even for a diagonal release or a large pool.
+    const columns = Math.min(4, Math.ceil(Math.sqrt(group.dice.length)));
+    const rows = Math.min(3, Math.ceil(group.dice.length / columns));
+    const distance = Math.min(0.355 / Math.abs(x), 0.15 / Math.abs(z));
+    for (const [i, die] of group.dice.entries()) {
+        const v = die.vectors;
+        const coin = v.type === 'd2';
+        const lateral = (i % columns - (columns - 1) / 2) * 0.115;
+        const forward = (Math.floor(i / columns) % rows - (rows - 1) / 2) * 0.115;
+        const yaw = direction + (random() - 0.5) * 0.55;
+        const vx = Math.cos(yaw), vz = Math.sin(yaw);
+        const spin = 24 + random() * 15;
+        v.pos = {
+            x: -x * distance + lateral,
+            y: 0.08 + random() * 0.055 + Math.floor(i / (columns * rows)) * 0.17,
+            z: -z * distance + forward
+        };
+        const s = speed * (coin ? 0.1 : 1);
+        v.velocity = { x: vx * s, y: coin ? 0.96 : -0.0032, z: vz * s };
+        // Positive forward roll about up cross velocity, with a little independent yaw.
+        v.angle = coin ? { x: 156, y: 0, z: 13 } : { x: vz * spin, y: random() * 10 - 5, z: -vx * spin };
+        v.axis = { x: 0.6, y: 0, z: 0.8, a: random() };
+    }
+}
+
+export function simulation(engine, throws, specs, args) {
+    if (!throws?.[0]?.gluSeed || !specs.length || args.impulses)
+        return engine.physicsWorker.exec('simulateThrow', args);
+    const display = engine.diceScene.display;
+    const margin = display.containerMargin ?? {};
+    const projection = {
+        x: display.innerWidth / TABLE.width, z: display.innerHeight / TABLE.height,
+        y: engine.dicefactory.baseScale / SCALE,
+        dx: ((margin.left || 0) - (margin.right || 0)) * 0.97,
+        dz: ((margin.bottom || 0) - (margin.top || 0)) * 0.97
+    };
+    return engine.physicsWorker.exec('simulateShared', {
+        specs: specs.map(spec => ({ ...spec, radius: spec.presetScale * SCALE, mass: spec.presetMass })),
+        table: TABLE, projection, args
+    });
+}

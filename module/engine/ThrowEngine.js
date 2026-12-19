@@ -1,4 +1,5 @@
 import { DiceShapeLibrary } from './DiceShapeLibrary.js';
+import { clearReplay, hasReplayFrame, sharedLaunch, simulation } from '../glu/SharedRoll.js'; //GLUniverse Dice
 import { noteSimulation } from '../glu/fx/DiceFx.js'; //GLUniverse Dice: M4
 import { applyHandThrow, seekHandReplay } from '../glu/hand/HandOfDice.js'; //GLUniverse Dice: M5
 import { DiceSFXManager } from '../sfx/DiceSFXManager.js';
@@ -73,6 +74,10 @@ export class ThrowEngine {
 			const appearance = this.dicefactory.getAppearanceForDice(notationVectors.dsnConfig.appearance, notationVectors.dice[i].type, notationVectors.dice[i], notationVectors.dsnConfig.roleContext);
 			notationVectors.dice[i].resolvedAppearance = appearance;
 			const diceobj = this.dicefactory.resolvePreset(notationVectors.dice[i].type, appearance);
+			if (notationVectors.gluSeed) { //GLUniverse Dice: sharedLaunch supplies all four vectors
+				notationVectors.dice[i].vectors = { type: diceobj.type };
+				continue;
+			}
 
 			let vec = this.vectorRand(vector);
 
@@ -250,6 +255,7 @@ export class ThrowEngine {
 		workerSpecs.push({
 			id: dicemesh.id,
 			shape: diceobj.shape,
+			presetScale: diceobj.scale, presetMass: diceobj.mass, //GLUniverse Dice: shared replay
 			material: appearance.material,
 			vectordata: vectordata,
 			mass: mass,
@@ -294,8 +300,7 @@ export class ThrowEngine {
 			for (let i = 0, len = this.diceList.length; i < len; ++i) {
 				if (!this.diceList[i].sim)
 					continue;
-				this.diceList[i].sim.stepPositions = new Float32Array(1001 * 3);
-				this.diceList[i].sim.stepQuaternions = new Float32Array(1001 * 4);
+				clearReplay(this.diceList[i].sim); //GLUniverse Dice
 				if (this.diceList[i].dead > 0)
 					this.diceList[i].static = true;
 			}
@@ -333,11 +338,8 @@ export class ThrowEngine {
 			this.iteration = this.iterationsNeeded;
 
 		for (const child of this.diceScene.scene.children) {
-			let dicemesh = child.children && child.children.length && child.children[0].sim != undefined && (!child.children[0].sim.dead || child.children[0].sim.dead > this.iteration) ? child.children[0] : null;
-
-			if (dicemesh && dicemesh.userData?.constrained) continue;
-
-			if (dicemesh && dicemesh.sim.stepPositions[this.iteration * 3]) {
+			const dicemesh = child.children?.[0];
+			if (hasReplayFrame(dicemesh, this.iteration)) { //GLUniverse Dice
 				child.position.fromArray(dicemesh.sim.stepPositions, this.iteration * 3);
 				child.quaternion.fromArray(dicemesh.sim.stepQuaternions, this.iteration * 4);
 			}
@@ -396,6 +398,7 @@ export class ThrowEngine {
 		// === EPHEMERAL PREPARE ===
 
 		let countNewDice = 0;
+		const workerSpecs = []; //GLUniverse Dice: shared replay
 		if (throws && throws.length > 0) {
 			for (const notation of throws) {
 				let vector = {
@@ -410,6 +413,7 @@ export class ThrowEngine {
 				}
 				let boost = ((Math.random() + 3) * throwingForceModifier) * dist;
 				this.getVectors(notation, vector, boost, dist);
+				sharedLaunch(notation); //GLUniverse Dice
 				applyHandThrow(this, notation); //GLUniverse Dice: M5 a throw from the hand
 				countNewDice += notation.dice.length;
 			}
@@ -419,7 +423,6 @@ export class ThrowEngine {
 				if (this.onClearAll) await this.onClearAll();
 			}
 
-			const workerSpecs = [];
 			let spawned = 0;
 			let lastGroup = 0;
 			for (let j = 0; j < throws.length && spawned < maxDiceNumber; j++) {
@@ -479,7 +482,7 @@ export class ThrowEngine {
 
 		this.rolling = true;
 
-		const simResult = await this.physicsWorker.exec('simulateThrow', {
+		const simResult = await simulation(this, throws, workerSpecs, { //GLUniverse Dice
 			minIterations: this.minIterations,
 			nbIterationsBetweenRolls: this.nbIterationsBetweenRolls,
 			framerate: this.framerate,
@@ -522,8 +525,7 @@ export class ThrowEngine {
 				consumedSimIndices.add(index);
 			} else if (dice.sim) {
 				// not tracked in this sim: zero stale buffers so old collisions don't replay
-				dice.sim.stepPositions = new Float32Array(1001 * 3);
-				dice.sim.stepQuaternions = new Float32Array(1001 * 4);
+				clearReplay(dice.sim); //GLUniverse Dice
 			}
 		}
 

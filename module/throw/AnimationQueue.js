@@ -1,5 +1,6 @@
 import { DsnSettings } from '../settings/DsnSettings.js';
 import { Accumulator } from '../Accumulator.js';
+import { splitRolls } from '../glu/SharedRoll.js'; //GLUniverse Dice
 import { DiceNotation } from '../DiceNotation.js';
 import { isHandThrow } from '../glu/hand/HandOfDice.js'; //GLUniverse Dice
 
@@ -157,7 +158,7 @@ export class AnimationQueue {
             }
 
             //each throw index (explosion level) becomes a separate sequential batch
-            const batches = commands.length > 0 ? [...commands] : [];
+            const batches = splitRolls(commands, mergedPersistentData); //GLUniverse Dice
             if (batches.length === 0 && mergedPersistentData) batches.push([]);
 
             if (batches.length === 0) {

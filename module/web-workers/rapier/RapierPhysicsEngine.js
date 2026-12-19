@@ -11,6 +11,7 @@
 // Licence: AGPL-3.0, like the rest of the module. Rapier itself is Apache-2.0.
 
 import { buildShapeGeometry, readFace } from './shapeGeometry.js';
+import { sharedReplay } from '../sharedReplay.js';
 import { RAPIER_GRAVITY, RAPIER_LINEAR_DAMPING, RAPIER_ANGULAR_DAMPING } from './gravity.js';
 
 // legacy (cannon-es worker) units per meter: TARGET_D6_EDGE_METERS / 50
@@ -31,14 +32,14 @@ export const DEFAULT_TUNING = Object.freeze({
     // Fitted to the cannon-es worker's motion (FORK.md, Rapier backend): Rapier's contacts are
     // rigid where cannon's are soft, so cannon's own numbers bounce dice 2-5x higher. The desk
     // restitution (Min rule) sets the rebound: 0.1 gives cannon's ~2 cm. Desk-die friction takes
-    // the desk's 0.55 (Max rule), die on die stays slippery: dice skid about as much as cannon's.
+    // the higher desk coefficient so a landing grips without locking adjacent dice together.
     diceFriction: 0.1,
     diceRestitution: 0.5,
     deskFriction: 0.55,
     deskRestitution: 0.1,
     deskFrictionRule: "max",
     barrierFriction: 0,
-    barrierRestitution: 0.85,
+    barrierRestitution: 0.78,
     // continuous collision detection for fast throws
     ccd: true,
     // settle detector, used where cannon-es tests sleepState (end of throw, bystanders).
@@ -57,7 +58,7 @@ export const DEFAULT_TUNING = Object.freeze({
     // nearly round) rolls on and creeps for a second. Below rollSpeed (m/s, horizontal, with
     // little vertical motion), linear and angular velocity decay at up to rollDrag /s, more the
     // slower the die goes. 0 turns it off.
-    rollDrag: 0,
+    rollDrag: 3.2,
     rollSpeed: 0.25,
     // d2: octagonal hull like cannon-es (true cylinders roll on their edge far longer)
     coinAsHull: true,
@@ -73,7 +74,7 @@ export const DEFAULT_TUNING = Object.freeze({
     coinFlatAngle: 0.15,
     coinEdgeAngle: 0.7,
     coinToppleDelay: 0.3,
-    coinToppleKick: 2.5,
+    coinToppleKick: 4,
     coinToppleTries: 4,
     // optional rounded edges (meters). 0 = exact DSN hull
     borderRadius: 0,
@@ -180,7 +181,7 @@ export class RapierPhysicsEngine {
             .setFrictionCombineRule(frictionRule)
             .setRestitutionCombineRule(restitutionRule);
         const collider = this.world.createCollider(desc, body);
-        this.colliderOwner.set(collider.handle, { table: true });
+        this.colliderOwner.set(collider.handle, { table: true, desk: normal.y === 1 });
         body.userData = { normal };
         return body;
     }
@@ -548,6 +549,9 @@ export class RapierPhysicsEngine {
         this.world.step(this.eventQueue);
         this.stepnumber++;
         this.eventQueue.drainCollisionEvents((h1, h2, started) => {
+            const a = this.colliderOwner.get(h1), b = this.colliderOwner.get(h2);
+            if (a?.desk && b?.die) b.die.onDesk = started;
+            if (b?.desk && a?.die) a.die.onDesk = started;
             if (started) this._onCollisionStarted(h1, h2);
         });
         this._settleTick(dt);
@@ -566,6 +570,21 @@ export class RapierPhysicsEngine {
             if (!die.allowSleep) { die.rest = 0; die.settled = false; continue; }
             const v = body.linvel();
             let w = body.angvel();
+            // At the bottom contact, slip = v + omega cross (0,-height,0).
+            // Share the correction between translation and tumble. Leave slow rocking
+            // and coins to the solver, and never add drag to a flying or held die.
+            if (die.onDesk && die.collisionResponse && die.geometry.collider.kind !== 'cylinder'
+                && v.x * v.x + v.z * v.z > 0.04) {
+                const h = Math.max(0.005, body.translation().y);
+                const sx = v.x + w.z * h, sz = v.z - w.x * h;
+                const k = Math.min(0.85, 28 * dt / Math.max(0.001, Math.hypot(sx, sz)));
+                v.x -= sx * k * 0.4;
+                v.z -= sz * k * 0.4;
+                w.x += sz * k * 0.6 / h;
+                w.z -= sx * k * 0.6 / h;
+                body.setLinvel(v, false);
+                body.setAngvel(w, false);
+            }
             //torsional (spin) friction, which Rapier does not model: a die sliding slowly on the
             //table loses its spin about the vertical axis. Without it a d2 or a flat d6 can spin
             //in place for the whole 1000-frame cap.
@@ -574,7 +593,7 @@ export class RapierPhysicsEngine {
                 w = { x: w.x, y: w.y * k, z: w.z };
                 body.setAngvel(w, false);
             }
-            if (t.rollDrag > 0 && Math.abs(v.y) < t.rollSpeed * 0.5) {
+            if (die.onDesk && t.rollDrag > 0 && Math.abs(v.y) < t.rollSpeed * 0.5 && !die.tipping && die.geometry.collider.kind !== 'cylinder') {
                 const sp = Math.sqrt(v.x * v.x + v.z * v.z);
                 if (sp < t.rollSpeed) {
                     const k = Math.exp(-t.rollDrag * dt * (1 - sp / t.rollSpeed));
@@ -584,9 +603,24 @@ export class RapierPhysicsEngine {
                 }
             }
             die.coinFlat = false;
-            if (die.geometry.collider?.kind === "cylinder") w = this._coinTick(die, body, v, w, dt);
+            if (die.geometry.collider?.kind === "cylinder") {
+                w = this._coinTick(die, body, v, w, dt);
+                if (die.tipping) { die.rest = 0; die.settled = false; continue; }
+            } else if (die.rest < 0.1 && die.rest + dt >= 0.1 && (die.topples || 0) < 2) {
+                //Give a balanced edge time to rock, then bias it toward the nearest face.
+                //Bound attempts so a die wedged against another die can still finish.
+                const face = readFace(die.geometry, die.diceShape, body.rotation());
+                if (face.normal && face.angle > 0.16 && v.x*v.x + v.y*v.y + v.z*v.z < lin2) {
+                    const [x, , z] = face.normal;
+                    const kick = (die.diceShape === 'd4' ? -1 : 1) * 1.8 / Math.max(0.01, Math.hypot(x, z));
+                    w = { x: w.x - z * kick, y: w.y, z: w.z + x * kick };
+                    body.setAngvel(w, true);
+                    die.topples = (die.topples || 0) + 1;
+                }
+            }
             //a coin lying flat counts as at rest despite contact jitter on its face (see coinFlatAngle)
-            if (v.x * v.x + v.y * v.y + v.z * v.z < lin2 && (die.coinFlat || w.x * w.x + w.y * w.y + w.z * w.z < ang2)) {
+            const restLimit = die.coinFlat ? lin2 * 4 : lin2;
+            if (v.x * v.x + v.y * v.y + v.z * v.z < restLimit && (die.coinFlat || w.x * w.x + w.y * w.y + w.z * w.z < ang2)) {
                 die.rest += dt;
                 if (die.rest >= t.sleepTime) die.settled = true;
             } else {
@@ -698,6 +732,21 @@ export class RapierPhysicsEngine {
     }
 
     // === throw simulation ===
+
+    simulateShared(data) {
+        const world = new RapierPhysicsEngine(this.R, this.host);
+        world.tuning = { ...this.tuning };
+        return sharedReplay(this, world, data, (die, p, q, dead) => {
+            die.body.setTranslation(p, false);
+            die.body.setRotation(q, false);
+            die.body.setLinvel({ x: 0, y: 0, z: 0 }, false);
+            die.body.setAngvel({ x: 0, y: 0, z: 0 }, false);
+            die.dead = dead;
+            die.fixed = !!dead;
+            die.settled = true;
+            if (dead) die.body.setBodyType(this.R.RigidBodyType.Fixed, false);
+        });
+    }
 
     simulateThrow({ minIterations, nbIterationsBetweenRolls, framerate, canBeFlipped, impulses }) {
         this.reset();
