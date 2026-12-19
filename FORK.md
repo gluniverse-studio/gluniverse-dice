@@ -28,7 +28,9 @@ payload. Each group runs on a clean 1920 by 1080 reference table, independent of
 throw strength, previous dice and queue timing. Projection fits the local board. Only the
 final poses enter the live world, so local bystanders cannot deflect a shared throw.
 Matching engine, version, shapes and visible dice are required. Live interaction and
-persistent throws still use local physics. Run `npm run bench -- --shared` for this path.
+persistent throws still use local physics. Actor groups in `module/throw/ThrowPipeline.js`
+have separate seeds. The hand sends the inverse of the viewer's projection, including margins.
+Run `npm run bench -- --shared` for this path.
 
 The AGPL requires the corresponding source to be offered to everyone who receives the module.
 The repository was made public for the first release (2026-11-07), so the source is offered next

@@ -17,6 +17,10 @@ export function hasReplayFrame(mesh, iteration) {
         && !!sim.stepPositions?.[iteration * 3 + 1];
 }
 
+export function groupSeed(seed, actorId) {
+    return seed && actorId ? seed + '/actor/' + actorId : seed;
+}
+
 export function tagRoll(data, seed) {
     if (seed) data.throws.forEach((group, i) => { group.gluSeed = seed + '/' + i; });
     return data;
@@ -75,17 +79,30 @@ export function sharedLaunch(group) {
     }
 }
 
-export function simulation(engine, throws, specs, args) {
-    if (!throws?.[0]?.gluSeed || !specs.length || args.impulses)
-        return engine.physicsWorker.exec('simulateThrow', args);
-    const display = engine.diceScene.display;
+export function boardProjection(display, size) {
     const margin = display.containerMargin ?? {};
-    const projection = {
+    return {
         x: display.innerWidth / TABLE.width, z: display.innerHeight / TABLE.height,
-        y: engine.dicefactory.baseScale / SCALE,
+        y: size / SCALE,
         dx: ((margin.left || 0) - (margin.right || 0)) * 0.97,
         dz: ((margin.bottom || 0) - (margin.top || 0)) * 0.97
     };
+}
+
+// Convert the roller's world-space hand to the reference table before sending.
+export function encodeHand(p, v, projection) {
+    const { x, y, z, dx, dz } = projection;
+    return {
+        pos: { x: 0.5 + (p.x - dx) / (x * TABLE.width), y: 0.5 - (p.z - dz) / (z * TABLE.height) },
+        y: p.y / (y * TABLE.width),
+        vel: { x: v.x / (x * TABLE.width), y: v.y / (y * TABLE.width), z: v.z / (z * TABLE.width) }
+    };
+}
+
+export function simulation(engine, throws, specs, args) {
+    if (!throws?.[0]?.gluSeed || !specs.length || args.impulses)
+        return engine.physicsWorker.exec('simulateThrow', args);
+    const projection = boardProjection(engine.diceScene.display, engine.dicefactory.baseScale);
     return engine.physicsWorker.exec('simulateShared', {
         specs: specs.map(spec => ({ ...spec, radius: spec.presetScale * SCALE, mass: spec.presetMass })),
         table: TABLE, projection, args

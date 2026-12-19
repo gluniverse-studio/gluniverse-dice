@@ -22,7 +22,7 @@
 // ThrowEngine.startUnifiedBatch (applyHandThrow).
 import { Group, Plane, Quaternion, Vector2, Vector3 } from 'three';
 import { MODULE_ID } from '../LegacyIdentity.js';
-import { TABLE, SCALE } from '../SharedRoll.js';
+import { TABLE, SCALE, boardProjection, encodeHand } from '../SharedRoll.js';
 import { DiceNotation } from '../../DiceNotation.js';
 import { DsnSettings } from '../../settings/DsnSettings.js';
 import { RollRules } from '../../throw/RollRules.js';
@@ -783,6 +783,11 @@ function throwHand(v) {
         });
     }
     startFlight(h, dice, W, parted);
+    const projection = boardProjection(box.diceScene.display, dieSize());
+    for (const [i, die] of dice.entries()) {
+        const v = die.vel;
+        Object.assign(die, encodeHand(parted[i], { x: v.x * W, y: v.y * W, z: v.z * W }, projection));
+    }
     const payload = { type: SOCKET_TYPE, messageId: h.messageId, user: game.user.id, dice };
     game.socket.emit(`module.${MODULE_ID}`, payload);
     release(h.messageId, payload);
@@ -834,7 +839,7 @@ function startFlight(h, dice, W, parted) {
         const w = new Vector3(sent.spin.x, sent.spin.y, sent.spin.z);
         //desk: y = p0.y + v.y t + g t^2 / 2 reaches the die's radius
         const floor = size * 0.75;
-        const a = gravity() / 2, b = v.y, c = p0.y - floor;
+        const a = gravity() * size / SCALE / 2, b = v.y, c = p0.y - floor;
         const disc = b * b - 4 * a * c;
         if (disc > 0) tMax = Math.min(tMax, (-b - Math.sqrt(disc)) / (2 * a));
         //walls: the centre reaches them less half a die
@@ -859,7 +864,7 @@ function flyHand(h) {
     const k = damped(linearDamping());
     const ka = damped(angularDamping());
     for (const d of f.dice) {
-        d.holder.position.set(d.p0.x + d.v.x * k, d.p0.y + d.v.y * k + gravity() * t * t / 2, d.p0.z + d.v.z * k)
+        d.holder.position.set(d.p0.x + d.v.x * k, d.p0.y + d.v.y * k + gravity() * h.size / SCALE * t * t / 2, d.p0.z + d.v.z * k)
             .addScaledVector(d.part, Math.exp(-t / PART_TAU));
         if (d.wLen > 1e-6) {
             _axis.copy(d.w).divideScalar(d.wLen);

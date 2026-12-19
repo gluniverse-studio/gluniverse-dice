@@ -1,7 +1,7 @@
 import { DsnSettings } from '../settings/DsnSettings.js';
 import { DiceNotation } from '../DiceNotation.js';
 import { InitiativeMask } from '../ui/InitiativeMask.js';
-import { tagRoll } from '../glu/SharedRoll.js'; //GLUniverse Dice
+import { tagRoll, groupSeed } from '../glu/SharedRoll.js'; //GLUniverse Dice
 import { CompanionLink } from '../CompanionLink.js';
 import { HideRules } from '../HideRules.js';
 import { RollRules } from './RollRules.js';
@@ -366,7 +366,8 @@ export class ThrowPipeline {
 
             const owner = RollRules.diceOwner(author, speaker, actorId || rollList[0].dice?.[0]?.options?.dsnActorId, resolveOwner);
             const groupRollTotal = groupRolls.reduce((sum, r) => sum + (r.total ?? 0), 0);
-            promises.push(this._showRollList(rollList, owner.user, owner.speaker, messageId, { ...options, originalRollTotal: groupRollTotal }));
+            const gluSeed = groupSeed(messageId || options.gluSeed, actorId); //GLUniverse Dice
+            promises.push(this._showRollList(rollList, owner.user, owner.speaker, messageId, { ...options, gluSeed, originalRollTotal: groupRollTotal }));
         }
         return Promise.all(promises).then(results => results.flat());
     }
@@ -375,7 +376,7 @@ export class ThrowPipeline {
     async _showRollList(rollList, user, speaker, messageId, options) {
         const results = [];
         for (const [index, roll] of rollList.entries()) {
-            const seed = messageId || options.gluSeed; //GLUniverse Dice: distinct dependent throws
+            const seed = options.gluSeed || messageId; //GLUniverse Dice: distinct dependent throws
             results.push(await this.showForRoll(roll, user, false, null, false, messageId, speaker,
                 seed ? { ...options, gluSeed: seed + '/' + index } : options));
         }
