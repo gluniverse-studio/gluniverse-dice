@@ -1,6 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { groupSeed, tagRoll, sharedLaunch, encodeHand, boardProjection, SCALE, TABLE } from '../module/glu/SharedRoll.js';
+import { groupSeed, tagRoll, sharedLaunch, encodeHand, boardProjection, SCALE, TABLE, combineReplays } from '../module/glu/SharedRoll.js';
+
+test('simultaneous rolls retain the shorter final pose and strongest collision', () => {
+    const track = (n, stride) => {
+        const data = new Float32Array(5 * stride);
+        data.fill(n, n * stride, (n + 1) * stride);
+        return [data.buffer];
+    };
+    const part = n => ({ ids: [n], iterationsNeeded: n, deads: [n], positionsBuffers: track(n, 3),
+        quaternionsBuffers: track(n, 4), detectedCollides: [['table', null, null, n / 10]],
+        faceValues: { [n]: n }, finalQuaternions: {} });
+    const result = combineReplays([part(2), part(4)]);
+    assert.deepEqual(result.deads, [4, 4]);
+    assert.equal(result.detectedCollides[0][3], 0.4);
+    assert.deepEqual(result.faceValues, { 2: 2, 4: 4 });
+    assert.equal(new Float32Array(result.positionsBuffers[0])[14], 2);
+    assert.equal(new Float32Array(result.quaternionsBuffers[0])[19], 2);
+});
 
 test('actor groups in one initiative message get distinct reproducible launches', () => {
     function launch(actor) {

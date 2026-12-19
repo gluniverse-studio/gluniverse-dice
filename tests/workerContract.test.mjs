@@ -51,7 +51,8 @@ for (const engine of ['cannon', 'rapier']) {
             const specs = [spec(base, 0), spec(base + 1, 0)];
             const group = { dice: specs.map(s => ({ vectors: s.vectordata })) };
             tagRoll({ throws: [group] }, 'chat-id');
-            assert.equal(splitRolls([[group, group]], null).length, 2);
+            assert.equal(splitRolls([[group, group]], null).length, 1);
+            assert.equal(splitRolls([[group, group]], null, 3).length, 2);
             sharedLaunch(group);
             for (const s of specs) s.radius = SCALE;
             await w.exec('createDiceBatch', [...specs, spec(base + 2, scale / 10)]);

@@ -26,13 +26,22 @@ export function tagRoll(data, seed) {
     return data;
 }
 
-export function splitRolls(batches, persistent) {
+export function splitRolls(batches, persistent, limit = Infinity) {
     // Network timing must not decide which dice collide. Keep local throws together.
     const separate = [];
     for (const batch of batches) {
         const local = batch.filter(group => !group.gluSeed);
         if (local.length) separate.push(local);
-        for (const group of batch) if (group.gluSeed) separate.push([group]);
+        let shared, count = 0;
+        for (const group of batch) if (group.gluSeed) {
+            if (!shared || count + group.dice.length > limit) {
+                shared = [];
+                separate.push(shared);
+                count = 0;
+            }
+            shared.push(group);
+            count += group.dice.length;
+        }
     }
     if (persistent && separate[0]?.[0]?.gluSeed) separate.unshift([]);
     return separate;
@@ -99,12 +108,46 @@ export function encodeHand(p, v, projection) {
     };
 }
 
-export function simulation(engine, throws, specs, args) {
+export async function simulation(engine, throws, specs, args) {
     if (!throws?.[0]?.gluSeed || !specs.length || args.impulses)
         return engine.physicsWorker.exec('simulateThrow', args);
     const projection = boardProjection(engine.diceScene.display, engine.dicefactory.baseScale);
-    return engine.physicsWorker.exec('simulateShared', {
-        specs: specs.map(spec => ({ ...spec, radius: spec.presetScale * SCALE, mass: spec.presetMass })),
-        table: TABLE, projection, args
-    });
+    const byVector = new Map(specs.map(s => [s.vectordata, s]));
+    const jobs = [];
+    for (const group of throws) {
+        const dice = group.dice.map(d => byVector.get(d.vectors)).filter(Boolean);
+        if (dice.length) jobs.push(engine.physicsWorker.exec('simulateShared', {
+            specs: dice.map(s => ({ ...s, radius: s.presetScale * SCALE, mass: s.presetMass })),
+            table: TABLE, projection, args: { ...args, minIterations: 0 }
+        }));
+    }
+    return combineReplays(await Promise.all(jobs));
+}
+
+// Keep independent rolls simultaneous without letting network arrival order
+// affect their contacts. Hold each shorter track at its exact final pose.
+export function combineReplays(parts) {
+    if (parts.length < 2) return parts[0];
+    const end = Math.max(...parts.map(p => p.iterationsNeeded));
+    const out = { ids: [], positionsBuffers: [], quaternionsBuffers: [], deads: [],
+        detectedCollides: [], faceValues: {}, finalQuaternions: {}, iterationsNeeded: end };
+    for (const part of parts) {
+        for (const [key, stride] of [['positionsBuffers', 3], ['quaternionsBuffers', 4]]) {
+            for (const buffer of part[key]) {
+                const track = new Float32Array(buffer);
+                const last = part.iterationsNeeded * stride;
+                for (let j = last + stride; j <= end * stride; j += stride)
+                    track.copyWithin(j, last, last + stride);
+                out[key].push(buffer);
+            }
+        }
+        out.ids.push(...part.ids);
+        out.deads.push(...part.deads.map(d => d ? end : false));
+        Object.assign(out.faceValues, part.faceValues);
+        Object.assign(out.finalQuaternions, part.finalQuaternions);
+        part.detectedCollides.forEach((hit, i) => {
+            if (hit && hit[3] > (out.detectedCollides[i]?.[3] ?? -1)) out.detectedCollides[i] = hit;
+        });
+    }
+    return out;
 }

@@ -428,14 +428,14 @@ export class ThrowEngine {
 			for (let j = 0; j < throws.length && spawned < maxDiceNumber; j++) {
 				let notationVectors = throws[j];
 				for (let i = 0, len = notationVectors.dice.length; i < len && spawned < maxDiceNumber; ++i) {
-					notationVectors.dice[i].startAtIteration = j * this.nbIterationsBetweenRolls;
+					notationVectors.dice[i].startAtIteration = notationVectors.gluSeed ? 0 : j * this.nbIterationsBetweenRolls; //GLUniverse Dice
 					await this.spawnDiceMesh(notationVectors.dice[i], notationVectors.dice[i].resolvedAppearance, notationVectors.dsnConfig.diceLibrary, workerSpecs);
 					spawned++;
 					lastGroup = j;
 				}
 			}
 			//base the stagger floor on groups that actually spawned, so dropped tail groups don't reserve dead iterations
-			this.minIterations = lastGroup * this.nbIterationsBetweenRolls;
+			this.minIterations = throws[0].gluSeed ? 0 : lastGroup * this.nbIterationsBetweenRolls; //GLUniverse Dice
 			if (workerSpecs.length > 0) {
 				await this.physicsWorker.exec('createDiceBatch', workerSpecs);
 			}

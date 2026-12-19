@@ -158,7 +158,7 @@ export class AnimationQueue {
             }
 
             //each throw index (explosion level) becomes a separate sequential batch
-            const batches = splitRolls(commands, mergedPersistentData); //GLUniverse Dice
+            const batches = splitRolls(commands, mergedPersistentData, game.settings.get("dice-so-nice", "maxDiceNumber")); //GLUniverse Dice
             if (batches.length === 0 && mergedPersistentData) batches.push([]);
 
             if (batches.length === 0) {

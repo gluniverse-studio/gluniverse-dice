@@ -30,6 +30,8 @@ final poses enter the live world, so local bystanders cannot deflect a shared th
 Matching engine, version, shapes and visible dice are required. Live interaction and
 persistent throws still use local physics. Actor groups in `module/throw/ThrowPipeline.js`
 have separate seeds. The hand sends the inverse of the viewer's projection, including margins.
+`module/throw/AnimationQueue.js` and `module/engine/ThrowEngine.js` play independently
+simulated groups together up to the world dice limit, holding shorter tracks at rest.
 Run `npm run bench -- --shared` for this path.
 
 The AGPL requires the corresponding source to be offered to everyone who receives the module.
