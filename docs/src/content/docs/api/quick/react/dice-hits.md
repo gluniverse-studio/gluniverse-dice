@@ -20,7 +20,7 @@ Hooks.on('diceSoNiceDiceCollide', ({ dice, kind, other, position, strength }) =>
 - `delay` is how late the hit is shown, in seconds. If you show something at `position`, skip it when the delay is above 1/15 s, like Dice So Nice does for its own effects.
 - For the dice of your own dice system only, listen to `DiceSystem.DICE_EVENT_TYPE.COLLIDE` on it.
 - Hits are only computed when someone listens to them: remove your listener with `Hooks.off` when you no longer need it.
-- To play an effect on the hits of a throw, an effect line with `moment: 'collide'` is easier.
+- To play an effect on the hits of a throw, an effect class with `static moments = ['collide']` is easier, see [Play an effect while a die rolls](/foundryvtt-dice-so-nice/api/quick/looks/effects-in-flight/).
 
 ## Full documentation
 

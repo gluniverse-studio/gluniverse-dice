@@ -16,6 +16,7 @@ import { DsnSettings } from '../settings/DsnSettings.js';
 import { DiceShapeLibrary } from '../engine/DiceShapeLibrary.js';
 import { BlobShadows } from '../engine/BlobShadows.js';
 import { DiceFactory } from '../engine/DiceFactory.js';
+import { TurnInertia } from './TurnInertia.js';
 
 //the die of a Dice Editor: drawn off screen by the one "editor" renderer, then copied in a canvas of its own
 export class DiceEditorPreview {
@@ -50,6 +51,7 @@ export class DiceEditorPreview {
         this._looping = false;
         this._drawRequested = false;
         this._disposed = false;
+        this._inertia = new TurnInertia();
     }
 
     async init() {
@@ -98,6 +100,7 @@ export class DiceEditorPreview {
             if (event.button !== 0 || !this.dieMesh) return;
             press = { id: event.pointerId, x: event.clientX, y: event.clientY, lastX: event.clientX, lastY: event.clientY, drag: false };
             this.canvas.setPointerCapture(event.pointerId);
+            this._inertia.stop();
         }, { signal });
         this.canvas.addEventListener("pointermove", event => {
             if (press?.id !== event.pointerId) return this._point(event);
@@ -107,6 +110,7 @@ export class DiceEditorPreview {
                 this.canvas.classList.add("dsn-dragging");
                 this._point(null);
             }
+            this._inertia.drag(event.clientX - press.lastX, event.clientY - press.lastY, event.timeStamp);
             this._turn(event.clientX - press.lastX, event.clientY - press.lastY);
             press.lastX = event.clientX;
             press.lastY = event.clientY;
@@ -114,9 +118,11 @@ export class DiceEditorPreview {
         const release = event => {
             if (press?.id !== event.pointerId) return;
             const click = !press.drag && event.type === "pointerup";
+            const turned = press.drag;
             press = null;
             this.canvas.classList.remove("dsn-dragging");
             if (click) this._pick(event);
+            else if (turned && this._inertia.release(event.timeStamp)) this._updateLoop();
         };
         this.canvas.addEventListener("pointerup", release, { signal });
         this.canvas.addEventListener("pointercancel", release, { signal });
@@ -285,7 +291,7 @@ export class DiceEditorPreview {
             mesh.scale.multiplyScalar(1.7);
             if (!temporary) this._kept = null;
             else if (!this._shown?.temporary) this._kept = this._shown;
-            this._show({ mesh, look, temporary, radius: BlobShadows.measure(mesh), diceobj: this.diceFactory.getPresetBySystem(dieType, appearance.system || "standard") });
+            this._show({ mesh, look, temporary, radius: BlobShadows.measure(mesh), diceobj: this.diceFactory.resolvePreset(dieType, { ...appearance, system: appearance.system || "standard" }) });
         }
         this._free();
     }
@@ -302,7 +308,7 @@ export class DiceEditorPreview {
         const spots = this.diceScene.blobShadows;
         if (spots) {
             spots.begin(1);
-            spots.place(0, 0, entry.radius, 0, 1, BlobShadows.scaleOf(entry.mesh));
+            if (DiceScene.castsShadow(entry.mesh)) spots.place(0, 0, entry.radius, 0, 1, BlobShadows.scaleOf(entry.mesh));
             spots.end();
         }
         this._frame();
@@ -584,7 +590,7 @@ export class DiceEditorPreview {
     }
 
     _updateLoop() {
-        const needed = !!this.diceScene && (this._drawRequested || this.diceScene.animatedDiceDetected || this._pointerMoved);
+        const needed = !!this.diceScene && (this._drawRequested || this._inertia.spinning || this.diceScene.animatedDiceDetected || this._pointerMoved);
         if (needed === this._looping) return;
         this._looping = needed;
         if (needed) canvas.app.ticker.add(this._tick, this);
@@ -592,6 +598,10 @@ export class DiceEditorPreview {
     }
 
     _tick() {
+        if (this._inertia.spinning) {
+            const { dx, dy } = this._inertia.step();
+            if (this.dieMesh) this._turn(dx, dy);
+        }
         if (this._pointerMoved) this._hover();
         if (this._drawRequested || this.diceScene.animatedDiceDetected) {
             this._drawRequested = false;
@@ -619,6 +629,7 @@ export class DiceEditorPreview {
         this._listening?.abort();
         clearTimeout(this._pickedTimer);
         this._resizing?.disconnect();
+        this._inertia.stop();
         this._looping = false;
         canvas.app.ticker.remove(this._tick, this);
         if (this.diceScene) {

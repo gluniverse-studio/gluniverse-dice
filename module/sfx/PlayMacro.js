@@ -10,6 +10,8 @@ export class PlayMacro extends DiceSFX {
     static picture = "modules/dice-so-nice/images/sfx/PlayMacro.webp";
     static PLAY_ONLY_ONCE_PER_MESH = true;
     static IGNORE_PHOTOSENSITIVE_MODE = true;
+    static moments = ["throw", "collide", "result", "disappear"];
+    static momentChoice = true;
 
     /**@override play */
     async play(options){

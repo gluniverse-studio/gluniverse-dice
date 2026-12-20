@@ -1,4 +1,5 @@
 import { SFXFormulaMatcher } from '../sfx/SFXFormulaMatcher.js';
+import { DiceMaterial } from '../DiceMaterial.js';
 import { DiceNotation, COMPOUND_DICE } from '../DiceNotation.js';
 import { DiceEvents } from '../engine/DiceEvents.js';
 import { LEGACY_TO_METERS, GRAB_LIFT_PERSISTENT, THROW_LOFT_Y } from '../engine/SceneConstants.js';
@@ -166,10 +167,12 @@ export class PersistentDiceManager {
 	}
 
 	async removePersistentDie(persistentId, { keepMesh = false } = {}) {
-		const index = this.persistentDiceList.findIndex(d => d.userData.persistentId === persistentId);
+		const dicemesh = this.persistentDiceList.find(d => d.userData.persistentId === persistentId);
+		if (!dicemesh) return;
+		const disappearing = keepMesh ? null : this.throwEngine.playDisappear([dicemesh]);
+		if (disappearing) await disappearing;
+		const index = this.persistentDiceList.indexOf(dicemesh);
 		if (index === -1) return;
-
-		const dicemesh = this.persistentDiceList[index];
 		this.persistentDiceList.splice(index, 1);
 		this._forwardPendingBind(dicemesh);
 		this._emitPersistentDiceChanged();
@@ -296,7 +299,7 @@ export class PersistentDiceManager {
 	}
 
 	//delete selected persistent dice (respects ownership, expands link groups)
-	async removeSelectedPersistentDice() {
+	async removeSelectedPersistentDice(onRemoving = null) {
 		if (this.selectedPersistentDiceIds.size === 0) return 0;
 
 		const isGM = !!game.user?.isGM;
@@ -324,6 +327,7 @@ export class PersistentDiceManager {
 
 		if (allowedIds.size === 0) return allowedIds;
 
+		onRemoving?.(allowedIds);
 		await Promise.all(
 			Array.from(allowedIds, id => this.removePersistentDie(id))
 		);
@@ -524,10 +528,9 @@ export class PersistentDiceManager {
 	}
 
 	_throwForFaces({ roll, rollFormula, heldDice, primaries, secondariesByLinkGroup, persistentIds, launch }) {
-		let thrown = null;
 		const throwData = { heldDice, launch, forcedByMesh: new Map(), roll, primaries };
 		throwData.decide = async (record, forcedByMesh) => {
-			thrown = DiceThrow.ofHand(roll, this._readFaces(roll, primaries, secondariesByLinkGroup, record));
+			DiceThrow.ofHand(roll, this._readFaces(roll, primaries, secondariesByLinkGroup, record));
 			await roll.evaluate();
 			const forced = this._forcedByMesh(roll, primaries, secondariesByLinkGroup, rollFormula);
 			for (const [mesh, result] of forced) forcedByMesh.set(mesh, result);
@@ -537,10 +540,7 @@ export class PersistentDiceManager {
 			console.warn("[Dice So Nice] throwPersistentDice: onQueueThrow not wired, throw dropped");
 			return;
 		}
-		return this.onQueueThrow(throwData).then(shown => {
-			thrown?._release(shown);
-			return shown;
-		});
+		return this.onQueueThrow(throwData);
 	}
 
 	_readFaces(roll, primaries, secondariesByLinkGroup, record) {
@@ -551,7 +551,7 @@ export class PersistentDiceManager {
 			const places = primary.userData?.linkGroupId ? COMPOUND_DICE[parseInt(primary.notation.type.slice(1))] : null;
 			const meshes = [primary];
 			if (places) for (const secondary of secondariesByLinkGroup.get(primary.userData.linkGroupId) ?? []) meshes[secondary.userData.digitPlace] = secondary;
-			if ((places && meshes.length !== places.length) || meshes.includes(undefined) || !DiceThrow._readable(term, [meshes])) {
+			if ((places && meshes.length !== places.length) || meshes.includes(undefined) || !DiceThrow._readable(term, meshes)) {
 				results.set(term, null);
 				return;
 			}
@@ -605,10 +605,10 @@ export class PersistentDiceManager {
 	}
 
 	//replay a persistent throw from another client (no Roll, no chat)
-	async replayRemoteThrow(heldDice, launch, forcedByMesh, sfxList = []) {
+	async replayRemoteThrow(heldDice, launch, forcedByMesh, sfxList = [], quiet = false) {
 		if (!heldDice || heldDice.length === 0) return;
 
-		const throwData = { heldDice, launch, forcedByMesh, roll: null, primaries: heldDice, sfxList };
+		const throwData = { heldDice, launch, forcedByMesh, roll: null, primaries: heldDice, sfxList, quiet };
 
 		//route to queue for serialized execution
 		if (this.onQueueThrow) {
@@ -646,8 +646,13 @@ export class PersistentDiceManager {
 	}
 
 	//apply SFX matching to thrown persistent dice
-	matchSFX(heldDice, sfxList, roll = null) {
-		if (!Array.isArray(sfxList) || sfxList.length === 0) return;
+	matchSFX(heldDice, sfxList, roll = null, quietDice = null) {
+		for (const dm of heldDice) {
+			if (dm.specialEffects) dm.specialEffects = dm.specialEffects.filter(sfx => sfx.moment !== "disappear");
+		}
+		const lines = Array.isArray(sfxList) && sfxList.length > 0;
+		const reacting = heldDice.some(dm => !quietDice?.has(dm) && DiceMaterial.reactingOn(dm));
+		if (!lines && !reacting) return;
 
 		const contextDice = heldDice.filter(dm => dm.forcedResult != null).map(dm => ({
 			type: dm.notation.type,
@@ -687,10 +692,13 @@ export class PersistentDiceManager {
 			termIdx++;
 		}
 
-		DiceNotation.matchEffects(contextDice, sfxList, roll?.total ?? null);
-		for (const ctx of contextDice) {
-			if (ctx.specialEffects) ctx._mesh.specialEffects = SFXFormulaMatcher.dedupe([...(ctx._mesh.specialEffects ?? []), ...ctx.specialEffects]);
+		if (lines) {
+			DiceNotation.matchEffects(contextDice, sfxList, roll?.total ?? null);
+			for (const ctx of contextDice) {
+				if (ctx.specialEffects) ctx._mesh.specialEffects = SFXFormulaMatcher.dedupe([...(ctx._mesh.specialEffects ?? []), ...ctx.specialEffects]);
+			}
 		}
+		if (reacting) DiceNotation.matchReactions(contextDice.filter(ctx => !quietDice?.has(ctx._mesh)).map(ctx => [ctx, ctx._mesh]), contextDice, roll?.total ?? null);
 	}
 
 }

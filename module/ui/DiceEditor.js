@@ -186,7 +186,7 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
             //namedSystem first: a pack that doesn't have this die still gives its mesh
             this.libraryDie.baseAppearance.system = resolved.namedSystem || resolved.system || "standard";
 
-            const diceobj = factory.getPresetBySystem(dieType, resolved.system || "standard");
+            const diceobj = factory.resolvePreset(dieType, { system: resolved.system || "standard" });
             //a copy of a library die keeps the width it saved. The preset of its pack is still used instead when it is drawn
             const outlineWidth = fromLibrary ? resolved.outlineWidth : (diceobj?.outlineWidth ?? resolved.outlineWidth);
             if (outlineWidth !== null && outlineWidth !== undefined) this.libraryDie.baseAppearance.outlineWidth = outlineWidth;
@@ -867,7 +867,7 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
     //the ink and the width of a pack's preset are used instead of the die's when it is drawn
     _preset() {
         const factory = game.dice3d.box.dicefactory;
-        return factory.getPresetBySystem(this.dieType, factory.namedPack(this.dieType, this.libraryDie.baseAppearance.system).system);
+        return factory.resolvePreset(this.dieType, { system: factory.namedPack(this.dieType, this.libraryDie.baseAppearance.system).system });
     }
 
     //a die made from a pack that glows (Spectrum, Dot) keeps the pack's glow while it has no ink of its own

@@ -99,6 +99,47 @@ myDSNSystem.registerBeforeShaderCompileCallback((shader) => {
 
 You can call them in `main()`, or in a function you add after `#include <common>`. They work with and without Realistic Lighting. On dice using a [3D model](/foundryvtt-dice-so-nice/api/3d-models/), they return -1 everywhere. Every other die has `DICE_LABEL` defined in its shader, if you need an `#ifdef`.
 
+## The size of a die
+`diceSize()` returns the radius of the die, in the units of `position`. Divide a point of the die by it and you get a point inside a sphere of radius 1, whatever the die type, its shape and the dice scale of the player. A pattern inside the die then has the same size on a d4 and on a d20. You can call it in the vertex and in the fragment shader.
+
+```js
+// the dice get darker from one side to the other, the same way on every die type
+myDSNSystem.registerBeforeShaderCompileCallback((shader) => {
+    shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vInside;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvInside = position / diceSize();');
+    shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vInside;')
+        .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= 0.5 + 0.5 * vInside.x;');
+});
+```
+
+On dice using a [3D model](/foundryvtt-dice-so-nice/api/3d-models/), it returns 0.
+
+## Glow
+What your fragment shader adds to `diceGlow`, a `vec3`, is drawn in the glow around the die, in that color. It shows when the player has **Glowing Lights** on and the material of the die calls `setGlow()`, unless the player unchecked **Glow** in the settings of the material, see [Custom shaders](/foundryvtt-dice-so-nice/api/materials/#custom-shaders). `diceGlow` doesn't light the die itself. Add the same color to `totalEmissiveRadiance` for that.
+
+```js
+// an orange glow around the numbers
+myMaterial.setGlow();
+myMaterial.registerBeforeShaderCompileCallback((shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <emissivemap_fragment>',
+        '#include <emissivemap_fragment>\ndiceGlow += vec3(1.0, 0.5, 0.1) * smoothstep(-0.1, 0.1, diceLabel());'
+    );
+});
+```
+
+`diceGlowPass()` returns `true` while a die is drawn for the glow, where only `diceGlow` counts. A costly shader can do less work there, as the glow is blurred anyway: fewer steps in a loop, no small details.
+
+```js
+// a cheaper loop for the glow
+int steps = diceGlowPass() ? 6 : 24;
+```
+
+## The light of the scene
+`environmentLight` is a `vec3` already declared in the fragment shader of every die. It is white, or with **Immersive Darkness** on, the color of the light of the scene, darker in a dark scene. Dice So Nice already applies it to the lighting of the environment map. If your shader reads `envMap` itself, multiply what it reads by `environmentLight`.
+
 ## Materials
 The same two callbacks and `setAnimated()` are also available on a [custom material](/foundryvtt-dice-so-nice/api/materials/#custom-shaders). The callbacks of the material are called before the ones of the dice system.
 

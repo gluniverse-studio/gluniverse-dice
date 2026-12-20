@@ -3,6 +3,7 @@ import { LEGACY_TO_METERS } from '../engine/SceneConstants.js';
 import { DsnSettings } from '../settings/DsnSettings.js';
 import { DiceScene } from '../engine/DiceScene.js';
 import { BlobShadows } from '../engine/BlobShadows.js';
+import { TurnInertia } from './TurnInertia.js';
 
 //showcase grid layout, drag orbit, idle float, lift under the pointer and die raycasting. With reduced motion it draws only when something moves
 export class ShowcaseView {
@@ -99,8 +100,16 @@ export class ShowcaseView {
 		return new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve)));
 	}
 
+	//no setTimeout here, after a few in a row the browser makes each one wait 4 ms
 	static _task() {
-		return new Promise(resolve => setTimeout(resolve));
+		return new Promise(resolve => {
+			const { port1, port2 } = new MessageChannel();
+			port1.onmessage = () => {
+				port1.close();
+				resolve();
+			};
+			port2.postMessage(null);
+		});
 	}
 
 	constructor(diceScene, diceFactory) {
@@ -117,6 +126,8 @@ export class ShowcaseView {
 		this.canDraw = () => true;
 		this.freeMaterials = () => { };
 		this.onDiceChanged = () => { };
+		this.onTurnEnd = () => { };
+		this._inertia = new TurnInertia();
 		this.building = false;
 		this._changed = false;
 		this._layout = [];
@@ -189,6 +200,7 @@ export class ShowcaseView {
 		this._request++;
 		this.building = false;
 		this.canDraw = () => false;
+		this._inertia.stop();
 		this._looping = false;
 		canvas.app.ticker.remove(this._tick, this);
 	}
@@ -256,7 +268,7 @@ export class ShowcaseView {
 			const dice = (open ? [open, ...types.filter(type => type !== open)] : types).map(type => ({ type, large: false }));
 			if (open) dice.unshift({ type: open, large: true });
 			for (const preset of presets.values()) {
-				if (!preset.modelFile && !preset.modelLoaded) preset.loadTextures().catch(() => { });
+				if (!preset.modelFile && !preset.modelLoaded) preset.loadTextures();
 			}
 			for (const { type, large } of dice) {
 				const appearance = factory.getAppearanceForDice(config.appearance, type, roleNotation, config.roleContext ?? null);
@@ -268,7 +280,7 @@ export class ShowcaseView {
 					continue;
 				}
 				if (!preset.modelFile && !preset.modelLoaded) {
-					await preset.loadTextures().catch(() => { });
+					await preset.loadTextures();
 					if (request !== this._request) return;
 				}
 				const tileSize = large ? null : rowTileSize;
@@ -393,13 +405,13 @@ export class ShowcaseView {
 			object.scale.setScalar(dicemesh.userData.modelScale);
 			object.add(dicemesh);
 		}
-		object.castShadow = this.diceScene.light.castShadow;
+		object.castShadow = this.diceScene.light.castShadow && DiceScene.castsShadow(dicemesh);
 		object.userData = type;
 		dicemesh.userData = type;
 		this._pending.add(object);
 		//cap oversized custom models at their base size in the showcase
-		const modifier = factory.getPresetBySystem(type, appearance.system)?.scaleModifier || 1;
-		return { object, spotScale: BlobShadows.scaleOf(dicemesh), unit: object.scale.clone(), normalize: modifier > 1 ? 1 / modifier : 1 };
+		const modifier = factory.resolvePreset(type, appearance)?.scaleModifier || 1;
+		return { object, spotScale: BlobShadows.scaleOf(dicemesh), shadow: DiceScene.castsShadow(dicemesh), unit: object.scale.clone(), normalize: modifier > 1 ? 1 / modifier : 1 };
 	}
 
 	watchModel(preset) {
@@ -610,7 +622,22 @@ export class ShowcaseView {
 		this._updateLoop();
 	}
 
-	turn(dx, dy = 0) {
+	turn(dx, dy = 0, time = performance.now()) {
+		this._inertia.drag(dx, dy, time);
+		this._rotate(dx, dy);
+	}
+
+	grab() {
+		if (this._inertia.spinning) this.onTurnEnd();
+		this._inertia.stop();
+	}
+
+	letGo(time = performance.now()) {
+		if (this._inertia.release(time)) this._updateLoop();
+		else this.onTurnEnd();
+	}
+
+	_rotate(dx, dy) {
 		const camera = this.diceScene.camera;
 		const rotation = ShowcaseView._rotation;
 		this._orientation.premultiply(rotation.setFromAxisAngle(new Vector3(0, 1, 0).applyQuaternion(camera.quaternion), dx * ShowcaseView.DRAG_SPEED));
@@ -635,7 +662,13 @@ export class ShowcaseView {
 	}
 
 	_updateLoop() {
-		const needed = !this._hidden && this.canDraw() && (this._drawRequested || this._pointerMoved || this._lifting() || this.diceScene.animatedDiceDetected || this._floats());
+		const drawing = !this._hidden && this.canDraw();
+		//a spin ends when the preview stops drawing, or the dice would jump by the rest of it when they show again
+		if (!drawing && this._inertia.spinning) {
+			this._inertia.stop();
+			this.onTurnEnd();
+		}
+		const needed = drawing && (this._drawRequested || this._pointerMoved || this._inertia.spinning || this._lifting() || this.diceScene.animatedDiceDetected || this._floats());
 		if (needed && !this._looping) {
 			this._looping = true;
 			this._lastTick = performance.now();
@@ -651,6 +684,11 @@ export class ShowcaseView {
 			const now = performance.now();
 			const delta = now - this._lastTick;
 			this._lastTick = now;
+			if (this._inertia.spinning) {
+				const { dx, dy } = this._inertia.step(now);
+				this._rotate(dx, dy);
+				if (!this._inertia.spinning) this.onTurnEnd();
+			}
 			if (this._pointerMoved) this._findLifted();
 			const lifted = this._stepLift(delta);
 			const floats = this._floats();
@@ -681,6 +719,7 @@ export class ShowcaseView {
 		const entries = this._entries();
 		spots.begin(entries.length);
 		for (const entry of entries) {
+			if (!entry.shadow) continue;
 			const position = entry.object.position;
 			spots.place(position.x + entry.offset.x, position.z + entry.offset.z, entry.spot, position.y - entry.base.y, 1, entry.spotScale);
 		}

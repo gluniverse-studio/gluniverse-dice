@@ -2,6 +2,7 @@ import { DiceNotation, COMPOUND_DICE } from '../DiceNotation.js';
 import { DsnSettings } from '../settings/DsnSettings.js';
 import { InitiativeMask } from '../ui/InitiativeMask.js';
 import { RollRules } from '../throw/RollRules.js';
+import { DiceFulfillment } from '../throw/DiceFulfillment.js';
 
 //holds all the pending interactive throw state on this client: the registry, the slot model, the final reveal
 export class PendingThrowManager {
@@ -43,8 +44,6 @@ export class PendingThrowManager {
 
         const rolls = DsnSettings.rollsFromMessage(message);
         if (!rolls.length || !rolls[0].dice.length) return false;
-        //we check the throw id and not the method, a system can drop the method of a term
-        if (rolls.some(roll => roll.dice.some(term => term.options?.dsnThrowId))) return false;
 
         //private rolls stay on the existing secret/ghost path
         if (message.whisper?.length || message.blind) return false;
@@ -730,7 +729,7 @@ export class PendingThrowManager {
                         continue;
                     }
                     const term = bucketRoll.dice[die.termIndex];
-                    const prebound = fulfillmentMethods[term?.method]?.interactive === true;
+                    const prebound = term?.method !== DiceFulfillment.METHOD && fulfillmentMethods[term?.method]?.interactive === true;
                     const slot = {
                         type: die.type,
                         role: die.role ?? "basic",

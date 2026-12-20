@@ -1,5 +1,6 @@
 import { DiceLayout } from './DiceLayout.js';
 import { DiceColors } from './DiceColors.js';
+import { AssetsLoader } from '../AssetsLoader.js';
 import { Source, RepeatWrapping } from 'three';
 
 ///!\ Chrome 151 bug on a gpu canvas: under a clip that is not a rectangle, a draw with a blend that reads the canvas (multiply, destination-out...) can be swapped with the draw before it.
@@ -9,6 +10,7 @@ export class DicePainter {
     static plans = new Map();
 
     static mirroredPictures = new WeakMap();
+    static shrunkPictures = new WeakMap();
     static MIRRORED = 0.125;
     static RELEASE_DELAY = 30000;
 
@@ -30,6 +32,57 @@ export class DicePainter {
         for (const plan of this.plans.values())
             plan.masks = null;
         this.mirroredPictures = new WeakMap();
+        this.shrunkPictures = new WeakMap();
+    }
+
+    //a picture is drawn from its decoded copy (AssetsLoader.decode) when that gives the pixels of its element. Drawn at half its size or less
+    //on a cpu canvas, the frame of an element is first shrunk to a mip level by chromium, then drawn. We do the same from the copy
+    static drawImage(ctx, image, sx, sy, sw, sh, dx, dy, dw, dh) {
+        const copy = AssetsLoader.decoded.get(image);
+        if (!copy || ctx === this.NOTHING)
+            return ctx.drawImage(image, sx, sy, sw, sh, dx, dy, dw, dh);
+        const level = this._level(ctx.getTransform(), sw, sh, dw, dh);
+        const cpu = ctx.getContextAttributes().willReadFrequently || !AssetsLoader.gpu;
+        if (!level || (!cpu && (sw < copy.width || sh < copy.height)))
+            return ctx.drawImage(copy, sx, sy, sw, sh, dx, dy, dw, dh);
+        //a whole picture may be decoded or uploaded straight at the mip size, and the mip of a size that does not halve exactly depends on the mips chromium made before
+        //and chromium cuts a frame that runs past the picture before it shrinks it
+        if (!cpu || (sw == copy.width && sh == copy.height) || sw % 2 ** level || sh % 2 ** level || !Number.isInteger(sx) || !Number.isInteger(sy) || sx < 0 || sy < 0 || sx + sw > copy.width || sy + sh > copy.height)
+            return ctx.drawImage(image, sx, sy, sw, sh, dx, dy, dw, dh);
+        const mip = this._shrunk(copy, sx, sy, sw, sh, level);
+        ctx.drawImage(mip, 0, 0, mip.width, mip.height, dx, dy, dw, dh);
+    }
+
+    //the mip level of chromium's software decode cache (cc/tiles/software_image_decode_cache_utils.cc and mipmap_util.cc)
+    static _level(m, sw, sh, dw, dh) {
+        const width = Math.round(Math.hypot(m.a, m.b) * Math.abs(dw)), height = Math.round(Math.hypot(m.c, m.d) * Math.abs(dh));
+        const side = (size, level) => Math.max(1, Math.ceil(size / 2 ** level));
+        let level = 0;
+        while (side(sw, level + 1) >= width && side(sh, level + 1) >= height && (side(sw, level) > 1 || side(sh, level) > 1))
+            level++;
+        return level;
+    }
+
+    //the frame is copied alone first, because the medium filter takes the mipmaps of its whole source
+    static _shrunk(copy, sx, sy, sw, sh, level) {
+        let mips = this.shrunkPictures.get(copy);
+        if (!mips)
+            this.shrunkPictures.set(copy, mips = new Map());
+        const key = `${sx},${sy},${sw},${sh},${level}`;
+        if (!mips.has(key)) {
+            const frame = document.createElement("canvas");
+            frame.width = sw;
+            frame.height = sh;
+            frame.getContext("2d", { willReadFrequently: true }).drawImage(copy, sx, sy, sw, sh, 0, 0, sw, sh);
+            const mip = document.createElement("canvas");
+            mip.width = sw / 2 ** level;
+            mip.height = sh / 2 ** level;
+            const ctx = mip.getContext("2d", { willReadFrequently: true });
+            ctx.imageSmoothingQuality = "medium";
+            ctx.drawImage(frame, 0, 0, sw, sh, 0, 0, mip.width, mip.height);
+            mips.set(key, mip);
+        }
+        return mips.get(key);
     }
 
     static textured(texture) {
@@ -198,7 +251,7 @@ export class DicePainter {
     static picture(ctx, image, face, packed) {
         const [x, y, w, h] = face.frame;
         if (!packed) {
-            ctx.drawImage(image.source, image.frame.x, image.frame.y, image.frame.w, image.frame.h, x, y, w, h);
+            this.drawImage(ctx, image.source, image.frame.x, image.frame.y, image.frame.w, image.frame.h, x, y, w, h);
             return;
         }
         const k = this.MIRRORED;
@@ -224,7 +277,7 @@ export class DicePainter {
                 for (const j of [-1, 0, 1]) {
                     const left = ew + i * sw, top = eh + j * sh;
                     ctx.setTransform(i ? -1 : 1, 0, 0, j ? -1 : 1, i ? left + sw : left, j ? top + sh : top);
-                    ctx.drawImage(image.source, x, y, w, h, 0, 0, sw, sh);
+                    this.drawImage(ctx, image.source, x, y, w, h, 0, 0, sw, sh);
                 }
             }
             pictures.set(key, { canvas, scale });
@@ -318,7 +371,7 @@ export class DicePainter {
                 picture = document.createElement("canvas");
                 picture.width = frame.w;
                 picture.height = frame.h;
-                picture.getContext("2d", { willReadFrequently: true }).drawImage(texture.image, frame.x, frame.y, frame.w, frame.h, 0, 0, frame.w, frame.h);
+                this.drawImage(picture.getContext("2d", { willReadFrequently: true }), texture.image, frame.x, frame.y, frame.w, frame.h, 0, 0, frame.w, frame.h);
             }
             const tiled = texture.clone();
             tiled.source = new Source(picture);

@@ -8,6 +8,7 @@ import { SoundManager } from './engine/SoundManager.js';
 import { DiceScene } from './engine/DiceScene.js';
 import { ShaderUtils } from './engine/ShaderUtils.js';
 import { DiceSFXManager } from './sfx/DiceSFXManager.js';
+import { SFXPacks } from './sfx/SFXPacks.js';
 import { Utils } from './Utils.js';
 import { ThinFilmFresnelMap } from './libs/ThinFilmFresnelMap.js';
 import { Color, Plane, Raycaster, TextureLoader, Vector2, Vector3 } from 'three';
@@ -34,6 +35,8 @@ import { AutoQuality } from './rendering/AutoQuality.js';
 import { RollAreaTray } from './interaction/RollAreaTray.js';
 import { DiceTray } from './interaction/DiceTray.js';
 import { RollArea } from './engine/RollArea.js';
+import { BuiltinDesigns } from './materials/BuiltinDesigns.js';
+import { BuiltinPacks } from './sfx/BuiltinPacks.js';
 /**
  * Main class to handle 3D Dice animations.
  */
@@ -173,6 +176,7 @@ export class Dice3D {
             let textureEntry = {};
             textureEntry[textureID] = textureData;
             TEXTURELIST[textureID] = textureData;
+            DiePictures.packageTile("texture", textureID);
             DiceColors.loadTextures(textureEntry, (images) => {
                 resolve();
             });
@@ -200,6 +204,7 @@ export class Dice3D {
         colorset = foundry.utils.mergeObject(defaultValues, colorset, { applyOperators: true });
         COLORSETS[colorset.name] = colorset;
         DiceColors.initColorSets(colorset);
+        DiePictures.packageTile("colorset", colorset.name);
 
         if (colorset.font && !foundry.applications.settings.menus.FontConfig.getAvailableFonts().includes(colorset.font)) {
             await foundry.applications.settings.menus.FontConfig.loadFont(colorset.font, { editor: false, fonts: [] });
@@ -216,6 +221,8 @@ export class Dice3D {
      */
     async addMaterial(material) {
         if (!DiceMaterial.register(material) || !material.base) return;
+        for (const { specialEffect } of material.reactions)
+            DiceSFXManager.REACTION_CLASS[specialEffect.id] = specialEffect;
         await DiceFactory.loadMaterialImages(material);
         this.DiceFactory.addMaterialEntry(material);
         this.rollAreaTray.materialAdded(material.id);
@@ -358,13 +365,31 @@ export class Dice3D {
      * Register special effect lines that players without a saved dice setup start with.
      * They show in the player settings as ordinary lines the player can edit or delete.
      * Lines from several packages add up.
-     * @param {Array<Object>} lines - `{ diceType, onResult: [String], role?, specialEffect, moment?, options? }`, or
-     *   `{ mode: "advanced", formula, specialEffect, moment?, options? }`. diceType is a die type ("d20"), "*" for any die or a trigger id
-     *   registered with addSFXTrigger, onResult can contain "*" for any result, role limits the line to the dice of a role, ex: "fire",
-     *   specialEffect is a mode id from getSFXModes, moment is "result" (once the die has finished rolling, the default), "throw" or "collide"
+     * @param {Array<Object>} lines - `{ diceType, onResult: [String], roles?: [String], specialEffect, options? }`, or
+     *   `{ mode: "advanced", formula, specialEffect, options? }`. diceType is a die type ("d20"), multiple die types (["d12", "d20"]),
+     *   "*" for any die or a trigger id registered with addSFXTrigger,
+     *   onResult can contain "*" for any result and "max" or "min" for the highest or lowest face,
+     *   roles limits the line to the dice of these roles, ex: ["fire"], specialEffect is a mode id from getSFXModes
      */
     addSFXDefaults(lines) {
         DiceSFXManager.addDefaults(lines);
+    }
+
+    /**
+     * Add a pack of special effects: a set of lines a player turns on at once in the Special Effects tab.
+     * If the id is already registered, the pack is not registered.
+     * Call it in the diceSoNiceReady hook, so the effects of its lines are loaded with the others.
+     * @param {Object} pack
+     * @param {String} pack.id - prefix it with your package id, ex: "my-module.dragonfire"
+     * @param {String} pack.name - displayed in the list, can be a localization key
+     * @param {String} pack.picture - picture of the pack in the list
+     * @param {String} pack.package - id of your module or game system: the pack is listed under its title
+     * @param {Boolean} [pack.enabledByDefault=false] - the pack is on for every player who did not turn it off
+     * @param {Array<Object>} pack.lines - lines as in addSFXDefaults, each with an `id` that stays the same in the next versions of your pack.
+     *   A player can change the dice of a line written for any die ("*") and every role, without a formula
+     */
+    addSFXPack(pack) {
+        SFXPacks.add(pack);
     }
 
     /**
@@ -540,6 +565,12 @@ export class Dice3D {
         this._buildDiceBox();
         this.diceLibrary = new DiceLibrary();
         DiceSFXManager.init();
+        for (const design of BuiltinDesigns.DESIGNS) {
+            const made = design.create();
+            if (made instanceof DiceLabelInk) this.addLabelInk(made);
+            else this.addMaterial(made);
+        }
+        for (const pack of BuiltinPacks.available()) this.addSFXPack(pack);
 
         if (DsnSettings.CONFIG().visibility === "none") {
             DiceColors.initColorSets();
@@ -579,7 +610,7 @@ export class Dice3D {
     }
 
     get canInteract() {
-        return !(this.box.running || this.box.holding) || this.box.persistentDiceList.length > 0;
+        return !this.box.running || this.box.persistentDiceList.length > 0;
     }
 
     async _preloadActorDocuments() {
@@ -924,7 +955,7 @@ export class Dice3D {
                             }
                         }
                     } else {
-                        if (request.user == game.user.id || DsnSettings.CONFIG().showOthersSFX)
+                        if (DsnSettings.showsSFX(game.users.get(request.user)))
                             DiceSFXManager.init();
                         if (request.user != game.user.id) {
                             DiceLibrary.preloadAssets(request.user);
@@ -963,9 +994,10 @@ export class Dice3D {
     }
 
     _installPointerCapture() {
-        const hideCanvasAndClear = () => {
+        const hideCanvasAndClear = async () => {
             const config = DsnSettings.CONFIG();
-            if (!config.hideAfterRoll && this.canvas.style.display !== "none" && !this.box.rolling) {
+            if (!config.hideAfterRoll && this.canvas.style.display !== "none" && !this.box.rolling && !this.box.disappearing) {
+                if (!await this.box.disappear() || this.box.rolling) return;
                 if (!this.box.keepsCanvas) {
                     this.canvas.style.display = "none";
                 }
@@ -1104,7 +1136,7 @@ export class Dice3D {
     /**
      * Show the 3D Dice animation for the Roll made by the User.
      *
-     * @param roll an instance of Roll class to show 3D dice animation.
+     * @param roll an instance of Roll class, or a PoolTerm of rolls, to show 3D dice animation.
      * @param user the user who made the roll (game.user by default).
      * @param synchronize if the animation needs to be sent and played for each players (true/false).
      * @param users list of users or userId who can see the roll, leave it empty if everyone can see.
@@ -1122,7 +1154,7 @@ export class Dice3D {
      * Animate the 3D dice of a roll without a chat message, on every connected client.
      * Works like roll.toMessage: each client shows real dice, ghost dice or nothing, with the same rules as a chat roll.
      *
-     * @param {Roll} roll an evaluated Roll, or an object whose dice are Foundry dice terms
+     * @param {Roll|PoolTerm} roll an evaluated Roll, a PoolTerm of evaluated rolls, or an object whose dice are Foundry dice terms
      * @param {ChatMessage|Object} messageData only author, speaker, whisper, blind and the launch flag (flags["dice-so-nice"].launch) are read (default: the current user, no speaker)
      * @param {Object} options
      * @param {string} options.messageMode a chat message mode like "public", "gm", "blind" or "self" (default: the whisper and blind of messageData, else the current chat mode)
@@ -1133,18 +1165,16 @@ export class Dice3D {
     }
 
     /**
-     * Throw the 3D dice of a roll that is not evaluated yet and read the faces they land on, on this client only.
-     * Useful to roll by throwing the dice, or to write your own fulfillment method.
-     * Nothing is shown until play() is called, so you can evaluate the roll with these faces first.
-     * Coins and the other shapes that are not fair enough are thrown too, then turned to the result the roll gives them.
-     * Once the roll is evaluated and posted to the chat, this client does not throw its dice again.
+     * Throw the dice of a roll that is not evaluated yet in the physics engine and read the faces they land on, on this client only.
+     * Useful to roll with the physics engine, or to write your own fulfillment method.
+     * Nothing is shown. Once the roll is evaluated with these faces, its dice are shown like the dice of any roll.
+     * Coins and the other shapes that are not fair enough are not thrown.
      *
-     * @param {Roll} roll a Roll that is not evaluated yet
-     * @param {ChatMessage|Object} messageData the data of the chat message you will post. Only author, speaker and flags["dice-so-nice"].launch are read (default: the current user, no speaker)
-     * @returns {DiceThrow} the throw. results is a promise of the faces read for each dice term, add(term, count) throws more dice of a term, play() shows the dice
+     * @param {Roll|PoolTerm} roll a Roll, or a PoolTerm of rolls, that is not evaluated yet
+     * @returns {DiceThrow} the throw. results is a promise of the faces read for each dice term, add(term, count) throws more dice of a term
      */
-    physicsThrow(roll, messageData = {}) {
-        return DiceThrow.physicsThrow(roll, messageData, { queue: this.queue, pipeline: this.pipeline, factory: this.DiceFactory });
+    physicsThrow(roll) {
+        return DiceThrow.physicsThrow(roll, this.queue);
     }
 
     /**
@@ -1371,26 +1401,26 @@ export class Dice3D {
      */
     _afterShow() {
         if (DsnSettings.CONFIG().hideAfterRoll) {
-            if (DiceSFXManager.renderQueue.length) {
+            if (DiceSFXManager.renderQueue.length || this.box.disappearing) {
                 clearTimeout(this.timeoutHandle);
                 return;
             } else {
                 clearTimeout(this.timeoutHandle);
-                this.timeoutHandle = setTimeout(() => {
-                    if (!this.box.rolling) {
+                this.timeoutHandle = setTimeout(async () => {
+                    if (!this.box.rolling && await this.box.disappear() && !this.box.rolling) {
                         const hasPersistentDice = this.box.keepsCanvas;
                         if (DsnSettings.CONFIG().hideFX === 'none') {
                             if (!hasPersistentDice) {
                                 this.canvas.style.display = "none";
                             }
-                            this.box.clearAll();
+                            this.box.clearAll(false);
                         }
                         if (DsnSettings.CONFIG().hideFX === 'fadeOut') {
                             if (hasPersistentDice) {
-                                this.box.fadeOutEphemeral(1000);
+                                this.box.fadeOutEphemeral(1000, false);
                             } else {
                                 this._fadeOutCanvas(1000, () => {
-                                    this.box.clearAll();
+                                    this.box.clearAll(false);
                                 });
                             }
                         }

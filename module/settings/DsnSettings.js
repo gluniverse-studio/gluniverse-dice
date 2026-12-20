@@ -1,6 +1,7 @@
 import { Utils } from '../Utils.js';
 import { DiceLibrary } from '../engine/DiceLibrary.js';
 import { DiceSFXManager } from '../sfx/DiceSFXManager.js';
+import { SFXPacks } from '../sfx/SFXPacks.js';
 import { RollArea } from '../engine/RollArea.js';
 import { TrayFrame } from '../ui/TrayFrame.js';
 
@@ -357,17 +358,29 @@ export class DsnSettings {
         return context;
     }
 
-    //the sfx lines of a user, without the showOthersSFX filter of SFX()
     static SFX_LIST(user = game.user) {
         if (!DsnSettings.SAVED(user).sfx) return DsnSettings.DEFAULT_SFX();
         const sfxArray = user.getFlag("dice-so-nice", "sfxList");
         return Array.isArray(sfxArray) ? foundry.utils.duplicate(sfxArray) : [];
     }
 
+    static SFX_PACKS(user = game.user) {
+        const entries = user.getFlag("dice-so-nice", "sfxPacks");
+        return Array.isArray(entries) ? foundry.utils.duplicate(entries) : [];
+    }
+
+    static SFX_WITH_PACKS(user = game.user) {
+        return [...DsnSettings.SFX_LIST(user), ...SFXPacks.lines(DsnSettings.SFX_PACKS(user))];
+    }
+
+    static showsSFX(user) {
+        return user.id == game.user.id || DsnSettings.CONFIG().showOthersSFX;
+    }
+
     static SFX(user = game.user) {
-        if (!DsnSettings.CONFIG().showOthersSFX && user.id != game.user.id)
+        if (!DsnSettings.showsSFX(user))
             return [];
-        return DsnSettings.SFX_LIST(user);
+        return DsnSettings.SFX_WITH_PACKS(user);
     }
 
     /**
@@ -385,6 +398,7 @@ export class DsnSettings {
             }
         });
         let config = foundry.utils.mergeObject({ appearance: DsnSettings.APPEARANCE(user, actor) }, { specialEffects: specialEffects }, { applyOperators: true });
+        config.showsReactions = DsnSettings.showsSFX(user);
         config.diceLibrary = DiceLibrary.getLibraryForUser(user);
         config.roleContext = DsnSettings.ROLE_CONTEXT(user, actor);
         return config;

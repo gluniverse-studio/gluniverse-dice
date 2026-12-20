@@ -486,6 +486,22 @@ export class DiceFactory {
 		return DiceColors.materialInk(this.material_options[material]?.fallback ?? material);
 	}
 
+	static themeTexture(texture, colorsetData, pick) {
+		if(texture.name != "none")
+			return texture;
+		const themed = colorsetData.texture == "custom" ? texture : colorsetData.texture;
+		return Array.isArray(themed) ? themed[pick(themed.length)] : themed;
+	}
+
+	static themeMaterial(colorsetData, texture) {
+		return colorsetData.material || texture.material;
+	}
+
+	resolveInk(ownInk, colorsetData, material) {
+		const ink = ownInk ?? DiceColors.themeInk(colorsetData) ?? this.materialInk(material);
+		return DiceLabelInk.inks.has(ink) ? ink : this.materialInk(material);
+	}
+
 	//the fallback entry keeps `registered` and adds `fallback`. Code reading `registered` must check `fallback` too, or the settings and callbacks of the material end up on the fallback (see createMaterial, generateMaterialData)
 	_registeredMaterialEntry(material) {
 		if(!this.realisticLighting || (material.translucent && !this.advancedGlass))
@@ -1119,10 +1135,10 @@ export class DiceFactory {
 	}
 
 	//shared preset resolution for mesh and physics
-	//ghost rolls fall back to the standard die so custom models never leak the appearance, and so does a model that failed to load
+	//ghost rolls fall back to the standard die so custom models never leak the appearance, and so does a preset whose files failed to load
 	resolvePreset(type, appearance){
 		let diceobj = this.getPresetBySystem(type, appearance.system);
-		if(diceobj?.modelFile && (appearance.isGhost || diceobj.failed))
+		if(diceobj?.failed || (diceobj?.modelFile && appearance.isGhost))
 			diceobj = this.getPresetBySystem(type, "standard");
 		return diceobj;
 	}
@@ -1137,10 +1153,10 @@ export class DiceFactory {
 			return null;
 		const preset = this.getPresetBySystem(type, this.namedPack(type, system).system);
 		const makes = system != "standard" && preset.system == system;
-		const drawn = preset.modelFile && preset.failed ? standard : preset;
+		const drawn = preset.failed ? standard : preset;
 		const fields = new Set(drawn.modelFile ? [] : DiceFactory.REACH_FIELDS);
-		if(drawn.colorset){
-			const theme = DiceColors.getColorSet(drawn.colorset);
+		if(preset.colorset){
+			const theme = DiceColors.getColorSet(preset.colorset);
 			for(const field of DiceFactory.REACH_FIELDS){
 				const open = field == "labelInk" ? !DiceColors.themeInk(theme) : ["texture", "material", "font"].includes(field) && theme[field] == "custom";
 				if(!open)
@@ -1199,7 +1215,7 @@ export class DiceFactory {
 		return type+look+this.systems.get(appearance.system).getCacheString(appearance.systemSettings);
 	}
 
-	async create(scopedTextureCache, type, appearance, diceLibrary = null, tileSize = null, materialData = null) {
+	async create(scopedTextureCache, type, appearance, diceLibrary = null, tileSize = null, materialData = null, physics = true) {
 		let diceobj = this.resolvePreset(type, appearance);
 		const onBoard = scopedTextureCache.type == "board" || scopedTextureCache.type == "persistent";
 		let scopedScale = onBoard ? this.baseScale : this.showcaseScale;
@@ -1218,12 +1234,14 @@ export class DiceFactory {
 				await diceobj.loadTextures();
 		}
 		const asked = this.getPresetBySystem(type, appearance.system);
-		if(asked?.modelFile && asked.failed && appearance.system != "standard"){
+		if(asked?.failed && appearance.system != "standard"){
 			appearance = {...appearance, system: "standard"};
 			diceobj = this.resolvePreset(type, appearance);
 			if(!diceobj.modelLoaded)
 				await diceobj.loadTextures();
 		}
+		if(diceobj.failed && !diceobj.modelFile)
+			throw new Error(`[Dice So Nice] The ${type} die could not be loaded`);
 		let dicemesh;
 
 		//standard geometry only serves the texture pipeline: model presets bring
@@ -1241,7 +1259,7 @@ export class DiceFactory {
 		}
 
 		// If we're on the board, we also create the shape in the physics worker
-		if(onBoard){
+		if(onBoard && physics){
 			//the worker has no shape data of its own: the full definition travels
 			//with the message so a fresh worker after a rebuild knows every shape
 			await this.physicsWorker.exec("createShape", {
@@ -1324,11 +1342,16 @@ export class DiceFactory {
 
 			let baseMaterialCacheString = cacheKey(materialData);
 			let material;
+			//dice of another scale share the cached material, so the last die made sets the size
+			const dieSize = DicePreset.boundingSphere(geom).radius;
 			if(this.baseMaterialCache[baseMaterialCacheString]){
 				material = this.baseMaterialCache[baseMaterialCacheString];
+				material.userData.uniforms.dsnDieSize.value = dieSize;
 			}
 			else {
 				material = this.createMaterial(scopedTextureCache, baseMaterialCacheString, diceobj, materialData, tileSize);
+				material.userData.uniforms ??= {};
+				material.userData.uniforms.dsnDieSize = { value: dieSize };
 				const registered = DiceMaterial.materials.get(material.userData.registeredMaterial);
 				ShaderUtils.addUniforms(material, registered, this.systems.get(appearance.system));
 				ShaderUtils.addSettingUniforms(material, registered, materialData.materialSettings, this.realisticLighting);
@@ -1711,7 +1734,7 @@ export class DiceFactory {
 						if (layout.packed) {
 							DicePainter.fillMaterialMap(mCtx, scopedTextureCache, materialSelected.scopedOptions.metalnessMap, layout);
 						} else if (frame) {
-							mCtx.drawImage(packedTex.image, frame.x, frame.y, frame.w, frame.h, 0, 0, metalnessCanvas.width, metalnessCanvas.height);
+							DicePainter.drawImage(mCtx, packedTex.image, frame.x, frame.y, frame.w, frame.h, 0, 0, metalnessCanvas.width, metalnessCanvas.height);
 						} else {
 							mCtx.drawImage(packedTex.image, 0, 0, metalnessCanvas.width, metalnessCanvas.height);
 						}
@@ -1921,7 +1944,7 @@ export class DiceFactory {
 
 	applyCompositeDrawImage(ctx, img, frame, dx, dy, dw, dh, mode, color) {
 		if (!mode || mode === 'source-over') {
-			ctx.drawImage(img, frame.x, frame.y, frame.w, frame.h, dx, dy, dw, dh);
+			DicePainter.drawImage(ctx, img, frame.x, frame.y, frame.w, frame.h, dx, dy, dw, dh);
 			return;
 		}
 		if (mode === 'hueshift') {
@@ -1930,7 +1953,7 @@ export class DiceFactory {
 			const brightness = 0.5 + hsl.l;
 			ctx.save();
 			ctx.filter = `hue-rotate(${hsl.h}deg) saturate(${saturate}) brightness(${brightness})`;
-			ctx.drawImage(img, frame.x, frame.y, frame.w, frame.h, dx, dy, dw, dh);
+			DicePainter.drawImage(ctx, img, frame.x, frame.y, frame.w, frame.h, dx, dy, dw, dh);
 			ctx.restore();
 			return;
 		}
@@ -1942,13 +1965,13 @@ export class DiceFactory {
 		const off = this._compositeOffscreen.getContext('2d');
 		off.clearRect(0, 0, dw, dh);
 		off.globalCompositeOperation = 'source-over';
-		off.drawImage(img, frame.x, frame.y, frame.w, frame.h, 0, 0, dw, dh);
+		DicePainter.drawImage(off, img, frame.x, frame.y, frame.w, frame.h, 0, 0, dw, dh);
 		if (mode === 'multiply') {
 			off.globalCompositeOperation = 'multiply';
 			off.fillStyle = color;
 			off.fillRect(0, 0, dw, dh);
 			off.globalCompositeOperation = 'destination-in';
-			off.drawImage(img, frame.x, frame.y, frame.w, frame.h, 0, 0, dw, dh);
+			DicePainter.drawImage(off, img, frame.x, frame.y, frame.w, frame.h, 0, 0, dw, dh);
 		} else if (mode === 'tint') {
 			off.globalCompositeOperation = 'source-atop';
 			off.fillStyle = color;
@@ -1996,14 +2019,14 @@ export class DiceFactory {
 			DiceLayout.clip(ctx, face.island);
 		}
 		if (bkgBump && bkgBump.source instanceof HTMLImageElement) {
-			contextBump.drawImage(bkgBump.source, bkgBump.frame.x, bkgBump.frame.y, bkgBump.frame.w, bkgBump.frame.h, x, y, w, h);
+			DicePainter.drawImage(contextBump, bkgBump.source, bkgBump.frame.x, bkgBump.frame.y, bkgBump.frame.w, bkgBump.frame.h, x, y, w, h);
 		}
 		const pictured = bkgLabel && bkgLabel.source instanceof HTMLImageElement;
 		if (pictured) {
 			this.applyCompositeDrawImage(context, bkgLabel.source, bkgLabel.frame, x, y, w, h, face.look.faceMaterialData.backgroundComposite, face.look.backcolor);
 		}
 		if (bkgEmissive && bkgEmissive.source instanceof HTMLImageElement) {
-			contextEmissive.drawImage(bkgEmissive.source, bkgEmissive.frame.x, bkgEmissive.frame.y, bkgEmissive.frame.w, bkgEmissive.frame.h, x, y, w, h);
+			DicePainter.drawImage(contextEmissive, bkgEmissive.source, bkgEmissive.frame.x, bkgEmissive.frame.y, bkgEmissive.frame.w, bkgEmissive.frame.h, x, y, w, h);
 		}
 		for (const ctx of contexts)
 			ctx.restore();
@@ -2104,14 +2127,14 @@ export class DiceFactory {
 							if (compositeMode) {
 								this.applyCompositeDrawImage(ctx, src.source, src.frame, dx, y + h - dy - drawHeight, drawWidth, drawHeight, compositeMode, compositeColor);
 							} else {
-								ctx.drawImage(src.source, src.frame.x, src.frame.y, src.frame.w, src.frame.h,
+								DicePainter.drawImage(ctx, src.source, src.frame.x, src.frame.y, src.frame.w, src.frame.h,
 									dx, y + h - dy - drawHeight, drawWidth, drawHeight);
 							}
 						} else {
 							if (compositeMode) {
 								this.applyCompositeDrawImage(ctx, src.source, src.frame, dx, dy, drawWidth, drawHeight, compositeMode, compositeColor);
 							} else {
-								ctx.drawImage(src.source, src.frame.x, src.frame.y, src.frame.w, src.frame.h,
+								DicePainter.drawImage(ctx, src.source, src.frame.x, src.frame.y, src.frame.w, src.frame.h,
 									dx, dy, drawWidth, drawHeight);
 							}
 						}
@@ -2129,17 +2152,17 @@ export class DiceFactory {
 					const dy = y + h/2 - textureHeight/2;
 					this.applyCompositeDrawImage(context, text.source, text.frame, dx, dy, textureWidth, textureHeight, materialData.labelComposite, forecolor);
 					if(bump)
-						contextBump.drawImage(bump.source, bump.frame.x, bump.frame.y, bump.frame.w, bump.frame.h, dx, dy, textureWidth, textureHeight);
+						DicePainter.drawImage(contextBump, bump.source, bump.frame.x, bump.frame.y, bump.frame.w, bump.frame.h, dx, dy, textureWidth, textureHeight);
 					if(emissive)
-						contextEmissive.drawImage(emissive.source, emissive.frame.x, emissive.frame.y, emissive.frame.w, emissive.frame.h, dx, dy, textureWidth, textureHeight);
-					contextLabel.drawImage(text.source, text.frame.x, text.frame.y, text.frame.w, text.frame.h, dx, dy, textureWidth, textureHeight);
+						DicePainter.drawImage(contextEmissive, emissive.source, emissive.frame.x, emissive.frame.y, emissive.frame.w, emissive.frame.h, dx, dy, textureWidth, textureHeight);
+					DicePainter.drawImage(contextLabel, text.source, text.frame.x, text.frame.y, text.frame.w, text.frame.h, dx, dy, textureWidth, textureHeight);
 				} else {
 					this.applyCompositeDrawImage(context, text.source, text.frame, x, y, w, h, materialData.labelComposite, forecolor);
 					if(bump)
-						contextBump.drawImage(bump.source, bump.frame.x, bump.frame.y, bump.frame.w, bump.frame.h,x,y,w,h);
+						DicePainter.drawImage(contextBump, bump.source, bump.frame.x, bump.frame.y, bump.frame.w, bump.frame.h,x,y,w,h);
 					if(emissive)
-						contextEmissive.drawImage(emissive.source, emissive.frame.x, emissive.frame.y, emissive.frame.w, emissive.frame.h,x,y,w,h);
-					contextLabel.drawImage(text.source, text.frame.x, text.frame.y, text.frame.w, text.frame.h,x,y,w,h);
+						DicePainter.drawImage(contextEmissive, emissive.source, emissive.frame.x, emissive.frame.y, emissive.frame.w, emissive.frame.h,x,y,w,h);
+					DicePainter.drawImage(contextLabel, text.source, text.frame.x, text.frame.y, text.frame.w, text.frame.h,x,y,w,h);
 				}
 			}
 			else{
@@ -2353,11 +2376,11 @@ export class DiceFactory {
 								ctx.save();
 								ctx.translate(destX, imgCenterY);
 								ctx.scale(1, -1);
-								ctx.drawImage(src.source, frameX, frameY, src.frame.w, src.frame.h,
+								DicePainter.drawImage(ctx, src.source, frameX, frameY, src.frame.w, src.frame.h,
 									-textureSize/2, -textureSize/2, textureSize, textureSize);
 								ctx.restore();
 							} else {
-								ctx.drawImage(src.source, frameX, frameY, src.frame.w, src.frame.h,
+								DicePainter.drawImage(ctx, src.source, frameX, frameY, src.frame.w, src.frame.h,
 									destX - textureSize/2, imgCenterY - textureSize/2, textureSize, textureSize);
 							}
 						};
@@ -2576,6 +2599,8 @@ export class DiceFactory {
 
 			// Then we overwrite the colorset data with the appearance to let players override the colorset default colors
 			if(dicenotation.options.appearance){
+				if(!foundry.utils.isEmpty(dicenotation.options.appearance))
+					suppressLibraryDie = true;
 				const previousSystem = appearance.system;
 				const previousMaterial = appearance.material;
 				const previousInk = appearance.labelInk;
@@ -2648,8 +2673,6 @@ export class DiceFactory {
 			colorsetData.foreground = appearance.foreground;
 		if(colorsetData.background == "custom")
 			colorsetData.background = appearance.background;
-		if(colorsetData.texture == "custom")
-			colorsetData.texture = appearance.texture;
 		if(colorsetData.material == "custom")
 			colorsetData.material = appearance.material;
 		if(colorsetData.font == "custom")
@@ -2730,15 +2753,8 @@ export class DiceFactory {
 		if(!materialData.texture){
 			if (Array.isArray(appearance.texture)) {
 				materialData.texture = appearance.texture[pick(appearance.texture.length)];
-			} else if(appearance.texture.name == "none"){
-				//set to none/theme
-				if (Array.isArray(colorsetData.texture)){
-					materialData.texture = colorsetData.texture[pick(colorsetData.texture.length)];
-				} else {
-					materialData.texture = colorsetData.texture;
-				}
 			} else {
-				materialData.texture = appearance.texture;
+				materialData.texture = DiceFactory.themeTexture(appearance.texture, colorsetData, pick);
 			}
 		}
 
@@ -2747,10 +2763,7 @@ export class DiceFactory {
 			let baseTexture = Array.isArray(materialData.texture) ? materialData.texture[0]:materialData.texture;
 
 			if(appearance.material == "auto" || appearance.material == ""){
-				if(colorsetData.material)
-					materialData.material = colorsetData.material;
-				else
-					materialData.material = baseTexture.material;
+				materialData.material = DiceFactory.themeMaterial(colorsetData, baseTexture);
 			} else {
 				materialData.material = appearance.material;
 			}
@@ -2858,9 +2871,7 @@ export class DiceFactory {
 
 		const ownInk = [diceobj.labelInk, ink].find(id => id && id != "auto");
 		const materialInk = this.materialInk(materialData.material);
-		materialData.labelInk = ownInk ?? DiceColors.themeInk(colorsetData) ?? materialInk;
-		if(!DiceLabelInk.inks.has(materialData.labelInk))
-			materialData.labelInk = materialInk;
+		materialData.labelInk = this.resolveInk(ownInk, colorsetData, materialData.material);
 		materialData.emissiveLabels = !!DiceLabelInk.inks.get(materialData.labelInk).glow;
 		//only the glow of the die's own ink is cut face by face, the glow of a theme or a preset stays on every face
 		materialData.baseInkGlow = materialData.emissiveLabels && !!ownInk && ownInk === ink;

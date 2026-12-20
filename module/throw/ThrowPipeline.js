@@ -4,7 +4,6 @@ import { InitiativeMask } from '../ui/InitiativeMask.js';
 import { CompanionLink } from '../CompanionLink.js';
 import { HideRules } from '../HideRules.js';
 import { RollRules } from './RollRules.js';
-import { DiceThrow } from './DiceThrow.js';
 
 //the roll pipeline: chat message to throws, queued animation, then the reveal of the message
 export class ThrowPipeline {
@@ -94,6 +93,8 @@ export class ThrowPipeline {
         const ParentheticalTerm = foundry.dice.terms.ParentheticalTerm;
         const PoolTerm = foundry.dice.terms.PoolTerm;
         const FunctionTerm = foundry.dice.terms.FunctionTerm;
+        if (roll instanceof PoolTerm)
+            for (const sub of roll.rolls ?? []) this._walkRollScopes(sub, cb);
         for (const term of roll.terms ?? []) {
             if ((term instanceof PoolTerm || term instanceof FunctionTerm) && term.rolls) {
                 for (const sub of term.rolls) this._walkRollScopes(sub, cb);
@@ -410,7 +411,11 @@ export class ThrowPipeline {
 
     //the roll, the four message fields and the launch that animateRoll sends to every client
     _animateRollData(roll, messageData, messageMode) {
-        if (!(roll instanceof foundry.dice.Roll)) {
+        if (roll instanceof foundry.dice.terms.PoolTerm) {
+            //foundry never marks a PoolTerm created manually (new PoolTerm, then rolls.push) as evaluated
+            const pool = roll._evaluated ? roll : foundry.dice.terms.PoolTerm.fromRolls(roll.rolls);
+            roll = CONFIG.Dice.rolls[0].fromTerms([pool], roll.options);
+        } else if (!(roll instanceof foundry.dice.Roll)) {
             const dice = roll?.dice;
             if (!dice?.length || !dice.every(die => die instanceof foundry.dice.terms.DiceTerm)) return null;
             roll = this._rollFromDice(dice);
@@ -458,9 +463,7 @@ export class ThrowPipeline {
         if (visibility.ghost) roll.ghost = true;
         if (visibility.secret) roll.secret = true;
         const context = { roll, user: owner.user, users: null, blind: false };
-        //physicsThrow already called the hook for these dice
-        if (!DiceThrow.holdsAll(roll))
-            Hooks.callAll("diceSoNiceRollStart", null, context);
+        Hooks.callAll("diceSoNiceRollStart", null, context);
         if (context.blind) return false;
 
         return this.animateRolls([context.dsnRoll || context.roll], {
@@ -514,7 +517,7 @@ export class ThrowPipeline {
 
 
         //can be skipped in the middle of an interactive roll
-        if (!options.skipRollStartHook && !DiceThrow.holdsAll(context.roll))
+        if (!options.skipRollStartHook)
             Hooks.callAll("diceSoNiceRollStart", messageID, context);
         //We allow the hook to modify the roll to be shown without altering the original roll reference
         //This is useful for example to show a different roll than the one made by the user without relying on the manual showForRoll method
@@ -560,17 +563,7 @@ export class ThrowPipeline {
                 }
 
                 if (!blind) {
-                    const thrown = DiceThrow.thrownHere(data);
-                    if (thrown) {
-                        let rest = false;
-                        if (thrown.throws.length) {
-                            //the dice already thrown count in the totals, so the effects are matched here with the whole roll and not by the queue
-                            const lines = Object.values(DsnSettings.ALL_CUSTOMIZATION(user, this.factory, actor).specialEffects);
-                            for (const throwData of data.throws) DiceNotation.matchEffects(throwData.dice, lines, data.rollTotal ?? null, { _messageId: data.messageId ?? null });
-                            rest = this.show({ ...data, throws: thrown.throws.map(throwData => ({ ...throwData, effectsMatched: true })) }, user, false, null, false, speaker);
-                        }
-                        Promise.all([thrown.landed, rest]).then(([landed, shown]) => resolve(landed || shown));
-                    } else if (this.box.view.document.hidden) {
+                    if (this.box.view.document.hidden) {
                         if (DsnSettings.CONFIG().skipAnimationOnInactiveTab) {
                             resolve(false);
                         } else {

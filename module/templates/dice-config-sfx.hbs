@@ -4,17 +4,32 @@
             <label>{{localize "DICESONICE.showOthersSFX"}}</label>
             <input type="checkbox" name="showOthersSFX" data-dtype="Boolean" {{checked showOthersSFX}} />
         </div>
-        <ol id="sfxs-list" class="sfxs-list">
-            <li class="sfx sfx-header">
-                <div class="sfx-name sfx-col-dice">{{localize "DICESONICE.sfxDice"}}</div>
-                <div class="sfx-name sfx-col-moment">{{localize "DICESONICE.sfxMoment"}}</div>
-                <div class="sfx-name sfx-col-effect">{{localize "DICESONICE.specialEffect"}}</div>
-                <div class="sfx-controls">
-                    <button type="button" class="inline-control icon fa-solid fa-plus" data-sfx-create data-tooltip="{{localize 'DICESONICE.Add'}}" aria-label="{{localize 'DICESONICE.Add'}}"></button>
-                </div>
-            </li>
-            {{{specialEffectsList}}}
-        </ol>
-        <p class="sfx-help-link notes">{{localize "DICESONICE.sfxHelpText"}} <a href="https://riccisi.gitlab.io/foundryvtt-dice-so-nice/guide/special-effects/#advanced-triggers-formulas" target="_blank">{{localize "DICESONICE.sfxHelpLink"}}</a></p>
+        <section class="dsn-sfx-section">
+            <div class="dsn-appearance-title"><span class="dsn-appearance-name">{{localize "DICESONICE.sfxPacks"}}</span></div>
+            <div class="dsn-sfx-pack-add">
+                <select data-sfx-pack-add>
+                    <option value=""></option>
+                    {{#each sfxPackChoices}}<option value="{{value}}">{{label}}</option>{{/each}}
+                </select>
+            </div>
+            <div class="dsn-sfx-packs" data-sfx-pack-list>{{{sfxPacksList}}}</div>
+            <div class="dsn-sfx-packs" data-sfx-materials></div>
+        </section>
+        <hr class="dsn-sfx-split">
+        <section class="dsn-sfx-section">
+            <div class="dsn-appearance-title"><span class="dsn-appearance-name">{{localize "DICESONICE.sfxOwnLines"}}</span></div>
+            <ol id="sfxs-list" class="sfxs-list">
+                <li class="sfx sfx-header">
+                    <div class="sfx-name sfx-col-dice">{{localize "DICESONICE.sfxDice"}}</div>
+                    <div class="sfx-name sfx-col-moment">{{localize "DICESONICE.sfxMoment"}}</div>
+                    <div class="sfx-name sfx-col-effect">{{localize "DICESONICE.specialEffect"}}</div>
+                    <div class="sfx-controls">
+                        <button type="button" class="inline-control icon fa-solid fa-plus" data-sfx-create data-tooltip="{{localize 'DICESONICE.Add'}}" aria-label="{{localize 'DICESONICE.Add'}}"></button>
+                    </div>
+                </li>
+                {{{specialEffectsList}}}
+            </ol>
+            <p class="sfx-help-link notes"><a href="https://riccisi.gitlab.io/foundryvtt-dice-so-nice/guide/special-effects/#advanced-triggers-formulas" target="_blank">{{localize "DICESONICE.sfxHelpLink"}}</a></p>
+        </section>
     </div>
 </div>

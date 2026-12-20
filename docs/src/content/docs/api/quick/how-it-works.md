@@ -5,7 +5,7 @@ description: What Dice So Nice! does with your rolls, and the places where your 
 
 Once enabled, Dice So Nice! watches new chat messages. When a message carries rolls (its `rolls` array is not empty), it hides the message, throws 3D dice that land on the results Foundry already rolled, then shows the message when the dice stop.
 
-Foundry decides the result, and Dice So Nice! shows it. The dice bounce with real physics, then the face on top is turned to match the result. The exception is the [physics roll resolver](/foundryvtt-dice-so-nice/api/physics-roll-resolver/), when the GM allows it. The faces the dice land on then become the result.
+Foundry decides the result, and Dice So Nice! shows it. The dice bounce with real physics, then the face on top is turned to match the result. With the [physics roll resolver](/foundryvtt-dice-so-nice/api/physics-roll-resolver/), when the GM allows it, the result comes from the physics engine and not from Foundry's random numbers. It is shown the same way.
 
 So for most systems and modules there is nothing to do. Post your roll with `roll.toMessage()` and the dice show up:
 

@@ -1,4 +1,4 @@
-import { TEXTURELIST, COLORSETS } from './engine/DiceColors.js';
+import { DiceColors, TEXTURELIST, COLORSETS } from './engine/DiceColors.js';
 import { DiceLibrary } from './engine/DiceLibrary.js';
 import { DiceMaterial } from './DiceMaterial.js';
 import { DiceLabelInk } from './DiceLabelInk.js';
@@ -451,7 +451,7 @@ export class Utils {
         let fontList = {
             "auto": game.i18n.localize(autoLabel)
         };
-        return foundry.utils.mergeObject(fontList, foundry.applications.settings.menus.FontConfig.getAvailableFontChoices());
+        return foundry.utils.mergeObject(fontList, DiceColors.fontChoices());
     };
 
     static prepareColorsetList() {
@@ -518,6 +518,7 @@ export class Utils {
             appearance: game.user.getFlag("dice-so-nice", "appearance"),
             roleAppearance: game.user.getFlag("dice-so-nice", "roleAppearance") ?? {},
             sfxList: game.user.getFlag("dice-so-nice", "sfxList"),
+            sfxPacks: DsnSettings.SFX_PACKS(game.user),
             settings: game.user.getFlag("dice-so-nice", "settings"),
             diceLibrary: game.user.getFlag("dice-so-nice", "diceLibrary")
         };
@@ -555,6 +556,10 @@ export class Utils {
         if (save.sfxList) {
             await game.user.unsetFlag("dice-so-nice", "sfxList");
             await game.user.setFlag("dice-so-nice", "sfxList", save.sfxList);
+        }
+        if (save.sfxPacks) {
+            await game.user.unsetFlag("dice-so-nice", "sfxPacks");
+            await game.user.setFlag("dice-so-nice", "sfxPacks", save.sfxPacks);
         }
         //write the marker before the settings block, it can reload the page
         await DsnSettings.markSaved(game.user, { appearance: !!save.appearance, sfx: !!save.sfxList });

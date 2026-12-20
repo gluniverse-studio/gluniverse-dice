@@ -37,6 +37,7 @@ import { LEGACY_TO_METERS, BARRIERS_SCALE } from './SceneConstants.js';
 import { ShaderUtils } from './ShaderUtils.js';
 import { BlobShadows } from './BlobShadows.js';
 import { RollArea } from './RollArea.js';
+import { AssetsLoader } from '../AssetsLoader.js';
 
 //shared rendering foundation: scene, renderer, camera, lighting, shadow plane, display
 export class DiceScene {
@@ -132,6 +133,10 @@ export class DiceScene {
 				needed = true;
 		});
 		return needed;
+	}
+
+	static castsShadow(dicemesh) {
+		return [dicemesh.material].flat().every(material => material?.depthWrite !== false);
 	}
 
 	static setPixelRatio(renderer, pixelRatio) {
@@ -392,6 +397,7 @@ export class DiceScene {
 				atlasTexture.generateMipmaps = false;
 				atlasTexture.minFilter = LinearFilter;
 				atlasTexture.colorSpace = NoColorSpace;
+				await AssetsLoader.decode(atlasTexture.image);
 				return { manifest, atlasTexture };
 			});
 			const atlasW = manifest.meta.size.w;
@@ -777,7 +783,11 @@ export class DiceScene {
 				const hidden = [this.blobShadows?.mesh, this.desk, ...this.glowHidden].filter(object => object?.visible);
 				for (const object of hidden) object.visible = false;
 				this.scene.traverseVisible(this._darkenNonBloomed.bind(this));
+				//three.js draws the shadow maps again at each render, and the glow pass has no use for them
+				const shadows = this.renderer.shadowMap.autoUpdate;
+				this.renderer.shadowMap.autoUpdate = false;
 				this.bloomComposer.render();
+				this.renderer.shadowMap.autoUpdate = shadows;
 				this.scene.traverseVisible(this._restoreMaterial.bind(this));
 				for (const object of hidden) object.visible = true;
 			}

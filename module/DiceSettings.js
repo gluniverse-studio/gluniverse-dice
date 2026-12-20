@@ -83,7 +83,7 @@ export class DiceSettings {
     /**
      * A checkbox.
      * @param {Object} args
-     * @param {string} args.id - key of the value in the saved settings, ex: "glow"
+     * @param {string} args.id - key of the value in the saved settings, ex: "frost"
      * @param {string} args.name - label in the settings dialog, can be a localization key
      * @param {boolean} [args.defaultValue=false]
      * @param {string} [args.uniform] - name of a uniform of your shader that gets the value, 1 or 0: `uniform float name;`

@@ -208,7 +208,7 @@ export class DicePreset {
 
 	loadTextures() {
         if (!this.modelLoaded && this.modelLoading === false) {
-            this.modelLoading = new Promise(async (resolve, reject) => {
+            this.modelLoading = new Promise(async resolve => {
                 try {
                     const assetsLoader = new AssetsLoader();
                     let allTextures = {};
@@ -269,7 +269,7 @@ export class DicePreset {
                 } catch (error) {
                     console.error("[Dice So Nice] Error loading textures:", error);
                     this.failed = true;
-                    reject(error);
+                    resolve();
                 }
             });
         }

@@ -6,6 +6,7 @@ import { BoardDie } from './BoardDie.js';
 import { DiceScene } from './DiceScene.js';
 import { SoundManager } from './SoundManager.js';
 import { DiceMaterial } from '../DiceMaterial.js';
+import { DiceNotation } from '../DiceNotation.js';
 import { LEGACY_TO_METERS } from './SceneConstants.js';
 import { RollArea } from './RollArea.js';
 import { ThrowLaunch } from '../throw/ThrowLaunch.js';
@@ -29,6 +30,8 @@ const GRAVITY = 9.8 * 800 * LEGACY_TO_METERS;
 const TRAY_LANE = 2;
 const TRAY_START_GAP = 1.25;
 const TRAY_LAND_INSET = 1.25;
+//the longest a die leaving the board waits for its effects on disappear, in ms
+const DISAPPEAR_CAP = 3000;
 
 //owns throw orchestration: vector computation, physics simulation, face swapping,
 //animation buffer replay, ephemeral dice spawning, SFX triggering on throw completion
@@ -58,7 +61,6 @@ export class ThrowEngine {
 		this.nbIterationsBetweenRolls = 15;
 		this.rolling = false;
 		this.running = false;
-		this.holding = false;
 
 		this.throws = null;
 		this.callback = null;
@@ -88,6 +90,12 @@ export class ThrowEngine {
 	}
 
 	getVectors(notationVectors, launch) {
+		for (const die of notationVectors.dice)
+			die.resolvedAppearance = this.dicefactory.getAppearanceForDice(notationVectors.dsnConfig.appearance, die.type, die, notationVectors.dsnConfig.roleContext);
+		return this._vectors(notationVectors, launch, die => this.dicefactory.resolvePreset(die.type, die.resolvedAppearance));
+	}
+
+	_vectors(notationVectors, launch, presetOf) {
 		//at strength 1: with the strength of the launch, a strength of 0 would give no direction
 		const unit = ThrowLaunch.velocity({ direction: launch.direction, strength: 1 }, this.diceScene.display, 1);
 		const vector = { x: unit.x, y: unit.z };
@@ -101,9 +109,7 @@ export class ThrowEngine {
 
 		for (let i = 0; i < notationVectors.dice.length; i++) {
 
-			const appearance = this.dicefactory.getAppearanceForDice(notationVectors.dsnConfig.appearance, notationVectors.dice[i].type, notationVectors.dice[i], notationVectors.dsnConfig.roleContext);
-			notationVectors.dice[i].resolvedAppearance = appearance;
-			const diceobj = this.dicefactory.resolvePreset(notationVectors.dice[i].type, appearance);
+			const diceobj = presetOf(notationVectors.dice[i]);
 
 			let vec = this.vectorRand(vector);
 
@@ -306,16 +312,16 @@ export class ThrowEngine {
 	}
 
 	//create a dice mesh (shared setup for ephemeral and persistent)
-	async createDiceMesh(type, appearance, diceLibrary = null, scopedTextureCache = null, materialData = null) {
+	async createDiceMesh(type, appearance, diceLibrary = null, scopedTextureCache = null, materialData = null, physics = true) {
 		const diceobj = this.dicefactory.resolvePreset(type, appearance);
 		if (!diceobj) return null;
 
-		let dicemesh = await this.dicefactory.create(scopedTextureCache || this.diceScene.renderer.scopedTextureCache, diceobj.type, appearance, diceLibrary, null, materialData);
+		let dicemesh = await this.dicefactory.create(scopedTextureCache || this.diceScene.renderer.scopedTextureCache, diceobj.type, appearance, diceLibrary, null, materialData, physics);
 		if (!dicemesh) return null;
 		dicemesh.die = new BoardDie(dicemesh, appearance);
 
 		//the light of the board, not the factory: the settings window sets the quality of its preview on the same factory
-		dicemesh.castShadow = this.diceScene.light.castShadow;
+		dicemesh.castShadow = this.diceScene.light.castShadow && DiceScene.castsShadow(dicemesh);
 		dicemesh.receiveShadow = this.diceScene.light.castShadow;
 		dicemesh.userData.system = appearance.system;
 		//3d models have no materialData
@@ -329,7 +335,7 @@ export class ThrowEngine {
 	}
 
 	//creates one dicemesh and collects the worker spec for batched physics creation
-	async spawnDiceMesh(dicedata, appearance, diceLibrary = null, workerSpecs, dice = this.diceList) {
+	async spawnDiceMesh(dicedata, appearance, diceLibrary = null, workerSpecs) {
 		let vectordata = dicedata.vectors;
 		const result = await this.createDiceMesh(vectordata.type, appearance, diceLibrary, null, dicedata.materialData);
 		if (!result) return;
@@ -372,7 +378,8 @@ export class ThrowEngine {
 		}
 		objectContainer.add(dicemesh);
 
-		dice.push(dicemesh);
+		this.diceList.push(dicemesh);
+		return dicemesh;
 	}
 
 	//spawns one dicemesh object from a single vectordata object
@@ -415,6 +422,16 @@ export class ThrowEngine {
 
 	playEffects(dicemesh, moment, hit = null) {
 		return (dicemesh.specialEffects ?? []).filter(sfx => (sfx.moment ?? "result") === moment).map(sfx => DiceSFXManager.playSFX(sfx, this.sfxContext, dicemesh, hit));
+	}
+
+	playDisappear(dice) {
+		const plays = [];
+		for (const dicemesh of dice) {
+			if (!dicemesh.specialEffects?.some(sfx => sfx.moment === "disappear")) continue;
+			plays.push(...this.playEffects(dicemesh, "disappear"));
+			dicemesh.specialEffects = dicemesh.specialEffects.filter(sfx => sfx.moment !== "disappear");
+		}
+		return plays.length ? DiceSFXManager.whenEnded(plays, DISAPPEAR_CAP) : null;
 	}
 
 	playHit(record) {
@@ -547,14 +564,10 @@ export class ThrowEngine {
 		this.play(record, callback);
 	}
 
-	async simulate(throws, persistentThrowData, held = null) {
-		let dice = [];
-		if (!held) {
-			this.throws = null;
-			this.callback = null;
-			this.clearDice();
-			dice = this.diceList;
-		}
+	async simulate(throws, persistentThrowData) {
+		this.throws = null;
+		this.callback = null;
+		this.clearDice();
 		let minIterations = 0;
 
 		// === EPHEMERAL PREPARE ===
@@ -568,7 +581,7 @@ export class ThrowEngine {
 			}
 
 			let maxDiceNumber = game.settings.get("dice-so-nice", "maxDiceNumber");
-			if ((!held || held.clear) && this.deadDiceList.length + this.diceList.length + countNewDice > maxDiceNumber) {
+			if (this.deadDiceList.length + this.diceList.length + countNewDice > maxDiceNumber) {
 				if (this.onClearAll) await this.onClearAll();
 			}
 
@@ -577,12 +590,15 @@ export class ThrowEngine {
 			let lastGroup = 0;
 			for (let j = 0; j < throws.length && spawned < maxDiceNumber; j++) {
 				let notationVectors = throws[j];
+				const made = [];
 				for (let i = 0, len = notationVectors.dice.length; i < len && spawned < maxDiceNumber; ++i) {
 					notationVectors.dice[i].startAtIteration = j * this.nbIterationsBetweenRolls;
-					await this.spawnDiceMesh(notationVectors.dice[i], notationVectors.dice[i].resolvedAppearance, notationVectors.dsnConfig.diceLibrary, workerSpecs, dice);
+					const dicemesh = await this.spawnDiceMesh(notationVectors.dice[i], notationVectors.dice[i].resolvedAppearance, notationVectors.dsnConfig.diceLibrary, workerSpecs);
+					if (dicemesh) made.push([notationVectors.dice[i], dicemesh]);
 					spawned++;
 					lastGroup = j;
 				}
+				if (notationVectors.dsnConfig.showsReactions) DiceNotation.matchReactions(made, notationVectors.dice, notationVectors.rollTotal ?? null, { _messageId: notationVectors.messageId });
 			}
 			//base the stagger floor on groups that actually spawned, so dropped tail groups don't reserve dead iterations
 			minIterations = lastGroup * this.nbIterationsBetweenRolls;
@@ -630,10 +646,12 @@ export class ThrowEngine {
 		// === SIMULATE (one unified worker call) ===
 
 		const persistentSfxList = persistentThrowData ? (persistentThrowData.sfxList || this.persistentDiceManager?.sfxListForUser?.(game.user) || []) : [];
+		const collides = effects => effects?.some(sfx => sfx.moment === "collide");
 		const hitEvents = DiceEvents.hitsWanted()
-			|| !!throws?.some(notation => notation.dice.some(dice => dice.specialEffects?.some(sfx => sfx.moment === "collide")))
-			|| persistentSfxList.some(sfx => sfx.moment === "collide")
-			|| !!held?.hitEvents;
+			|| !!throws?.some(notation => notation.dice.some(dice => collides(dice.specialEffects)))
+			|| this.diceList.some(dicemesh => collides(dicemesh.specialEffects))
+			|| !!persistentThrowData?.heldDice.some(dicemesh => !persistentThrowData.quietDice?.has(dicemesh) && DiceMaterial.reactingOn(dicemesh)?.reactions.some(reaction => reaction.moment === "collide"))
+			|| persistentSfxList.some(line => DiceSFXManager.momentsOf(line).includes("collide"));
 
 		this.rolling = true;
 
@@ -657,7 +675,7 @@ export class ThrowEngine {
 
 		const { ids, quaternionsBuffers, positionsBuffers, hits, deads, iterationsNeeded, faceValues, finalQuaternions } = simResult;
 		return {
-			throws, persistentThrowData, dice, minIterations, ghostifiedIds, persistentSfxList, hitEvents,
+			throws, persistentThrowData, minIterations, ghostifiedIds, persistentSfxList, hitEvents,
 			ids, hits, deads, iterationsNeeded, faceValues, finalQuaternions,
 			quaternions: quaternionsBuffers.map(buffer => new Float32Array(buffer)),
 			positions: positionsBuffers.map(buffer => new Float32Array(buffer)),
@@ -666,12 +684,20 @@ export class ThrowEngine {
 		};
 	}
 
+	simulateUnseen(types) {
+		const throwData = { dice: types.map(type => ({ type })) };
+		this._vectors(throwData, ThrowLaunch.complete(null), die => this.dicefactory.get(die.type));
+		const shapes = new Map();
+		const specs = throwData.dice.map((die, i) => {
+			const diceobj = this.dicefactory.get(die.type);
+			shapes.set(diceobj.shape, { name: diceobj.shape, radius: diceobj.scale * this.dicefactory.baseScale, definition: DiceShapeLibrary.getWorkerDefinition(diceobj.shape) });
+			return { id: `unseen${i}`, shape: diceobj.shape, vectordata: die.vectors, mass: diceobj.mass, startAtIteration: 0 };
+		});
+		return this.physicsWorker.exec('simulateUnseen', { shapes: [...shapes.values()], specs, nbIterationsBetweenRolls: this.nbIterationsBetweenRolls, framerate: this.framerate });
+	}
+
 	play(record, callback) {
 		const { throws, persistentThrowData, ids, quaternions, positions, hits, deads, iterationsNeeded, faceValues, finalQuaternions, ghostifiedIds, persistentSfxList, hitEvents } = record;
-		if (record.dice !== this.diceList) {
-			this.clearDice();
-			this.diceList = record.dice;
-		}
 		this.minIterations = record.minIterations;
 		this._ghostifiedIds = ghostifiedIds;
 		this.iterationsNeeded = iterationsNeeded;
@@ -702,7 +728,6 @@ export class ThrowEngine {
 
 		for (const dicemesh of this.diceList) {
 			if (!dicemesh) continue;
-			if (record.read?.has(dicemesh) && record.read.get(dicemesh) === dicemesh.forcedResult) continue;
 			this.swapDiceFace(dicemesh, faceValues[dicemesh.id]);
 		}
 
@@ -775,7 +800,7 @@ export class ThrowEngine {
 
 			const pdm = this.persistentDiceManager;
 			if (pdm) {
-				pdm.matchSFX(heldDice, persistentSfxList, roll);
+				pdm.matchSFX(heldDice, persistentSfxList, roll, persistentThrowData.quietDice);
 			}
 
 		}
@@ -873,7 +898,10 @@ export class ThrowEngine {
 
 			if (dicemesh.specialEffects) {
 				promises.push(...this.playEffects(dicemesh, "result"));
-				delete dicemesh.specialEffects;
+				//die.result is null once the throw is over, so the effects on disappear are kept from this match
+				const disappear = dicemesh.specialEffects.filter(sfx => sfx.moment === "disappear");
+				if (disappear.length) dicemesh.specialEffects = disappear;
+				else delete dicemesh.specialEffects;
 			}
 
 			delete dicemesh.sim;

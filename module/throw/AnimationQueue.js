@@ -72,16 +72,6 @@ export class AnimationQueue {
         });
     }
 
-    enqueueHeld(hold) {
-        return new Promise((resolve) => {
-            this.nextAnimation.addItem({
-                type: "held",
-                params: hold,
-                resolve: resolve
-            }, { immediate: true });
-        });
-    }
-
     deferHidden(data, config) {
         return new Promise((resolve) => {
             this.hiddenAnimationQueue.push({
@@ -123,17 +113,6 @@ export class AnimationQueue {
         if (binds.length) this.pendingThrows?.noteBindsLanded(binds);
     }
 
-    _playHeld(item) {
-        this.queue.push(async () => {
-            this.canvasVisibility.show();
-            await this.box.ready;
-            await item.params.run(this.box);
-            this.canvasVisibility.hide();
-            item.resolve(true);
-        });
-        return this._processQueue();
-    }
-
     //each animation in the queue is executed one at a time in sequence
     async _processQueue() {
         if (this.queue.length === 0) return;
@@ -162,11 +141,6 @@ export class AnimationQueue {
                 items = items.filter(i => i.type === "persistent");
             }
 
-            for (const item of items.filter(i => i.type === "held"))
-                this._currentAnimation = this._currentAnimation.then(() => this._playHeld(item));
-            items = items.filter(i => i.type !== "held");
-            if (!items.length) return this._currentAnimation;
-
             //partition items by type
             const ephemeralItems = items.filter(i => i.type !== "persistent");
             const persistentItems = items.filter(i => i.type === "persistent");
@@ -178,7 +152,7 @@ export class AnimationQueue {
             if (persistentItems.length > 0) {
                 const allHeldDice = [];
                 const mergedForcedByMesh = new Map();
-                let roll = null, primaries = null, sfxList = null, queuedAt = Infinity;
+                let roll = null, primaries = null, sfxList = null, quietDice = null, queuedAt = Infinity;
                 const decisions = [];
                 for (const item of persistentItems) {
                     const p = item.params;
@@ -190,6 +164,7 @@ export class AnimationQueue {
                     if (!roll && p.roll) { roll = p.roll; primaries = p.primaries; }
                     //an empty list from a remote throw stays empty: the local lines are only for local throws
                     if (p.sfxList) (sfxList ??= []).push(...p.sfxList);
+                    if (p.quiet) for (const dicemesh of p.heldDice) (quietDice ??= new Set()).add(dicemesh);
                     if (p.queuedAt) queuedAt = Math.min(queuedAt, p.queuedAt);
                 }
                 mergedPersistentData = {
@@ -199,6 +174,7 @@ export class AnimationQueue {
                     roll,
                     primaries,
                     sfxList: sfxList ?? undefined,
+                    quietDice: quietDice ?? undefined,
                     queuedAt: Number.isFinite(queuedAt) ? queuedAt : Date.now()
                 };
                 if (decisions.length) mergedPersistentData.decide = async record => {

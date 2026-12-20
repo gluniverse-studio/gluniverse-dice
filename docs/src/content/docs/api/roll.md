@@ -21,7 +21,8 @@ When a roll never becomes a chat message (a reroll inside an existing chat messa
 /**
  * Animate the 3D dice of a roll without a chat message, on every connected client.
  *
- * @param {Roll} roll - An evaluated Roll.
+ * @param {Roll|PoolTerm} roll - An evaluated Roll, or a PoolTerm
+ *        of evaluated rolls.
  * @param {ChatMessage|Object} messageData - A chat message or plain data.
  *        Only author, speaker, whisper, blind and the launch flag are read.
  * @param {Object} options - { messageMode }: a chat message mode
@@ -34,6 +35,7 @@ game.dice3d.animateRoll(roll, messageData, { messageMode });
 * Without `messageMode`, a chat message or data with its own `whisper` or `blind` keeps them. Other data takes the current chat mode of the user, similar to `toMessage`. A `messageMode` is applied on top of them, like core's `applyMode`.
 * The promise resolves when the animation ends on this client. `false` only means this client did not show the dice: other clients may still show them.
 * A [`dice-so-nice.launch` flag](#choosing-where-the-dice-come-from) in the message data chooses where the dice come from.
+* To show multiple rolls in one throw, pass them as a `PoolTerm`. Each roll keeps its own appearance.
 
 ```javascript
 // a reroll made from a chat message, shown to the users who can see that message
@@ -50,7 +52,8 @@ If you need more control, use the low-level `game.dice3d.showForRoll` method: yo
 /**
  * Show the 3D Dice animation for the Roll made by the User.
  *
- * @param {Roll} roll - Roll instance to animate.
+ * @param {Roll|PoolTerm} roll - Roll instance to animate,
+ *        or a PoolTerm of rolls.
  * @param {User} user - Who made the roll (default: game.user).
  * @param {Boolean} synchronize - Show to other players
  *        (default: false).
@@ -79,6 +82,12 @@ game.dice3d.showForRoll(
 `game.dice3d.showForRoll` returns a promise that resolves when the animation ends. The resolved value is a boolean indicating whether the animation was displayed.
 
 The `synchronize` parameter, when set to true, sends a socket event to start the animation on every client that needs it.
+
+You can also pass a `PoolTerm` to show multiple rolls in one throw. Each roll keeps its own appearance.
+```javascript
+const pool = foundry.dice.terms.PoolTerm.fromRolls([attackRoll, damageRoll]);
+game.dice3d.showForRoll(pool, game.user, true);
+```
 
 The ChatSpeakerData schema can be [found here](https://foundryvtt.com/api/interfaces/foundry.documents.types.ChatSpeakerData.html).
 
@@ -213,8 +222,6 @@ Every player sees the dice of a roll leave the same way, and the throwing force 
 
 :::note
 Each screen simulates its own throw: the dice leave from the same place in the same direction, but they don't follow the same path. They always land on the results of the roll.
-
-With the [physics roll resolver](/foundryvtt-dice-so-nice/api/physics-roll-resolver/), the dice of the player who rolls are already thrown when the chat message is created. The launch of the message is only used on the other screens.
 :::
 
 ## Disabling/Enabling the 3D animation programmatically
@@ -250,12 +257,6 @@ Hooks.on('diceSoNiceRollStart', (messageId, context) => {
 ```
 
 Check the [Hooks documentation](/foundryvtt-dice-so-nice/api/hooks/) for more information.
-
-### Rolls resolved by the physics engine
-With the [physics roll resolver](/foundryvtt-dice-so-nice/api/physics-roll-resolver/), the player's dice are thrown while the roll is evaluated, before its chat message exists. So the `skip` flag, `diceSoNiceMessagePreProcess` and the `diceSoNiceRollStart` of the chat message only change what the other screens show. If you want Foundry's random results for a roll, use one of these:
-* evaluate it with `roll.evaluate({ allowInteractive: false })`
-* set `game.dice3d.messageHookDisabled` on the client that rolls
-* set `context.blind` in the `diceSoNiceRollStart` fired when the dice are thrown, with a `null` message ID
 
 ## Customizing which elements are hidden during a message update
 

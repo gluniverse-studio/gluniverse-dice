@@ -1,10 +1,10 @@
 ---
 title: Special Effects API
-description: API for interacting with the Dice So Nice Special Effects manager, including triggers and custom SFX classes.
+description: API for interacting with the Dice So Nice Special Effects manager, including triggers, packs and custom SFX classes.
 ---
 
 Developers can interact with the Special Effects manager from Dice So Nice.
-It is possible to directly trigger an effect or to add a trigger that can be customized by users.
+It is possible to directly trigger an effect, to add a trigger that can be customized by users, or to add a pack of special effects.
 
 ## Adding a type of trigger
 This is useful for systems where basic rolls are made of more than one die. For example, a system based on 3d6 may wish to add a type of trigger that will be activated when the three D6 roll a specific total.
@@ -53,10 +53,11 @@ r.dice[0].options.sfx = { id: 'fate4df', result: r.result };
 r.toMessage();
 ```
 
-This is also how you get an effect on a critical or a success: pass a result of your trigger, like `critical`. Players can then add a line on this result, with a role and a moment.
+This is also how you get an effect on a critical or a success: pass a result of your trigger, like `critical`. Players can then add a line on this result.
 
 ## Default special effects
 Your package can give new players default special effect lines. Players find them in their **Special Effects** settings and can edit or delete them like their own lines.
+For new code, we recommend [packs](#adding-a-pack-of-special-effects) instead.
 
 Register them with `dice3d.addSFXDefaults`:
 
@@ -71,37 +72,57 @@ Hooks.once('diceSoNiceReady', (dice3d) => {
 
 A line has the same fields as a line in the settings:
 
-- **diceType** - a die type (`"d20"`), `"*"` for any die (not `d*`, which is the formula syntax), or the id of a [custom trigger](#adding-a-type-of-trigger).
-- **onResult** - the results that play the effect (`["20"]`, `["critical"]`), or `["*"]` for any result.
-- **role** (optional) - only the dice of this [role](/foundryvtt-dice-so-nice/api/roles/) (`"fire"`).
-- **moment** (optional) - when the effect plays: `"result"` when the die has finished rolling (the default), `"throw"` when it is thrown, `"collide"` each time it hits something. See [Effects while the dice roll](#effects-while-the-dice-roll).
+- **diceType** - a die type (`"d20"`), multiple die types (`["d12", "d20"]`), `"*"` for any die (not `d*`, which is the formula syntax), or the id of a [custom trigger](#adding-a-type-of-trigger).
+- **onResult** - the results that play the effect (`["20"]`, `["critical"]`), `["*"]` for any result, or `["max"]` and `["min"]` for the highest and lowest face of the die.
+- **roles** (optional) - only the dice of these [roles](/foundryvtt-dice-so-nice/api/roles/) (`["fire"]`).
 - **specialEffect** - the effect id, see [`getSFXModes()`](#listing-available-special-effects).
+- **moment** (optional) - `"throw"`, `"collide"`, `"result"` or `"disappear"`. Only used by an effect that [lets players select the moment](#setting-the-moments-of-your-effect), like `PlaySoundCustom`.
 - **options** (optional) - the effect options, for example `{ path: 'modules/my-module/sounds/crit.ogg' }` for `PlaySoundCustom`.
 
-For an advanced line, replace `diceType`, `onResult` and `role` with `mode: 'advanced'` and a [formula](/foundryvtt-dice-so-nice/guide/special-effects/#advanced-triggers-formulas). A formula targets a role with a tag, like `d*[fire]`.
+For an advanced line, replace `diceType`, `onResult` and `roles` with `mode: 'advanced'` and a [formula](/foundryvtt-dice-so-nice/guide/special-effects/#advanced-triggers-formulas). A formula targets a role with a tag, like `d*[fire]`.
 
 :::note[Players who already saved their settings]
 Default lines only go to players who never saved their special effects. For a line that plays for the whole table, the GM adds it in their own **Special Effects** settings and ticks **(GM Only) Enable this SFX for all players** in its **Options**.
 :::
 
-## Effects while the dice roll
+## Adding a pack of special effects
 
-By default, an effect plays when its die has finished rolling. With `moment: 'throw'`, it starts as soon as the die is thrown and can follow it while it rolls, for a trail for example. With `moment: 'collide'`, it plays each time the die hits another die, the table, the edge of the roll area or a [tabletop object](/foundryvtt-dice-so-nice/api/tabletop-objects/) while it rolls.
+A pack is a list of special effect lines that players can add to their **Special Effects** settings with **Add a pack**. This is useful if your package comes with its own effects, or if you want players to get multiple effects that go together without adding each line themselves.
+
+Register yours with `dice3d.addSFXPack`:
 
 ```javascript
 Hooks.once('diceSoNiceReady', (dice3d) => {
-    dice3d.addSFXDefaults([
-        { mode: 'advanced', formula: 'd*[fire]', moment: 'throw', specialEffect: 'PlayAnimationOutline' },
-        { diceType: '*', onResult: ['*'], moment: 'collide', specialEffect: 'PlayAnimationImpact' }
-    ]);
+    dice3d.addSFXPack({
+        id: 'my-module.my-pack',
+        name: 'My Pack',
+        picture: 'modules/my-module/images/my-pack.webp',
+        package: 'my-module',
+        enabledByDefault: true,
+        lines: [
+            { id: 'trail', diceType: '*', onResult: ['*'], specialEffect: 'PlayAnimationParticleWisps' },
+            { id: 'highest', diceType: '*', onResult: ['max'], specialEffect: 'PlayAnimationParticleVortex' },
+            { id: 'role1-lowest', diceType: '*', roles: ['my-role1'], onResult: ['min'], specialEffect: 'PlaySoundEpicFail' },
+            { id: 'pair', mode: 'advanced', formula: 'count(*d6 == 6) >= 2', specialEffect: 'PlayAnimationParticleSpiral' }
+        ]
+    });
 });
 ```
 
-These effects start right away, without the short delay of the effects played at the end of the roll, and the chat message doesn't wait for them. A hit between two dice that both have the effect plays it once. The Impact effect is placed at the contact point.
+A pack has these fields:
 
-On a slow computer, a hit can be shown late. Its effect is skipped when it would start more than 1/15 s after the hit, because the die has already moved away from where it hit. The next hits of the die still play it.
+- **id** - Identifier of the pack, ex: `my-module.my-pack`. Start it with the id of your package.
+- **name** - the name displayed in the list of packs. It can be a localization key.
+- **picture** - the image displayed for the pack in the list.
+- **package** - the id of your module or game system. The pack is listed under its title.
+- **enabledByDefault** (optional) - `true` to enable the pack for all the players, including the ones who already saved their special effects. A player can still remove it. Default: `false`.
+- **lines** - the lines of the pack. A line has the fields of a [default line](#default-special-effects) and an `id`. Do not change this `id` when you update your pack, it is how players keep what they customized on the line.
 
-Keep the effects played on hits short: on a big roll, the dice hit things many times.
+Players can disable any line of a pack. They can also select the dice of a line, unless the line uses a formula or is limited to some die types or roles.
+
+:::note[Packs or default lines?]
+We strongly recommend packs. A pack is available to all the players, including the ones who already saved their special effects, and they get your changes when you update it. [Default lines](#default-special-effects) are only copied once to new players. They are kept for backward compatibility.
+:::
 
 ## Triggering a special effect
 You can also pass a fully defined special effect to a roll that will be played regardless of the users' Dice So Nice settings.
@@ -117,7 +138,7 @@ r.dice[0].options.sfx = {
 r.toMessage();
 ```
 
-A forced effect can also have a `moment`, for example `{ specialEffect: 'PlayAnimationOutline', moment: 'throw' }`.
+A forced effect is played at the moments set by its class. If the effect lets players select the moment, like `PlaySoundCustom`, you can add one, for example `moment: 'throw'`.
 
 ### Playlist Support for PlaySoundCustom
 
@@ -157,7 +178,7 @@ Then, you need to override at least the `init` and `play` methods:
 - `render()` is optional. When you add it, it runs every frame until you set `this.destroyed = true`. Dice So Nice! waits for it before hiding the dice, so set it when your effect ends.
 - With `this.enableGC = true`, your `destroy()` method is called when the board is cleared. It is for effects without `render()` that still need cleaning.
 - `this.volume` is the volume for your sounds. It is already `0` when the sound is muted for this effect or this secret roll.
-- `this.moment` is when the effect plays: `"result"`, `"throw"` or `"collide"`.
+- `this.moment` is when the effect plays: `"throw"`, `"collide"`, `"result"` or `"disappear"`, see [Setting the moments of your effect](#setting-the-moments-of-your-effect).
 - `this.hit` is set when the effect plays on a hit: `{ kind, other, position, strength }`, the fields of a [hit](/foundryvtt-dice-so-nice/api/events/#hits).
 - `this.moment` and `this.hit` are set before `play()`, they are not set yet in the constructor.
 - `this.dicemesh.die` has the `type`, the `result` and the `role` of the die, see [The die object](/foundryvtt-dice-so-nice/api/events/#the-die-object).
@@ -177,9 +198,44 @@ Hooks.once('diceSoNiceReady', (dice3d) => {
 });
 ```
 
+You can also play your effect only on the dice of a custom material, without adding it to the list of special effects. See [Material-specific special effects](/foundryvtt-dice-so-nice/api/materials/#material-specific-special-effects).
+
+### Setting the moments of your effect
+
+By default, your effect is played when its die has finished rolling. You can play it at other moments by adding them to `static moments`. A line with your effect is then played at each of them.
+
+- `"throw"` - when the die is thrown. The effect can then follow its die while it is still rolling, for a trail for example.
+- `"collide"` - each time the die hits another die, the table, the edge of the roll area or a [tabletop object](/foundryvtt-dice-so-nice/api/tabletop-objects/).
+- `"result"` - when the die has finished rolling. Default
+- `"disappear"` - when the dice are hidden at the end of the roll, or when a player removes a persistent die. Dice So Nice! waits for your effect before hiding the dice.
+
+This effect plays a sound on each hit and another one when the die has finished rolling. The volume follows the strength of the hit.
+
+```javascript
+import { DiceSFX } from '../dice-so-nice/api.js';
+
+class MyChime extends DiceSFX {
+    static id = 'MyChime';
+    static specialEffectName = 'My Chime';
+    static IGNORE_PHOTOSENSITIVE_MODE = true;
+    static moments = ['collide', 'result'];
+
+    async play() {
+        if (this.moment === 'collide')
+            foundry.audio.AudioHelper.play({ src: 'modules/my-module/sounds/tick.ogg', volume: this.volume * this.hit.strength }, false);
+        else
+            foundry.audio.AudioHelper.play({ src: 'modules/my-module/sounds/chime.ogg', volume: this.volume }, false);
+    }
+}
+```
+
+Effects on `"throw"` and `"collide"` start right away, and the chat message doesn't wait for them. A hit between two dice that both have the effect plays it once. Keep the effects played on hits short: on a big roll, the dice hit things many times.
+
+If you want players to select the moment themselves, set `static momentChoice = true`. Each line of your effect is then played at one moment only, selected by the player in your list of `static moments`, like they do for **Sound: Custom file** and **Execute: Custom macro**. A line without a `moment` is played on `"result"` if it is in your list, or on the first one.
+
 ### An effect that follows its die
 
-This effect drops embers behind its die while it rolls. Use it on a line with `moment: 'throw'`.
+This effect drops embers behind its die while it rolls. It starts when the die is thrown.
 
 ```javascript
 import { DiceSFX } from '../dice-so-nice/api.js';
@@ -189,6 +245,7 @@ class MyEmbers extends DiceSFX {
     static id = 'MyEmbers';
     static specialEffectName = 'My Embers';
     static picture = 'modules/my-module/images/embers.webp';
+    static moments = ['throw'];
     static geometry = null;
     static material = null;
 
@@ -226,7 +283,7 @@ class MyEmbers extends DiceSFX {
 
 Hooks.once('diceSoNiceReady', (dice3d) => {
     dice3d.addSFXMode(MyEmbers);
-    dice3d.addSFXDefaults([{ diceType: '*', role: 'fire', onResult: ['*'], moment: 'throw', specialEffect: 'MyEmbers' }]);
+    dice3d.addSFXDefaults([{ diceType: '*', roles: ['fire'], onResult: ['*'], specialEffect: 'MyEmbers' }]);
 });
 ```
 

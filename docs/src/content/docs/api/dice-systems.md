@@ -73,7 +73,7 @@ The `basic` look is only a starting point: players who already saved their dice 
 
 To set a role's look without a system of your own, like a colorset from a theme module, use [`addRole`](/foundryvtt-dice-so-nice/api/roles/#registering-a-role): `dice3d.addRole({ id: 'basic', defaults: { global: { colorset: 'my-colorful-theme' } } }, { package: 'my-module' })`.
 
-To also give new players a special effect, see [Default special effects](/foundryvtt-dice-so-nice/api/sfx/#default-special-effects).
+To also give players special effects, see [Adding a pack of special effects](/foundryvtt-dice-so-nice/api/sfx/#adding-a-pack-of-special-effects).
 
 ## Limiting a system to some roles
 

@@ -24,7 +24,6 @@ Like the rest of Foundry's Dice Configuration, this choice is saved on each of y
 
 - Your dice are thrown right away, and the chat message appears when they have finished rolling.
 - The other players see the dice roll at the same time as you, and their dice land on the same results. Whispered and blind rolls follow the usual rules on their screens.
-- These rolls never wait for an [interactive throw](/foundryvtt-dice-so-nice/guide/interactive-throws/) because their dice are already thrown.
 
 ## Dice That Keep Foundry's Results
 

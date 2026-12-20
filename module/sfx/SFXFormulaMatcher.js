@@ -1,4 +1,5 @@
 import { DiceSFXManager } from './DiceSFXManager.js';
+import { SFXLine } from './SFXLine.js';
 
 const SUPPORTED_MODIFIERS = ['cs', 'cf', 'kh', 'kl', 'dl', 'dh'];
 const OPERATORS = ['==', '>=', '<=', '>', '<'];
@@ -279,38 +280,57 @@ export class SFXFormulaMatcher {
 
 		for (const line of lines) {
 			if (line.mode !== 'advanced' || !line.formula) continue;
-			const oncePerMesh = DiceSFXManager.SFX_MODE_CLASS?.[line.specialEffect]?.PLAY_ONLY_ONCE_PER_MESH;
+			const oncePerMesh = (DiceSFXManager.SFX_MODE_CLASS?.[line.specialEffect] ?? DiceSFXManager.REACTION_CLASS?.[line.specialEffect])?.PLAY_ONLY_ONCE_PER_MESH;
+			const moments = line.material ? [line.moment] : DiceSFXManager.momentsOf(line);
 			for (const die of SFXFormulaMatcher.match(line.formula, { dice, rollTotal })) {
 				if (oncePerMesh && die.compositeType && die.type !== die.compositeType) continue;
-				add(die, { specialEffect: line.specialEffect, options: line.options || {}, moment: line.moment });
+				for (const moment of moments) {
+					const entry = { specialEffect: line.specialEffect, options: line.options || {}, moment };
+					if (line.material) {
+						entry.material = line.material;
+						entry.reaction = line.reaction;
+					}
+					add(die, entry);
+				}
 			}
 		}
 
+		const basicLines = lines.filter(line => line.mode !== 'advanced').map(line => [line, SFXLine.selection(line)]);
 		for (const die of dice) {
-			for (const line of lines) {
-				if (line.mode !== 'advanced' && SFXFormulaMatcher._matchBasicLine(line, die))
-					add(die, line);
+			for (const [line, selection] of basicLines) {
+				if (SFXFormulaMatcher._matchBasicLine(line, selection, die))
+					for (const moment of DiceSFXManager.momentsOf(line))
+						add(die, { ...line, moment });
 			}
-			if (die.options?.sfx?.specialEffect)
-				add(die, { specialEffect: die.options.sfx.specialEffect, options: die.options.sfx.options, moment: die.options.sfx.moment });
+			const forced = die.options?.sfx;
+			if (forced?.specialEffect)
+				for (const moment of DiceSFXManager.momentsOf(forced))
+					add(die, { specialEffect: forced.specialEffect, options: forced.options, moment });
 		}
 
 		return matched;
 	}
 
 	static dedupe(entries) {
-		const key = entry => entry.specialEffect + ":" + (entry.moment ?? "result");
+		const key = entry => entry.specialEffect + ":" + (entry.moment ?? "result") + ":" + (entry.material ?? "") + ":" + (entry.reaction ?? "");
 		return entries.filter((entry, i) => entries.findIndex(other => key(other) === key(entry)) === i);
 	}
 
-	static _matchBasicLine(sfx, dsnDie) {
+	static _matchBasicLine(sfx, selection, dsnDie) {
 		if(dsnDie.fvttResult?.discarded)
 			return false;
 
 		if(dsnDie.options.ghost)
 			return false;
 
-		if(sfx.role && dsnDie.role !== sfx.role)
+		if(!SFXLine.includes(selection.roles, dsnDie.role))
+			return false;
+
+		const ofCompositeType = !!dsnDie.compositeType && SFXLine.includes(selection.types, dsnDie.compositeType);
+		const ofType = SFXLine.includes(selection.types, dsnDie.type);
+
+		//a d100, d1000 or d10000 is made of multiple 3D dice, and an effect that plays once per die is only played on the first one
+		if(ofCompositeType && dsnDie.type !== dsnDie.compositeType && DiceSFXManager.SFX_MODE_CLASS?.[sfx.specialEffect]?.PLAY_ONLY_ONCE_PER_MESH)
 			return false;
 
 		let manualResultTrigger = false;
@@ -332,24 +352,36 @@ export class SFXFormulaMatcher {
 		if(sfx.onResult.includes("r") && SFXFormulaMatcher.isRealReroll(dsnDie.fvttResult))
 			manualResultTrigger = true;
 
-		if(manualResultTrigger)
+		//the kept d100 is a d100, not the d10 of its units
+		if(manualResultTrigger && (dsnDie.compositeType ? ofCompositeType : ofType))
 			return true;
 
-		const anyResult = sfx.onResult.includes("*");
-		if(dsnDie.compositeType && (sfx.diceType === dsnDie.compositeType || sfx.diceType === "*")){
-			const sfxClass = DiceSFXManager.SFX_MODE_CLASS?.[sfx.specialEffect];
-			if(sfxClass?.PLAY_ONLY_ONCE_PER_MESH && dsnDie.type !== dsnDie.compositeType) return false;
-			if(anyResult || sfx.onResult.includes(String(dsnDie.compositeResult)))
+		if(ofCompositeType){
+			if(SFXFormulaMatcher._matchResult(sfx.onResult, dsnDie.compositeResult, dsnDie.compositeType, true))
 				return true;
 		} else {
-			if((sfx.diceType == dsnDie.type || sfx.diceType === "*") && (anyResult || sfx.onResult.includes(String(dsnDie.result))))
+			if(ofType && SFXFormulaMatcher._matchResult(sfx.onResult, dsnDie.result, dsnDie.type, false))
 				return true;
 		}
 
-		if(dsnDie.options.sfx && dsnDie.options.sfx.id == sfx.diceType && (anyResult || sfx.onResult.includes(dsnDie.options.sfx.result.toString())))
+		//an id that was never given to addSFXTrigger is read as a type, and still matches the sfx option of a term
+		const forced = dsnDie.options.sfx;
+		if(forced?.id != null && (selection.trigger == forced.id || (selection.types !== "all" && selection.types.has(forced.id))) && (sfx.onResult.includes("*") || sfx.onResult.includes(forced.result.toString())))
 			return true;
 
 		return false;
+	}
+
+	static _matchResult(onResult, result, type, composite) {
+		if(onResult.includes("*") || onResult.includes(String(result)))
+			return true;
+		const max = onResult.includes("max"), min = onResult.includes("min");
+		if(!max && !min)
+			return false;
+		const values = game.dice3d?.DiceFactory?.get(type)?.values;
+		if(!values?.length)
+			return false;
+		return (max && result == Math.max(...values)) || (min && result == (composite ? 1 : Math.min(...values)));
 	}
 
 	static match(formula, context) {
@@ -416,7 +448,7 @@ export class SFXFormulaMatcher {
 		});
 
 		if (parsed.operator && parsed.values) {
-			if (!SFXFormulaMatcher._compare(matching.length, parsed.operator, parsed.values)) return [];
+			if (!SFXFormulaMatcher._compare(SFXFormulaMatcher._countDice(matching), parsed.operator, parsed.values)) return [];
 		}
 		return matching;
 	}
@@ -439,6 +471,10 @@ export class SFXFormulaMatcher {
 
 			return true;
 		});
+	}
+
+	static _countDice(dice) {
+		return dice.filter(d => !d.compositeType || d.type === d.compositeType).length;
 	}
 
 	static _groupByTerm(dice) {
@@ -478,7 +514,7 @@ export class SFXFormulaMatcher {
 				return SFXFormulaMatcher._compare(result, inner.operator, inner.values, { max: d.termFaces, min: 1 });
 			});
 
-			if (!SFXFormulaMatcher._compare(passes.length, parsed.operator, parsed.values)) continue;
+			if (!SFXFormulaMatcher._compare(SFXFormulaMatcher._countDice(passes), parsed.operator, parsed.values)) continue;
 
 			for (const d of passes) matched.push(d);
 		}

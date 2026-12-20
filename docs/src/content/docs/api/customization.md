@@ -422,6 +422,8 @@ r.options.appearance = { colorset: 'fire' };
 r.toMessage();
 ```
 
+An appearance set on a roll replaces the Dice Library die that the player uses for this type of die.
+
 ### Specifying a custom appearance
 This is useful if you do not wish to register a new colorset or if you have too many possible variations. You can set or omit any of the following parameters.
 

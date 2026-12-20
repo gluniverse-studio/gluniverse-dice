@@ -9,6 +9,7 @@ import { CompanionLink } from './CompanionLink.js';
 import { RollRules } from './throw/RollRules.js';
 import { DiceFulfillment } from './throw/DiceFulfillment.js';
 import { Utils } from './Utils.js';
+import { DiceColors } from './engine/DiceColors.js';
 import { CustomDiceTerms } from './engine/CustomDiceTerms.js';
 import { DiceLibrary } from './engine/DiceLibrary.js';
 
@@ -410,6 +411,8 @@ Hooks.once('init', () => {
         editor: false,
         fonts: [{ urls: ["modules/dice-so-nice/fonts/foundryvtt.woff2"] }]
     };
+    for (const [family, file] of Object.entries(DiceColors.FONTS))
+        CONFIG.fontDefinitions[family] = { editor: false, fonts: [{ urls: [`modules/dice-so-nice/fonts/${file}`] }] };
 
     //delete key removes selected persistent dice
     if (game.settings.get("dice-so-nice", "persistentDice")) {
@@ -518,7 +521,6 @@ const shouldInterceptMessage = (chatMessage, options = {dsnCountAddedRoll: 0, ds
     if (willTrigger3DRoll && chatMessage.isRoll && game.settings.get("dice-so-nice", "disabledForManualRolls")) {
         const fulfillmentMethods = CONFIG.Dice.fulfillment?.methods ?? {};
         const rollsWithDice = chatMessage.rolls.slice(options.dsnIndexAddedRoll).filter(roll => roll.dice.length > 0);
-        //our own method is interactive too, but its dice are still thrown on the other screens
         const allInteractive = rollsWithDice.length > 0 && rollsWithDice.every(roll =>
             roll.dice.every(term => term.method !== DiceFulfillment.METHOD && fulfillmentMethods[term.method]?.interactive === true)
         );

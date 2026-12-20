@@ -109,7 +109,7 @@ export class InputHandler {
 	findHoveredDie() {
 		const persistentDiceList = this.persistentDiceManager.persistentDiceList;
 		const persistentThrowPlaying = persistentDiceList.some(d => d.persistentThrow);
-		const anyReplayActive = this.throwEngine.running || this.throwEngine.holding || persistentThrowPlaying;
+		const anyReplayActive = this.throwEngine.running || persistentThrowPlaying;
 		const canInteractPersistent = this._isVisible && !this.mouse.constraintDown && !anyReplayActive && persistentDiceList.length > 0;
 		if ((this._isVisible && !anyReplayActive && !this.mouse.constraintDown) || canInteractPersistent) {
 			this.diceScene.raycaster.setFromCamera(this.mouse.pos, this.diceScene.camera);
@@ -403,7 +403,7 @@ export class InputHandler {
 
 			//detect if a replay is active (throw-during-replay path)
 			const persistentThrowPlaying = this.persistentDiceManager.persistentDiceList.some(d => d.persistentThrow);
-			const anyReplayActive = this.throwEngine.running || this.throwEngine.holding || persistentThrowPlaying;
+			const anyReplayActive = this.throwEngine.running || persistentThrowPlaying;
 
 			if (heldDice.length > 0 && throwVelocity && anyReplayActive) {
 				//pending throw: keep preRollRates, move to pendingThrowDice, queue for later

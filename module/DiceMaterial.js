@@ -14,6 +14,12 @@ export class DiceMaterial extends DiceSettings {
         return true;
     }
 
+    static reactingOn(dicemesh) {
+        const userData = dicemesh.material?.userData;
+        const material = this.materials.get(userData?.registeredMaterial);
+        return material?.reactions.length && userData.materialData?.materialSettings?.reactions !== false ? material : null;
+    }
+
     /**
      * Creates a new material that players can pick for their dice.
      * Register it with game.dice3d.addMaterial
@@ -31,10 +37,12 @@ export class DiceMaterial extends DiceSettings {
         this._fallback = "plastic";
         this._translucent = false;
         this._animated = false;
+        this._glow = false;
         this._trayDesign = false;
         this._impactSounds = null;
         this._weight = 1;
         this._uniforms = new Map();
+        this._reactions = [];
 
         this._registeredProcessMaterialCallbacks = [];
         this._registeredBeforeShaderCompileCallbacks = [];
@@ -68,6 +76,10 @@ export class DiceMaterial extends DiceSettings {
         return this._animated;
     }
 
+    get glow() {
+        return this._glow;
+    }
+
     get trayDesign() {
         return this._trayDesign;
     }
@@ -78,6 +90,10 @@ export class DiceMaterial extends DiceSettings {
 
     get weight() {
         return this._weight;
+    }
+
+    get reactions() {
+        return this._reactions;
     }
 
     /**
@@ -123,6 +139,22 @@ export class DiceMaterial extends DiceSettings {
      */
     setAnimated(animated = true) {
         this._animated = animated;
+        return this;
+    }
+
+    /**
+     * Tell Dice So Nice that the shader of this material glows.
+     * What your shader adds to the vec3 diceGlow then goes to the glow pass, in that color, when the player has Glowing Lights.
+     * Players get a "Glow" checkbox in the settings of the material to disable it.
+     * @param {boolean} [glow=true]
+     * @return {DiceMaterial} this material, for chaining
+     */
+    setGlow(glow = true) {
+        if (glow && !this._glow)
+            this.addSettingBoolean({ id: "glow", name: "DICESONICE.MaterialGlow", defaultValue: true, uniform: "dsnMaterialGlow" });
+        else if (!glow)
+            this._settings = this._settings.filter(setting => setting.uniform !== "dsnMaterialGlow");
+        this._glow = glow;
         return this;
     }
 
@@ -173,6 +205,24 @@ export class DiceMaterial extends DiceSettings {
     }
 
     /**
+     * Add a reaction of this material to the roll: a special effect that plays on the dice of this material when the formula matches, like a line of the player's special effects.
+     * It is not in the list of special effects. Players get a "Material special effects" checkbox in the settings of the material to disable them.
+     * Call it before game.dice3d.addMaterial.
+     * @param {Object} reaction
+     * @param {string} reaction.formula - an advanced formula of the special effects, ex: "d* == max"
+     * @param {typeof DiceSFX} reaction.specialEffect - your DiceSFX class, with a static id
+     * @param {string} [reaction.moment="result"] - "result" (once the die has finished rolling), "throw" or "collide"
+     * @param {Object} [reaction.options={}] - the options your effect gets
+     * @return {DiceMaterial} this material, for chaining
+     */
+    addReaction({ formula, specialEffect, moment = "result", options = {} }) {
+        if (!this._reactions.length)
+            this.addSettingBoolean({ id: "reactions", name: "DICESONICE.MaterialReactions", defaultValue: true });
+        this._reactions.push({ formula, specialEffect, moment, options });
+        return this;
+    }
+
+    /**
      * Registers a callback called with (diceType, material, appearance) when the three.js material is created, before the dice system callbacks.
      * /!\ Called once per cached material, not once per die: dice with the same type and appearance share it. Don't keep per-die data on it /!\
      * Careful, the arguments are not in the same order as in registerBeforeShaderCompileCallback.
@@ -200,6 +250,8 @@ export class DiceMaterial extends DiceSettings {
         material.userData.appearance = appearance;
         if (this._animated)
             material.userData.animated = true;
+        if (this._glow && material.userData.materialData?.materialSettings?.glow !== false)
+            material.userData.glow = true;
     }
 
     _beforeShaderCompile(shader, material) {

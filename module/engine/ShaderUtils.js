@@ -184,17 +184,20 @@ export class ShaderUtils {
 
 	static selectiveBloomShaderFragment(shader) {
 		shader.uniforms.globalBloom = game.dice3d.uniforms.globalBloom;
+		const glowSetting = !!shader.uniforms.dsnMaterialGlow;
 		shader.fragmentShader = /* glsl */`
 			uniform float globalBloom;
+			${glowSetting ? "uniform float dsnMaterialGlow;" : ""}
 			${shader.fragmentShader}
 		`.replace(
 			/* glsl */`#include <dithering_fragment>`,
 			/* glsl */`#include <dithering_fragment>
 			if (globalBloom > 0.5) {
+				${!glowSetting ? "" : shader.fragmentShader.includes("dsnLabelGlow") ? "diceGlow = mix( dsnLabelGlow, diceGlow, dsnMaterialGlow );" : "diceGlow *= dsnMaterialGlow;"}
 				#ifdef USE_EMISSIVEMAP
-					gl_FragColor.rgb = emissiveColor.rgb * emissive * ( totalEmissiveRadiance - diceLabelLight ) + diceGlowFeed;
+					gl_FragColor.rgb = emissiveColor.rgb * emissive * ( totalEmissiveRadiance - diceLabelLight ) + diceGlow;
 				#else
-					gl_FragColor.rgb = diceGlowFeed;
+					gl_FragColor.rgb = diceGlow;
 				#endif
 			}
 		`
@@ -407,6 +410,11 @@ export class ShaderUtils {
 					uniform vec4 dsnLabelOutlineCorners;
 				#endif`;
 		}
+		const size = /* glsl */`
+			uniform float dsnDieSize;
+			float diceSize() {
+				return dsnDieSize;
+			}`;
 		shader.vertexShader = /* glsl */`
 			#if defined( DSN_INK ) || defined( DSN_LABEL_OUTLINE_CORNERS )
 				varying vec3 vDsnInkPosition;
@@ -415,6 +423,7 @@ export class ShaderUtils {
 				attribute float dsnFaceKey;
 				flat varying float vDsnFaceKey;
 			#endif
+			${size}
 			${shader.vertexShader}
 		`.replace(
 			/* glsl */`#include <begin_vertex>`,
@@ -438,9 +447,15 @@ export class ShaderUtils {
 			#endif
 			float diceLabel();
 			float diceLabelOutline();
+			bool diceGlowPass();
+			vec3 diceGlow = vec3( 0.0 );
+			${size}
 			${shader.fragmentShader}
 		`.replace(/* glsl */`void main() {`, /* glsl */`float diceLabel() {
 				return ${field ? `${field} * 2.0 - 1.0` : "-1.0"};
+			}
+			bool diceGlowPass() {
+				return ${shader.uniforms.globalBloom ? "globalBloom > 0.5" : "false"};
 			}
 			#if defined( DSN_INK_CORNERS ) || defined( DSN_LABEL_OUTLINE_CORNERS )
 				//the corners of the d4 that show 1, 2, 3 and 4: a label is drawn by the corner of its value
@@ -485,7 +500,7 @@ export class ShaderUtils {
 			${shader.fragmentShader}
 		`.replace(/* glsl */`#include <emissivemap_fragment>`, /* glsl */`#include <emissivemap_fragment>
 			vec3 diceLabelLight = vec3( 0.0 );
-			vec3 diceGlowFeed = vec3( 0.0 );
+			vec3 dsnLabelGlow = vec3( 0.0 );
 			#ifdef DSN_INK_GLOW
 			{
 				//the numbers glow in their color at full brightness, so a dark red glows as much as a light one. A grey has no color: it glows as bright as it is, black not at all
@@ -494,7 +509,7 @@ export class ShaderUtils {
 				vec3 hue = top > 1e-4 ? mix( diffuseColor.rgb, diffuseColor.rgb / top, ( top - low ) / top ) : vec3( 0.0 );
 				float glow = dsnInkWeight * dsnInkValue.glow * dsnInkSlot.y;
 				diceLabelLight += ${ShaderUtils.LABEL_GLOW.toFixed(3)} * glow * hue;
-				diceGlowFeed += diceLabelGlow * glow * hue;
+				dsnLabelGlow += diceLabelGlow * glow * hue;
 			}
 			#endif
 			if ( diceBright > 0.0 ) {
@@ -502,8 +517,9 @@ export class ShaderUtils {
 				float edge = max( fwidth( label ), 0.02 );
 				float numbers = smoothstep( - edge, edge, label );
 				diceLabelLight += 0.8 * diceBright * mix( saturate( 1.0 + label ), 1.0, numbers );
-				diceGlowFeed += vec3( 0.6 * diceBright * numbers );
+				dsnLabelGlow += vec3( 0.6 * diceBright * numbers );
 			}
+			diceGlow += dsnLabelGlow;
 			//the glow pass keeps the emissive of the die apart, what a package adds to it later included
 			totalEmissiveRadiance += diceLabelLight;`);
 	}

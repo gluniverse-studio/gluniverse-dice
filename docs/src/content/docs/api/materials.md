@@ -97,25 +97,31 @@ import { DiceMaterial } from '../dice-so-nice/api.js';
 Hooks.once('diceSoNiceReady', (dice3d) => {
     const ember = new DiceMaterial('my-module.ember', 'Ember')
         .setBase('standard', { metalness: 0, roughness: 0.6 });
-    ember.addSettingRange({ id: 'glow', name: 'Glow', defaultValue: 0.5, min: 0, max: 1, step: 0.1, uniform: 'emberGlow' });
+    ember.addSettingRange({ id: 'heat', name: 'Heat', defaultValue: 0.5, min: 0, max: 1, step: 0.1, uniform: 'emberHeat' });
 
     ember.registerBeforeShaderCompileCallback((shader) => {
         shader.fragmentShader = shader.fragmentShader
-            .replace('#include <common>', '#include <common>\nuniform float emberGlow;')
-            .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.0, 0.35, 0.0) * emberGlow;');
+            .replace('#include <common>', '#include <common>\nuniform float emberHeat;')
+            .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.0, 0.35, 0.0) * emberHeat;');
     });
 
     dice3d.addMaterial(ember);
 });
 ```
 
+`totalEmissiveRadiance` makes the surface of the die brighter. For a glow around the die when the player has **Glowing Lights** on, call `setGlow()` on your material and add the color to `diceGlow` in your shader, see [Glow](/foundryvtt-dice-so-nice/api/shaders/#glow). Players then get a **Glow** checkbox in the settings of your material, to disable it.
+
+You can find the background color of a die in `material.userData.materialData.background`. When using a theme with multiple randomized backgrounds, `appearance.background` contains the whole list.
+
 :::note
-Use a uniform for your settings when you can, like `emberGlow` above. If you write the value directly in the shader source, a new shader program is compiled for each different value.
+Use a uniform for your settings when you can, like `emberHeat` above. If you write the value directly in the shader source, a new shader program is compiled for each different value.
 :::
 
 :::caution
 Dice with the same type and appearance share one three.js material. The process callback is called once for all of them, not once per die, so don't keep per-die data on the material. To change one die only, see [Values for each die](#values-for-each-die).
 :::
+
+If your process callback sets `depthWrite` to `false`, the dice of your material cast no shadow.
 
 ## Values for each die
 
@@ -152,6 +158,50 @@ Note 1: Change the values of the copy, not its shader. Adding or removing a map,
 Note 2: Set the value of a look in your process callback, not in your shader callback: the shader callback is called again for the copy of a die, and it would overwrite the value of the die.
 
 Note 3: A die with its own material no longer follows what you change later on the material of its look. What you change on it stays: the Bright and Dark effects start from the values of the die and put them back when they end, and its fade starts from its opacity. On a 3D model die, each material of the model gets its own copy, and the one returned is the material of its glow part, or of its first mesh. That part gets a copy of its own: a change on it doesn't show on the other meshes of the model.
+
+## Material-specific special effects
+
+A material can react to a roll with a custom [special effect](/foundryvtt-dice-so-nice/api/sfx/#add-a-new-type-of-special-effect) of your own. This is useful when you want to craft a special effect that can only be compatible with some materials. Add it with `addReaction`, before `dice3d.addMaterial`. Here the Ember dice of the example above flare when they roll their highest result, without the hook:
+
+```javascript
+import { DiceMaterial, DiceSFX } from '../dice-so-nice/api.js';
+
+class MyEmberFlare extends DiceSFX {
+    static id = 'MyEmberFlare';
+
+    async play() {
+        this.flare = this.dicemesh.die.isolateMaterial().userData.uniforms.flare;
+        this.flare.value = 1;
+    }
+
+    // the flare fades out in about a second
+    render() {
+        this.flare.value = Math.max(0, this.flare.value - 1 / 60);
+        if (this.flare.value === 0) this.destroyed = true;
+    }
+}
+
+Hooks.once('diceSoNiceReady', (dice3d) => {
+    const ember = new DiceMaterial('my-module.ember', 'Ember')
+        .setBase('standard', { metalness: 0, roughness: 0.7 })
+        .addUniform('flare', 0)
+        .addReaction({ formula: 'd* == max', specialEffect: MyEmberFlare });
+    // the same shader callback as above
+    dice3d.addMaterial(ember);
+});
+```
+
+A reaction has the same fields as an advanced line of special effects:
+- **formula** is an [advanced formula](/foundryvtt-dice-so-nice/guide/special-effects/#advanced-triggers-formulas), like `d* == max` or `d20 == 1`
+- **specialEffect** is your `DiceSFX` class itself, not its id
+- (Optional) **moment** is `"result"` (the default), `"throw"` or `"collide"`, see [Setting the moments of your effect](/foundryvtt-dice-so-nice/api/sfx/#setting-the-moments-of-your-effect)
+- (Optional) **options** are the options your effect gets
+
+Keep in mind that:
+- Your class needs its own static `id`, because reactions and special effects share the same ids. It is not added to the list of special effects of the players.
+- Players get a **Material special effects** checkbox in the settings of your material, to disable them.
+- The reactions of the dice of other players play when **Show other players' special effects** is on, like their special effects.
+- A die that shows the [fallback](#fallback) of your material has no reactions.
 
 ## Impact sounds
 

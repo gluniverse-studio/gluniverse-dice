@@ -764,6 +764,54 @@ export const COLORSETS = {
 		texture: 'none',
 		material: 'frosted'
 	},
+	'pocket_galaxy': {
+		name: 'pocket_galaxy',
+		description: 'DICESONICE.ColorPocketGalaxy',
+		category: 'DICESONICE.AcquiredTaste',
+		foreground: '#f4f0ff',
+		background: '#0c0818',
+		outline: '#0c0818',
+		edge: '#0c0818',
+		texture: 'none',
+		material: 'pocket_galaxy'
+	},
+	'gilded_portoro': {
+		name: 'gilded_portoro',
+		description: 'DICESONICE.ColorGildedPortoro',
+		category: 'DICESONICE.AcquiredTaste',
+		foreground: '#f1cf7a',
+		background: '#100f0d',
+		outline: '#0b0a09',
+		edge: '#100f0d',
+		texture: 'none',
+		material: 'portoro',
+		labelInk: 'metal'
+	},
+	'starwell': {
+		name: 'starwell',
+		description: 'DICESONICE.ColorStarwell',
+		category: 'DICESONICE.AcquiredTaste',
+		foreground: '#c9c1b2',
+		background: '#d9d4ca',
+		outline: 'none',
+		edge: '#c7c0b3',
+		texture: 'none',
+		material: 'pristine',
+		labelInk: 'starwell',
+		font: 'Inter Black',
+		fontScale: { d3: 1.5, d4: 0.9, d5: 1.15, d6: 1.5, d7: 0.8, d8: 1.25, d10: 1.15, d12: 1.25, d14: 0.6, d16: 0.6, d20: 0.9, d100: 0.75 }
+	},
+	'watchers_eye': {
+		name: 'watchers_eye',
+		description: 'DICESONICE.ColorWatchersEye',
+		category: 'DICESONICE.AcquiredTaste',
+		foreground: '#e9dcc0',
+		background: '#5a2a4a',
+		outline: '#140810',
+		edge: '#5a2a4a',
+		texture: 'none',
+		material: 'watcher'
+	},
 	'royal_velvet': {
 		name: 'royal_velvet',
 		description: 'DICESONICE.ColorRoyalVelvet',
@@ -774,6 +822,52 @@ export const COLORSETS = {
 		edge: '#6b1a6e',
 		texture: 'none',
 		material: 'velvet'
+	},
+	'black_opal': {
+		name: 'black_opal',
+		description: 'DICESONICE.ColorBlackOpal',
+		category: 'DICESONICE.AcquiredTaste',
+		foreground: '#f2efe6',
+		background: '#14181f',
+		outline: '#000000',
+		edge: '#14181f',
+		texture: 'none',
+		material: 'opal'
+	},
+	'pocket_nebula': {
+		name: 'pocket_nebula',
+		description: 'DICESONICE.ColorPocketNebula',
+		category: 'DICESONICE.AcquiredTaste',
+		foreground: '#f4ecff',
+		background: '#1c1440',
+		outline: '#05030c',
+		edge: '#1c1440',
+		texture: 'none',
+		material: 'pocket_nebula'
+	},
+	'druzy_amethyst': {
+		name: 'druzy_amethyst',
+		description: 'DICESONICE.ColorDruzyAmethyst',
+		category: 'DICESONICE.AcquiredTaste',
+		foreground: '#f4f0ff',
+		background: '#9a5fd6',
+		outline: '#1e0b33',
+		outlineWidth: 2,
+		edge: '#9a5fd6',
+		texture: 'none',
+		material: 'druzy',
+		labelInk: 'metal'
+	},
+	'netrunner': {
+		name: 'netrunner',
+		description: 'DICESONICE.ColorNetrunner',
+		category: 'DICESONICE.AcquiredTaste',
+		foreground: '#ffffff',
+		background: '#1ef0dc',
+		outline: '#002a28',
+		edge: '#1ef0dc',
+		texture: 'none',
+		material: 'hologram'
 	},
 	'custom': {
 		name: 'custom',
@@ -1061,6 +1155,16 @@ export class DiceColors {
 		return colorset.labelInk ?? (colorset.emissiveLabels ? "glowing" : null);
 	}
 
+	//Foundry only lists the fonts of its text editor. These files have no accented letters, so we offer them for the dice only
+	static FONTS = { "Inter Black": "inter-black.woff2", "Ma Shan Zheng": "ma-shan-zheng.woff2" };
+
+	static fontChoices() {
+		const choices = foundry.applications.settings.menus.FontConfig.getAvailableFontChoices();
+		for (const family of Object.keys(DiceColors.FONTS))
+			choices[family] ??= family;
+		return choices;
+	}
+
 	//the ink the numbers of a material already look like. A die without an ink has this one
 	static MATERIAL_INKS = { metal: "metal" };
 
@@ -1091,7 +1195,7 @@ export class DiceColors {
 		copy.material = material;
 		//initColorSets gives Arial to every theme without a font
 		const font = ["custom", "Arial"].includes(colorset.font) ? "" : (colorset.font ?? "");
-		if (font && !(font in foundry.applications.settings.menus.FontConfig.getAvailableFontChoices())) return null;
+		if (font && !(font in DiceColors.fontChoices())) return null;
 		copy.font = font;
 		const ink = DiceColors.themeInk(colorset) ?? "";
 		if (ink && !DiceLabelInk.inks.has(ink)) return null;

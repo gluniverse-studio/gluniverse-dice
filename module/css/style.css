@@ -484,12 +484,12 @@
 }
 
 .dice-so-nice .sfx-col-moment {
-    flex: 0 0 120px;
+    flex: 0 0 150px;
     min-width: 0;
 }
 
 .dice-so-nice .sfx-col-effect {
-    flex: 0 0 170px;
+    flex: 0 0 196px;
     min-width: 0;
 }
 
@@ -531,7 +531,17 @@
     color: var(--color-text-subtle);
 }
 
-.dice-so-nice .sfx-summary .sfx-col-dice :is(strong, code, .sfx-summary-value, .sfx-summary-role) {
+.dice-so-nice .sfx-summary .sfx-col-dice :is(strong, code, .sfx-summary-value) {
+    color: var(--color-text-primary);
+}
+
+.dice-so-nice .sfx-summary em {
+    color: var(--color-text-subtle);
+}
+
+.dice-so-nice :is(.sfx-summary, .dsn-sfx-pack-row) .sfx-summary-global {
+    margin-right: 6px;
+    font-size: 12px;
     color: var(--color-text-primary);
 }
 
@@ -550,14 +560,6 @@
     color: #cc3333;
 }
 
-.dice-so-nice .sfx-summary-role {
-    border: 1px solid var(--color-fieldset-border);
-    border-radius: 4px;
-    padding: 0 5px;
-    font-size: 12px;
-    white-space: nowrap;
-}
-
 .dice-so-nice .sfx-editor {
     display: none;
 }
@@ -571,12 +573,8 @@
 
 .theme-light .dice-so-nice .sfx-line.open,
 .dice-so-nice.theme-light .sfx-line.open {
-    background: rgba(0, 0, 0, 0.05);
-}
-
-.theme-light .dice-so-nice :is(.sfx-line.open, .sfx-summary-role),
-.dice-so-nice.theme-light :is(.sfx-line.open, .sfx-summary-role) {
     border-color: #999;
+    background: rgba(0, 0, 0, 0.05);
 }
 
 .dice-so-nice .sfx-line.open .sfx-summary {
@@ -609,9 +607,204 @@
     display: flex;
 }
 
-.dice-so-nice .sfx-editor .sfx-result,
-.dice-so-nice .sfx-editor .sfx-formula-container {
+.dice-so-nice .sfx-editor :is(.sfx-dicetype, .sfx-result, .sfx-formula-container) {
     grid-column: 2 / 5;
+}
+
+/* the moment of an effect that does not let the player pick it */
+.dice-so-nice .sfx-moment-text {
+    display: flex;
+    align-items: center;
+    min-height: var(--input-height);
+    color: var(--color-text-subtle);
+}
+
+.dice-so-nice .sfx-editor .sfx-label-empty {
+    visibility: hidden;
+}
+
+/* the dice selector: its field, then the list it opens under or above it */
+.dice-so-nice .dsn-picker-button.dsn-dice-button {
+    padding: 0 8px;
+}
+
+.dice-so-nice .sfx-editor .dsn-dice-button {
+    width: 100%;
+}
+
+.dice-so-nice .dsn-dice-button > i {
+    font-size: var(--font-size-12);
+}
+
+.dice-so-nice .dsn-dice-button .dsn-dice-none {
+    font-style: italic;
+    color: var(--color-text-subtle);
+}
+
+.dice-so-nice .dsn-dice-button[aria-expanded="true"] {
+    --button-border-color: var(--color-light-5);
+}
+
+.dice-so-nice .dsn-dice-panel {
+    position: absolute;
+    z-index: 20;
+    overflow-y: auto;
+    padding-bottom: 4px;
+    border: 1px solid var(--content-link-border-color);
+    border-radius: 4px;
+    background: var(--table-header-bg-color);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+    font-size: var(--font-size-12);
+    color: var(--color-text-primary);
+    outline: none;
+}
+
+/* the color of a table head is see-through in the light theme */
+.theme-light .dice-so-nice:not(.theme-dark) .dsn-dice-panel,
+.dice-so-nice.theme-light .dsn-dice-panel,
+.theme-light .ss-content.dsn-sfx-results {
+    background: url("../../../ui/parchment.jpg") repeat;
+}
+
+.dice-so-nice .dsn-dice-panel [hidden] {
+    display: none;
+}
+
+.dice-so-nice .dsn-dice-panel .dsn-dice-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 8px;
+    border-top: 1px solid var(--color-cool-4);
+}
+
+.dice-so-nice .dsn-dice-panel > .dsn-dice-head:first-child {
+    border-top: none;
+}
+
+.dice-so-nice .dsn-dice-panel :is(.dsn-dice-title, .dsn-dice-action) {
+    flex: none;
+    width: auto;
+    height: auto;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border: none;
+    background: none;
+    font-size: var(--font-size-12);
+    line-height: normal;
+}
+
+.dice-so-nice .dsn-dice-panel .dsn-dice-title {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 6px;
+    font-weight: bold;
+    color: var(--color-form-label);
+    text-align: left;
+}
+
+.dice-so-nice .dsn-dice-panel .dsn-dice-action {
+    color: var(--color-text-accent);
+}
+
+/* the name of the roles covers its row, so the whole folded row opens them */
+.dice-so-nice .dsn-dice-panel .dsn-dice-head:has(> .dsn-dice-fold) {
+    padding: 0 8px 0 0;
+}
+
+.dice-so-nice .dsn-dice-panel .dsn-dice-fold {
+    align-self: stretch;
+    padding: 4px 8px;
+    border-radius: 0;
+}
+
+.dice-so-nice .dsn-dice-panel .dsn-dice-head.dsn-dice-folded {
+    padding-right: 0;
+}
+
+.dice-so-nice .dsn-dice-panel .dsn-dice-folded .dsn-dice-fold {
+    padding: 5px 8px;
+}
+
+.dice-so-nice .dsn-dice-panel .dsn-dice-folded:hover {
+    background: var(--table-row-color-highlight);
+}
+
+.dice-so-nice .dsn-dice-panel .dsn-dice-fold-value {
+    margin-left: auto;
+    font-weight: normal;
+    color: var(--color-text-primary);
+}
+
+.dice-so-nice .dsn-dice-panel .dsn-dice-head:not(.dsn-dice-folded) .dsn-dice-fold-value {
+    display: none;
+}
+
+.dice-so-nice .dsn-dice-panel .dsn-dice-chevron {
+    flex: none;
+    width: 10px;
+    font-size: 10px;
+    color: var(--color-text-subtle);
+}
+
+.dice-so-nice .dsn-dice-panel .dsn-dice-folded .dsn-dice-chevron {
+    transform: rotate(-90deg);
+}
+
+.dice-so-nice .dsn-dice-panel :is(.dsn-dice-title, .dsn-dice-action):focus {
+    outline: none;
+    box-shadow: none;
+}
+
+.dice-so-nice .dsn-dice-panel :is(.dsn-dice-title, .dsn-dice-action):focus-visible {
+    outline: 2px solid var(--button-focus-outline-color, var(--color-warm-2));
+    outline-offset: -2px;
+}
+
+.dice-so-nice .dsn-dice-panel .dsn-dice-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0 2px;
+    padding: 0 4px 4px;
+}
+
+.dice-so-nice .dsn-dice-panel .dsn-dice-triggers {
+    padding: 0 4px 2px;
+}
+
+.dice-so-nice .dsn-dice-panel .dsn-dice-choice {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 3px 6px;
+    border-radius: 3px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+}
+
+.dice-so-nice .dsn-dice-panel .dsn-dice-choice:hover {
+    background: var(--table-row-color-highlight);
+}
+
+.dice-so-nice .dsn-dice-panel .dsn-dice-inactive .dsn-dice-choice {
+    opacity: 0.4;
+}
+
+/* the ticks of the dice and of the result list: an empty square has to show on the color of the list */
+.dice-so-nice .dsn-dice-panel .dsn-dice-choice input {
+    --checkbox-size: 13px;
+    --checkbox-background-color: var(--color-text-subtle);
+    flex: none;
+    margin: 0;
+}
+
+.dice-so-nice .dsn-dice-panel .dsn-dice-choice input:not(:checked)::before {
+    font-weight: 400;
 }
 
 .dice-so-nice .sfx-editor-actions {
@@ -673,6 +866,234 @@
 
 .dice-so-nice .sfx-formula-error-icon.warning {
     color: #d99a1e;
+}
+
+/* the two parts of the special effects tab: the packs, then the player's own lines */
+.dice-so-nice .dsn-sfx-section {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.dice-so-nice .dsn-sfx-section > .dsn-appearance-title {
+    min-height: 26px;
+}
+
+.dice-so-nice .dsn-sfx-section > .sfxs-list {
+    margin-top: 0;
+}
+
+.dice-so-nice hr.dsn-sfx-split {
+    margin: 12px 0 8px;
+}
+
+.dice-so-nice .dsn-sfx-pack-add {
+    display: flex;
+    margin-bottom: 2px;
+}
+
+.dice-so-nice .dsn-sfx-pack-add .dsn-picker-button {
+    flex: 1;
+}
+
+.dice-so-nice .dsn-sfx-packs {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.dice-so-nice .dsn-sfx-packs:not(:has(> *)) {
+    display: none;
+}
+
+/* a pack that is on: it carries a check in the list and is not picked again */
+.dice-so-nice .dsn-sfx-pack-add .dsn-picker-tile:disabled {
+    --button-border-color: var(--color-warm-2);
+    --button-background-color: rgba(201, 89, 63, 0.15);
+    position: relative;
+    opacity: 1;
+}
+
+.dice-so-nice .dsn-sfx-pack-add .dsn-picker-tile:disabled::after {
+    content: "\f00c";
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--color-warm-2);
+    font-family: var(--font-awesome);
+    font-weight: 900;
+    font-size: 10px;
+    color: var(--color-text-emphatic);
+}
+
+.dice-so-nice .dsn-sfx-pack {
+    display: flex;
+    flex-direction: column;
+    border-bottom: 1px solid var(--color-cool-4);
+}
+
+.dice-so-nice .dsn-sfx-pack [hidden] {
+    display: none;
+}
+
+.dice-so-nice .dsn-sfx-pack-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 38px;
+    padding: 3px 0;
+    line-height: 20px;
+    cursor: pointer;
+    user-select: none;
+}
+
+.dice-so-nice .dsn-sfx-pack-row:hover {
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.theme-light .dice-so-nice .dsn-sfx-pack-row:hover,
+.dice-so-nice.theme-light .dsn-sfx-pack-row:hover {
+    background: rgba(0, 0, 0, 0.05);
+}
+
+.dice-so-nice .dsn-sfx-pack-row:focus-visible {
+    outline: 2px solid var(--button-focus-outline-color, var(--color-warm-2));
+    outline-offset: -2px;
+}
+
+.dice-so-nice .dsn-sfx-pack-chevron {
+    flex: none;
+    width: 12px;
+    font-size: 12px;
+    color: var(--color-text-subtle);
+    transition: transform 0.15s ease;
+}
+
+.dice-so-nice .dsn-sfx-pack:not(.open) .dsn-sfx-pack-chevron {
+    transform: rotate(-90deg);
+}
+
+.dice-so-nice .dsn-sfx-pack-name {
+    font-weight: bold;
+    color: var(--color-text-emphatic);
+}
+
+.dice-so-nice .dsn-sfx-pack-source {
+    color: var(--color-text-subtle);
+}
+
+.dice-so-nice .dsn-sfx-pack-customized {
+    margin-left: 4px;
+    font-size: var(--font-size-13);
+    color: var(--color-text-accent);
+    opacity: 0.75;
+}
+
+.dice-so-nice .dsn-sfx-pack-controls {
+    flex: none;
+    display: flex;
+    align-items: center;
+    margin-left: auto;
+}
+
+.dice-so-nice .dsn-sfx-pack:not(.open) .dsn-sfx-pack-body {
+    display: none;
+}
+
+/* the lines of a pack, in the columns of the player's list */
+.dice-so-nice .sfxs-list.dsn-sfx-pack-lines {
+    margin: 0;
+    border-top: 1px solid var(--color-cool-4);
+}
+
+/* 36 px inside its border, as a line of the player's list */
+.dice-so-nice .dsn-sfx-pack-lines .dsn-sfx-pack-line {
+    box-sizing: content-box;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 32px;
+    padding: 2px 0;
+    border-bottom-color: var(--color-cool-4);
+}
+
+.dice-so-nice .dsn-sfx-pack-lines .dsn-sfx-pack-line:last-child {
+    border-bottom: none;
+}
+
+.dice-so-nice .dsn-sfx-pack-line :is(.sfx-col-dice, .sfx-col-moment) {
+    color: var(--color-text-subtle);
+}
+
+.dice-so-nice .dsn-sfx-pack-line .sfx-col-dice {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+}
+
+.dice-so-nice .dsn-sfx-pack-line .sfx-col-dice :is(strong, code, .sfx-summary-value) {
+    color: var(--color-text-primary);
+}
+
+.dice-so-nice .dsn-sfx-pack-line code {
+    padding: 0;
+    border: none;
+    background: none;
+    font-family: monospace;
+    font-size: 13px;
+    white-space: pre;
+}
+
+.dice-so-nice .dsn-sfx-pack-line .sfx-controls input {
+    margin: 0;
+}
+
+/* a line its author wrote for some dice reads in the place of the dice cell */
+.dice-so-nice .dsn-sfx-pack-fixed {
+    flex: none;
+    min-width: 112px;
+    padding-left: 30px;
+}
+
+.dice-so-nice .dsn-sfx-pack-dice {
+    display: flex;
+}
+
+/* the cell grows when it names a role */
+.dice-so-nice .dsn-sfx-pack-line .dsn-dice-button {
+    flex: none;
+    width: auto;
+    min-width: 112px;
+    max-width: 230px;
+    height: 26px;
+    min-height: 26px;
+}
+
+/* a line turned off does not play. the dice list it opens is not dimmed with it */
+.dice-so-nice .dsn-sfx-pack-off :is(.sfx-col-moment, .sfx-col-effect),
+.dice-so-nice .dsn-sfx-pack-off .sfx-col-dice:not(:has(.dsn-dice-panel)) {
+    opacity: 0.45;
+}
+
+.dice-so-nice .dsn-sfx-pack-off .sfx-col-effect {
+    text-decoration: line-through;
+}
+
+.dice-so-nice .dsn-sfx-pack-body > .sfx-editor-actions {
+    padding: 6px 0 8px;
+    border-top: 1px solid var(--color-cool-4);
+}
+
+/* a material of the player's dice that plays effects of its own: its effects are turned off in its settings */
+.dice-so-nice .dsn-sfx-material-off .dsn-sfx-pack-row > :is(.dsn-picker-picture, .dsn-sfx-pack-name, .dsn-sfx-pack-source) {
+    opacity: 0.45;
 }
 
 .dice-so-nice .dice-more-theme {
@@ -951,14 +1372,6 @@
     cursor: default;
 }
 
-.dice-so-nice .tabAppearance a.system-control, .dice-so-nice .tabAppearance a.material-control, .dice-so-nice .tabAppearance a.ink-control, .dice-so-nice .tabAppearance a.library-control {
-    flex: 0;
-    background: rgba(0, 0, 0, 0.05);
-    border: 1px solid var(--color-border-light-tertiary);
-    border-radius: 3px;
-    padding: 4px;
-}
-
 /* picture lists: the select stays in the form, hidden, and a button shows its value */
 .dice-so-nice select.dsn-picker-select {
     flex: 0 0 0;
@@ -1036,6 +1449,12 @@
     height: 100%;
     object-fit: contain;
     border: none;
+}
+
+.dice-so-nice .dsn-picker-sheet {
+    width: 100%;
+    height: 100%;
+    background-repeat: no-repeat;
 }
 
 .dice-so-nice .dsn-picker-sign {
@@ -1320,12 +1739,12 @@
 }
 
 /************** DICE EDITOR ************/
-.dice-so-nice .library-control {
+.dice-so-nice a.library-control {
     cursor: pointer;
     font-size: 1.1em;
 }
 
-.dice-so-nice .library-control:hover {
+.dice-so-nice a.library-control:hover {
     color: var(--color-text-hyperlink);
 }
 
@@ -2219,7 +2638,8 @@
 }
 
 
-.dice-so-nice {
+.dice-so-nice,
+.ss-content.dsn-sfx-results {
     --ss-bg-color: var(--table-header-bg-color);
     --ss-font-color: var(--color-text-primary);
     --ss-border-color: var(--content-link-border-color);
@@ -2279,26 +2699,82 @@
     stroke: var(--color-text-emphatic);
 }
 
-.dice-so-nice .ss-content {
+.dice-so-nice .ss-main .ss-values .ss-placeholder {
+    padding: 0 6px;
+    font-style: italic;
+    color: var(--color-text-subtle);
+}
+
+/* the result list of a special effect line opens in the page, outside the window */
+.ss-content.dsn-sfx-results {
     border: 1px solid var(--content-link-border-color);
     border-radius: 4px;
     background: var(--table-header-bg-color);
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+    font-family: var(--font-body);
 }
 
-.dice-so-nice .ss-content .ss-list .ss-option {
+.ss-content.dsn-sfx-results .ss-list .ss-option {
+    gap: 8px;
     padding: 4px 8px;
     font-size: 12px;
     color: var(--color-text-primary);
 }
 
-.dice-so-nice .ss-content .ss-list .ss-option:hover {
-    background: var(--table-row-color-highlight);
+.ss-content.dsn-sfx-results .ss-list .ss-option::before {
+    content: "\f0c8";
+    flex: none;
+    width: 14px;
+    font-family: var(--font-awesome);
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--color-text-subtle);
 }
 
-.dice-so-nice .ss-content .ss-list .ss-option.ss-selected {
+.ss-content.dsn-sfx-results .ss-list .ss-option.ss-selected::before {
+    content: "\f14a";
+    font-weight: 900;
+    color: var(--color-text-accent);
+}
+
+.ss-content.dsn-sfx-results .ss-list .ss-option:hover:not(.ss-disabled) {
+    background: var(--table-row-color-highlight);
+    color: var(--color-text-emphatic);
+    border-left: none;
+}
+
+.ss-content.dsn-sfx-results .ss-list .ss-option:not(.ss-disabled).ss-selected {
     background: var(--table-row-color-even);
     color: var(--color-text-emphatic);
+}
+
+.ss-content.dsn-sfx-results .ss-list .ss-optgroup .ss-optgroup-label {
+    gap: 10px;
+    padding: 4px 8px;
+    border-top: 1px solid var(--color-cool-4);
+    font-size: 12px;
+}
+
+.ss-content.dsn-sfx-results .ss-list .ss-optgroup .ss-optgroup-label .ss-optgroup-label-text {
+    color: var(--color-form-label);
+}
+
+.ss-content.dsn-sfx-results .ss-list .ss-optgroup .ss-optgroup-label .ss-optgroup-actions .ss-selectall span {
+    padding: 0;
+    font-size: 12px;
+    color: var(--color-text-accent);
+}
+
+.ss-content.dsn-sfx-results .ss-list .ss-optgroup .ss-optgroup-label .ss-optgroup-actions .ss-selectall svg {
+    display: none;
+}
+
+.ss-content.dsn-sfx-results .ss-list .ss-optgroup .ss-option {
+    padding-left: 16px;
+}
+
+.ss-content.dsn-sfx-results .ss-list .dsn-sfx-split {
+    border-top: 1px solid var(--color-cool-4);
 }
 
 /* ------------------------- */

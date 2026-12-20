@@ -179,7 +179,7 @@ To add a type of setting, extend `DiceSystem`, `DiceMaterial` or `DiceLabelInk` 
 - (Optional) `activateSetting(setting, element)` adds your listeners. It is called once for each line, the first time the settings dialog shows it. `element` contains your field
 - (Optional) `settingUniform(setting, value)` returns the value sent with the `uniform` option: a number, a three.js `Color` or a `Vector`
 
-The field must be one form field (`input`, `select` or `textarea`) with the name of `input.name`, and its value a text, a number or a boolean.
+The field must be one form field (`input`, `select` or `textarea`) with the name of `input.name`, and its value a text, a number or a boolean. When your own code changes its value, fire a `change` event on it, as the browser does when the player edits it.
 
 In this example, an angle is typed in degrees and sent to the shader in radians. `withAngle` adds the type to any of the three classes, so `withAngle(DiceMaterial)` and `withAngle(DiceSystem)` work the same way.
 

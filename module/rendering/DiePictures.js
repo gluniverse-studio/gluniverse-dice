@@ -21,6 +21,7 @@ import { DiceMeshLibrary } from '../engine/DiceMeshLibrary.js';
 import { DiceLibrary } from '../engine/DiceLibrary.js';
 import { DiceColors, TEXTURELIST } from '../engine/DiceColors.js';
 import { DsnSettings } from '../settings/DsnSettings.js';
+import { TILE_SHEETS } from './TileSheets.js';
 
 export class DiePictures {
 
@@ -34,6 +35,7 @@ export class DiePictures {
 	static INK_LOOK = { ...DiePictures.NEUTRAL_LOOK, labelColor: "#d4af37", diceColor: "#1c1c1c", outlineColor: "none" };
 	static PACK_SIZE = 128;
 	static DROPPED = Symbol("dropped");
+	static _packageTiles = new Set();
 	//in degrees: the die turns by yaw around the vertical, tips toward the camera by tilt, then leans to the side by lean
 	static VIEWS = {
 		default: { elevation: 15, fov: 25, yaw: 30, tilt: 40 },
@@ -50,6 +52,8 @@ export class DiePictures {
 
 	static tileLook(field, value) {
 		if (field == "labelInk") return { ...DiePictures.INK_LOOK, labelInk: value };
+		if (field == "system") return { ...DiePictures.NEUTRAL_LOOK, system: value };
+		if (field == "colorset") return { system: "standard", colorset: value, texture: "none", material: "auto", font: "auto", labelInk: "auto" };
 		return { ...DiePictures.NEUTRAL_LOOK, material: field == "texture" ? "auto" : "plastic", [field]: value };
 	}
 
@@ -135,7 +139,20 @@ export class DiePictures {
 		return typeof picture == "string" ? picture : undefined;
 	}
 
+	static packageTile(kind, id) {
+		DiePictures._packageTiles.add(`${kind}|${id}`);
+	}
+
+	_sheetTile(kind, id) {
+		const sheet = TILE_SHEETS[kind];
+		const index = sheet ? sheet.ids.indexOf(id) : -1;
+		if (index < 0 || DiePictures._packageTiles.has(`${kind}|${id}`)) return null;
+		return { url: `modules/dice-so-nice/images/tiles/${kind}.webp`, column: index % sheet.columns, row: Math.floor(index / sheet.columns), columns: sheet.columns, rows: Math.ceil(sheet.ids.length / sheet.columns) };
+	}
+
 	tilePicture({ kind, id, look, wait = null }) {
+		const sheet = this._sheetTile(kind, id);
+		if (sheet) return { sheet };
 		const url = this.cachedTile(kind, id);
 		if (url) return { url };
 		return {

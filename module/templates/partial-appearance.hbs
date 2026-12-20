@@ -16,7 +16,7 @@
                 <select data-system data-dicetype="{{dicetype}}" name="appearance[{{dicetype}}][system]">
                     {{#if roleMode}}{{selectOptions systemList selected=appearance.system blank=inheritLabel}}{{else}}{{selectOptions systemList selected=appearance.system}}{{/if}}
                 </select>
-                <a class="system-control {{systemSettingsVisible}}" data-system-options title='{{localize "DICESONICE.Options"}}'><i class="fas fa-cog"></i></a>
+                <button type="button" class="icon fa-solid fa-gear system-control {{systemSettingsVisible}}" data-system-options data-tooltip="{{localize "DICESONICE.Options"}}" aria-label="{{localize "DICESONICE.Options"}}"></button>
             </div>
         </div>
 
@@ -34,7 +34,7 @@
                     </optgroup>
                     {{/each}}
                 </select>
-                <a class="library-control" data-library-manage data-dicetype="{{dicetype}}" title='{{localize "DICESONICE.diceLibrary"}}'><i class="fas fa-book"></i></a>
+                <button type="button" class="icon fa-solid fa-book library-control" data-library-manage data-dicetype="{{dicetype}}" data-tooltip="{{localize "DICESONICE.diceLibrary"}}" aria-label="{{localize "DICESONICE.diceLibrary"}}"></button>
             </div>
         </div>
         {{/if}}
@@ -47,6 +47,9 @@
                 <select data-colorset data-dicetype="{{dicetype}}" name="appearance[{{dicetype}}][colorset]">
                     {{#if roleMode}}{{selectOptions colorsetList selected=appearance.colorset localize=true blank=inheritLabel}}{{else}}{{selectOptions colorsetList selected=appearance.colorset localize=true}}{{/if}}
                 </select>
+                {{#unless roleMode}}
+                <button type="button" class="icon fa-solid fa-rotate-left" data-theme-values data-tooltip="{{localize "DICESONICE.ThemeValues"}}" aria-label="{{localize "DICESONICE.ThemeValues"}}"></button>
+                {{/unless}}
             </div>
         </div>
 
@@ -67,7 +70,7 @@
                 <select data-material data-dicetype="{{dicetype}}" name="appearance[{{dicetype}}][material]">
                     {{#if roleMode}}{{selectOptions materialList selected=appearance.material blank=inheritLabel}}{{else}}{{selectOptions materialList selected=appearance.material}}{{/if}}
                 </select>
-                <a class="material-control {{materialSettingsVisible}}" data-material-options title='{{localize "DICESONICE.Options"}}'><i class="fas fa-cog"></i></a>
+                <button type="button" class="icon fa-solid fa-gear material-control {{materialSettingsVisible}}" data-material-options data-tooltip="{{localize "DICESONICE.Options"}}" aria-label="{{localize "DICESONICE.Options"}}"></button>
             </div>
         </div>
 
@@ -107,7 +110,7 @@
                 <select data-labelInk data-dicetype="{{dicetype}}" name="appearance[{{dicetype}}][labelInk]">
                     {{#if roleMode}}{{selectOptions labelInkList selected=appearance.labelInk blank=inheritLabel}}{{else}}{{selectOptions labelInkList selected=appearance.labelInk}}{{/if}}
                 </select>
-                <a class="ink-control {{labelInkSettingsVisible}}" data-labelInk-options title='{{localize "DICESONICE.Options"}}'><i class="fas fa-cog"></i></a>
+                <button type="button" class="icon fa-solid fa-gear ink-control {{labelInkSettingsVisible}}" data-labelInk-options data-tooltip="{{localize "DICESONICE.Options"}}" aria-label="{{localize "DICESONICE.Options"}}"></button>
             </div>
         </div>
 

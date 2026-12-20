@@ -33,7 +33,8 @@ r.toMessage();
 - Give your effect a picture with `static picture = 'modules/my-module/images/my-effect.webp'` on its class: players see it when they pick the effect in their settings. A square picture of 128 px is enough.
 - What your effect adds to the scene glows with **Glowing Lights** when its material has `userData.glow` set, see [Making your effect glow](/foundryvtt-dice-so-nice/api/sfx/#making-your-effect-glow).
 - An effect can shake or tint all the dice with a class on `game.dice3d.canvas`, the element of the 3D layer, see [Shaking the dice](/foundryvtt-dice-so-nice/api/sfx/#shaking-the-dice).
-- A line can also play when the die is thrown or each time it hits something, see [Play an effect while a die rolls](/foundryvtt-dice-so-nice/api/quick/looks/effects-in-flight/).
+- An effect can also be played when the die is thrown or each time it hits something, see [Play an effect while a die rolls](/foundryvtt-dice-so-nice/api/quick/looks/effects-in-flight/).
+- If your package comes with multiple effects that go together, register a pack with `dice3d.addSFXPack`, see [Adding a pack of special effects](/foundryvtt-dice-so-nice/api/sfx/#adding-a-pack-of-special-effects).
 
 ## Full documentation
 

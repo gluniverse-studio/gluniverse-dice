@@ -3,11 +3,18 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 import { PlayAnimationBright } from './PlayAnimationBright.js';
 import { PlayAnimationDark } from './PlayAnimationDark.js';
+import { PlayAnimationDeflectorShield } from './PlayAnimationDeflectorShield.js';
 import { PlayAnimationImpact } from './PlayAnimationImpact.js';
 import { PlayAnimationOutline } from './PlayAnimationOutline.js';
+import { PlayAnimationParticleBurningSigil } from './PlayAnimationParticleBurningSigil.js';
+import { PlayAnimationParticleIonWake } from './PlayAnimationParticleIonWake.js';
+import { PlayAnimationParticleSixShots } from './PlayAnimationParticleSixShots.js';
 import { PlayAnimationParticleSparkles } from './PlayAnimationParticleSparkles.js';
 import { PlayAnimationParticleSpiral } from './PlayAnimationParticleSpiral.js';
+import { PlayAnimationParticleSupernova } from './PlayAnimationParticleSupernova.js';
 import { PlayAnimationParticleVortex } from './PlayAnimationParticleVortex.js';
+import { PlayAnimationParticleWisps } from './PlayAnimationParticleWisps.js';
+import { PlayAnimationTargetLock } from './PlayAnimationTargetLock.js';
 import { PlayAnimationThormund } from './PlayAnimationThormund.js';
 import { PlayConfettiStrength1 } from './PlayConfettiStrength1.js';
 import { PlayConfettiStrength2 } from './PlayConfettiStrength2.js';
@@ -31,6 +38,13 @@ export const DiceSFXManager = {
         "PlayAnimationParticleSpiral": PlayAnimationParticleSpiral,
         "PlayAnimationParticleSparkles": PlayAnimationParticleSparkles,
         "PlayAnimationParticleVortex": PlayAnimationParticleVortex,
+        "PlayAnimationParticleBurningSigil": PlayAnimationParticleBurningSigil,
+        "PlayAnimationDeflectorShield": PlayAnimationDeflectorShield,
+        "PlayAnimationParticleIonWake": PlayAnimationParticleIonWake,
+        "PlayAnimationParticleSixShots": PlayAnimationParticleSixShots,
+        "PlayAnimationParticleSupernova": PlayAnimationParticleSupernova,
+        "PlayAnimationTargetLock": PlayAnimationTargetLock,
+        "PlayAnimationParticleWisps": PlayAnimationParticleWisps,
         "PlaySoundEpicWin": PlaySoundEpicWin,
         "PlaySoundEpicFail": PlaySoundEpicFail,
         "PlaySoundCustom": PlaySoundCustom,
@@ -38,6 +52,7 @@ export const DiceSFXManager = {
     },
     SFX_MODE_LIST : null,
     SFX_CLASS : {},
+    REACTION_CLASS : {},
     EXTRA_TRIGGER_TYPE : [],
     EXTRA_TRIGGER_RESULTS : {},
     //lines players without a saved setup start with, in registration order
@@ -68,7 +83,7 @@ export const DiceSFXManager = {
 
         let sfxUniqueList = [];
         game.users.forEach((user) => {
-            DsnSettings.SFX_LIST(user).forEach((line) => {
+            DsnSettings.SFX_WITH_PACKS(user).forEach((line) => {
                 if(line.specialEffect && !Array.isArray(line.specialEffect)){
                     sfxUniqueList.push(line.specialEffect);
                 } 
@@ -90,21 +105,37 @@ export const DiceSFXManager = {
         return game.settings.get("core", "photosensitiveMode") && !sfxClass?.IGNORE_PHOTOSENSITIVE_MODE;
     },
     addSFXMode : async function(sfx){
-        if(sfx && sfx.id && sfx.specialEffectName && !sfx.initialized){
-            DiceSFXManager.SFX_CLASS[sfx.id] = sfx;
-            sfx.initialized = true;
-            sfx._initPromise = sfx.init();
-            await sfx._initPromise;
-        }
+        if(sfx && sfx.id && sfx.specialEffectName)
+            await DiceSFXManager._initSFX(sfx);
+    },
+    _initSFX : async function(sfx){
+        if(sfx.initialized)
+            return;
+        DiceSFXManager.SFX_CLASS[sfx.id] = sfx;
+        sfx.initialized = true;
+        sfx._initPromise = sfx.init();
+        await sfx._initPromise;
+    },
+    _classOf : function(id){
+        return DiceSFXManager.SFX_CLASS[id] ?? DiceSFXManager.SFX_MODE_CLASS[id] ?? DiceSFXManager.REACTION_CLASS[id];
+    },
+    momentsOf : function(line){
+        const sfxClass = DiceSFXManager._classOf(line.specialEffect);
+        const moments = sfxClass?.moments ?? ["result"];
+        if(!sfxClass?.momentChoice)
+            return moments;
+        if(moments.includes(line.moment))
+            return [line.moment];
+        return [moments.includes("result") ? "result" : moments[0]];
     },
     playSFX : async function(sfx, box, dicemesh, hit = null){
         let id = sfx.specialEffect;
-        if(DiceSFXManager._hidden(DiceSFXManager.SFX_CLASS[id] ?? DiceSFXManager.SFX_MODE_CLASS[id]) && !DiceSFXManager.tried.has(sfx.options))
+        if(DiceSFXManager._hidden(DiceSFXManager._classOf(id)) && !DiceSFXManager.tried.has(sfx.options))
             return;
         const moment = sfx.moment ?? "result";
         const clears = DiceSFXManager.clears;
         return new Promise(async (resolve)=>{
-            const starting = { draws: typeof (DiceSFXManager.SFX_CLASS[id] ?? DiceSFXManager.SFX_MODE_CLASS[id])?.prototype?.render === "function" };
+            const starting = { draws: typeof DiceSFXManager._classOf(id)?.prototype?.render === "function" };
             DiceSFXManager.starting.push(starting);
             const started = () => {
                 const index = DiceSFXManager.starting.indexOf(starting);
@@ -117,6 +148,8 @@ export const DiceSFXManager = {
                 if(!DiceSFXManager.SFX_CLASS[id]){
                     if(DiceSFXManager.SFX_MODE_CLASS[id]){
                         await DiceSFXManager.addSFXMode(DiceSFXManager.SFX_MODE_CLASS[id]);
+                    } else if(DiceSFXManager.REACTION_CLASS[id]){
+                        await DiceSFXManager._initSFX(DiceSFXManager.REACTION_CLASS[id]);
                     } else {
                         started();
                         return resolve();
@@ -143,7 +176,7 @@ export const DiceSFXManager = {
                         if(sfxInstance.enableGC)
                             DiceSFXManager.garbageCollector.push(sfxInstance);
                     }
-                    resolve();
+                    resolve(sfxInstance);
                 }).catch(err => {
                     //a broken effect must not block the throw animation
                     console.error(err);
@@ -158,6 +191,18 @@ export const DiceSFXManager = {
             const jitter = maxJitter > 0 ? Math.floor(Math.random() * (maxJitter + 1)) : 0;
             const delay = (DiceSFXManager.playDelayBase || 0) + jitter;
             setTimeout(play, delay);
+        });
+    },
+    whenEnded : function(plays, cap){
+        const end = performance.now() + cap;
+        return new Promise(resolve => {
+            const timer = setTimeout(resolve, cap);
+            Promise.all(plays).then(async instances => {
+                while(performance.now() < end && instances.some(sfxInstance => DiceSFXManager.renderQueue.includes(sfxInstance)))
+                    await new Promise(next => setTimeout(next, 16));
+                clearTimeout(timer);
+                resolve();
+            });
         });
     },
     renderSFX : function(){

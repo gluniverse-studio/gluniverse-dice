@@ -12,6 +12,8 @@ const DEBUG_SIMULATION_PERF = false;
 //the walls are in their own collision group, so a die of a new throw that starts outside the roll area can pass them until it is inside
 const WALL_GROUP = 4;
 
+const MOTION = ["position", "quaternion", "velocity", "angularVelocity", "previousPosition", "previousQuaternion", "interpolatedPosition", "interpolatedQuaternion"];
+
 class PhysicsWorker {
     constructor() {
         this.shapeList = new Map();
@@ -33,6 +35,7 @@ class PhysicsWorker {
             .operation('setBodyPositions', this.setBodyPositions.bind(this))
             .operation('playStep', this.playStep.bind(this))
             .operation('simulateThrow', this.simulateThrow.bind(this))
+            .operation('simulateUnseen', this.simulateUnseen.bind(this))
 
             .operation('updateBarriers', this.updateBarriers.bind(this))
             .operation('setWallSegments', this.setWallSegments.bind(this))
@@ -236,35 +239,32 @@ class PhysicsWorker {
             bodies.push({
                 body,
                 inWorld: !!body.world,
-                position: body.position.clone(),
-                quaternion: body.quaternion.clone(),
-                velocity: body.velocity.clone(),
-                angularVelocity: body.angularVelocity.clone(),
+                motion: MOTION.map(key => body[key].clone()),
+                invInertiaWorld: [...body.invInertiaWorld.elements],
                 sleepState: body.sleepState,
                 timeLastSleepy: body.timeLastSleepy,
                 lastHit: body.lastHit,
                 objectHits: body.objectHits && new Map(body.objectHits)
             });
         }
-        return { bodies, time: this.world.time, stepnumber: this.world.stepnumber };
+        return { bodies, time: this.world.time, simulationTime: this.world.simulationTime, stepnumber: this.world.stepnumber };
     }
 
-    _restoreBodies({ bodies, time, stepnumber }) {
+    _restoreBodies({ bodies, time, simulationTime, stepnumber }) {
         for (const saved of bodies) {
             const body = saved.body;
             if (!saved.inWorld && body.world) this.world.removeBody(body);
-            body.position.copy(saved.position);
-            body.quaternion.copy(saved.quaternion);
-            body.velocity.copy(saved.velocity);
-            body.angularVelocity.copy(saved.angularVelocity);
+            MOTION.forEach((key, i) => body[key].copy(saved.motion[i]));
+            body.invInertiaWorld.elements.splice(0, 9, ...saved.invInertiaWorld);
             body.sleepState = saved.sleepState;
             body.timeLastSleepy = saved.timeLastSleepy;
             body.lastHit = saved.lastHit;
             body.objectHits = saved.objectHits;
             body.aabbNeedsUpdate = true;
-            this.forgetPreviousStep(body);
         }
         this.world.time = time;
+        //the sleep of the dice and the live steps follow this clock, not time
+        this.world.simulationTime = simulationTime;
         this.world.stepnumber = stepnumber;
     }
 
@@ -782,17 +782,7 @@ class PhysicsWorker {
             if (!dice.persistent) primaryDiceRefs.push(dice);
         }
 
-        //a die of the throw that is still outside the walls at the end: the same world is simulated again with the throw starting inside
-        const outsideStarts = this.outsideStarts;
-        this.outsideStarts = [];
-        const before = outsideStarts.length ? this._saveBodies() : null;
-        let tracked = this._simulate(primaryDiceRefs, minIterations, nbIterationsBetweenRolls, framerate);
-        if (before && outsideStarts.some(({ body }) => this.entering.has(body))) {
-            this._restoreBodies(before);
-            for (const { body, inside } of outsideStarts) this._startInside(body, inside);
-            this.reset();
-            tracked = this._simulate(primaryDiceRefs, minIterations, nbIterationsBetweenRolls, framerate);
-        }
+        const tracked = this._simulateFromInside(primaryDiceRefs, minIterations, nbIterationsBetweenRolls, framerate);
 
         this.iterationsNeeded = this.iteration;
 
@@ -848,6 +838,55 @@ class PhysicsWorker {
             faceValues: faceValues,
             finalQuaternions: finalQuaternions
         }, [...quaternionsBuffers, ...positionsBuffers]);
+    }
+
+    //a die of the throw that is still outside the walls at the end: the same world is simulated again with the throw starting inside
+    _simulateFromInside(primaryDiceRefs, minIterations, nbIterationsBetweenRolls, framerate) {
+        const outsideStarts = this.outsideStarts;
+        this.outsideStarts = [];
+        const before = outsideStarts.length ? this._saveBodies() : null;
+        let tracked = this._simulate(primaryDiceRefs, minIterations, nbIterationsBetweenRolls, framerate);
+        if (before && outsideStarts.some(({ body }) => this.entering.has(body))) {
+            this._restoreBodies(before);
+            for (const { body, inside } of outsideStarts) this._startInside(body, inside);
+            this.reset();
+            tracked = this._simulate(primaryDiceRefs, minIterations, nbIterationsBetweenRolls, framerate);
+        }
+        return tracked;
+    }
+
+    simulateUnseen({ shapes, specs, nbIterationsBetweenRolls, framerate }) {
+        const before = this._saveBodies();
+        //the worker only knows the shapes of the dice already shown, and at the size of their appearance
+        const shapeList = new Map(this.shapeList);
+        const shapeDefs = new Map(this.shapeDefs);
+        for (const shape of shapes) this.createShape(shape);
+        const contacts = [this.world.collisionMatrix.matrix.slice(), this.world.collisionMatrixPrevious.matrix.slice()];
+        const sounds = [this.lastSoundType, this.lastSoundStep, this.lastSound];
+        const entering = this.entering;
+        const outsideStarts = this.outsideStarts;
+        this.entering = new Set(entering);
+        this.outsideStarts = [];
+
+        this.reset();
+        this.hitEvents = false;
+        this.createDiceBatch(specs);
+        const ids = specs.map(spec => spec.id);
+        this._simulateFromInside(ids.map(id => this.diceList.get(id)), 0, nbIterationsBetweenRolls, framerate);
+        const faceValues = ids.map(id => this.getDiceValue(id));
+
+        this.removeDice(ids);
+        this._restoreBodies(before);
+        this.shapeList = shapeList;
+        this.shapeDefs = shapeDefs;
+        this.world.collisionMatrix.matrix = contacts[0];
+        this.world.collisionMatrixPrevious.matrix = contacts[1];
+        [this.lastSoundType, this.lastSoundStep, this.lastSound] = sounds;
+        for (const body of entering) body.collisionFilterMask = -1 ^ WALL_GROUP;
+        this.entering = entering;
+        this.outsideStarts = outsideStarts;
+        this.animstate = 'throw';
+        return faceValues;
     }
 
     _simulate(primaryDiceRefs, minIterations, nbIterationsBetweenRolls, framerate) {

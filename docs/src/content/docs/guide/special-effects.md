@@ -25,7 +25,7 @@ In an open line, **Special effect** shows a picture of the effect. Click it to p
 
 **Done** closes the line. Nothing is saved until you click **Save** at the bottom of the window.
 
-The **Show other players' special effects** checkbox controls whether SFX from other players play on your screen.
+The **Show other players' special effects** checkbox controls whether SFX from other players, and the special effects of their dice materials, play on your screen.
 
 With Foundry's **Photosensitivity Mode** on, animations, confetti and effects added by modules don't play on your screen. Sounds and macros still play.
 
@@ -246,7 +246,30 @@ if (pos) {
 
 #### playSFX IDs
 
-`PlayAnimationBright`, `PlayAnimationDark`, `PlayAnimationOutline`, `PlayAnimationImpact`, `PlayAnimationThormund`, `PlayAnimationParticleSpiral`, `PlayAnimationParticleSparkles`, `PlayAnimationParticleVortex`, `PlayConfettiStrength1`, `PlayConfettiStrength2`, `PlayConfettiStrength3`, `PlaySoundEpicWin`, `PlaySoundEpicFail`.
+| Special effect | ID |
+|---|---|
+| Animation: White Glow | `PlayAnimationBright` |
+| Animation: Darkness | `PlayAnimationDark` |
+| Animation: Outline | `PlayAnimationOutline` |
+| Animation: Glass Impact | `PlayAnimationImpact` |
+| Animation: Thormund TTE | `PlayAnimationThormund` |
+| Animation: Deflector Shield | `PlayAnimationDeflectorShield` |
+| Animation: Target Lock | `PlayAnimationTargetLock` |
+| Particles: Double spiral | `PlayAnimationParticleSpiral` |
+| Particles: Blaze | `PlayAnimationParticleSparkles` |
+| Particles: Magic Vortex | `PlayAnimationParticleVortex` |
+| Particles: Burning Sigil | `PlayAnimationParticleBurningSigil` |
+| Particles: Ion Wake | `PlayAnimationParticleIonWake` |
+| Particles: Six Shots | `PlayAnimationParticleSixShots` |
+| Particles: Supernova | `PlayAnimationParticleSupernova` |
+| Particles: Wisps | `PlayAnimationParticleWisps` |
+| Animation: Sad Confetti | `PlayConfettiStrength1` |
+| Animation: Confetti | `PlayConfettiStrength2` |
+| Animation: CONFETTI! | `PlayConfettiStrength3` |
+| Sound: Epic Win | `PlaySoundEpicWin` |
+| Sound: Epic Fail | `PlaySoundEpicFail` |
+
+Modules can add their own special effects. To list all the IDs available in your world, type `game.dice3d.getSFXModes()` in the console (F12).
 
 ### Animations
 
@@ -259,6 +282,13 @@ if (pos) {
 | **Blaze** | The table catches fire around the die, then the fire burns down to ash |
 | **Double spiral** | Two arms of light, one blue and one orange, turn around the die |
 | **Magic Vortex** | A purple whirlpool turns under the die |
+| **Burning Sigil** | A pen of fire draws a circle around the die, the circle flares, then burns into the table |
+| **Deflector Shield** | Each hit lights up a shield of hexagons around the die. Made for **On hit** |
+| **Ion Wake** | A blue engine wake streams behind the die until it stops. Made for **On throw** |
+| **Six Shots** | Six shots hit the ground in a ring around the die and leave smoking holes |
+| **Supernova** | The light falls into the die, then it bursts into a shock wave, a nebula and new stars |
+| **Target Lock** | Brackets close in on the die, lock on and blink |
+| **Wisps** | Three lights circle the die while it rolls, then dive into it when it stops. Made for **On throw** |
 | **Thormund** | A custom character animation |
 
 <details>

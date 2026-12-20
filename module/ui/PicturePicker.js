@@ -26,8 +26,21 @@ export class PicturePicker {
 		return image;
 	}
 
-	static _fill(square, picture) {
+	static fill(square, picture, signal = new AbortController().signal) {
+		if (picture?.draw && !picture.url) return picture.draw(signal).then(url => {
+			if (!signal.aborted) PicturePicker.fill(square, { url });
+		}, () => {
+			if (!signal.aborted) square.replaceChildren();
+		});
 		if (picture?.url) square.replaceChildren(PicturePicker._image(picture.url));
+		else if (picture?.sheet) {
+			const { url, column, row, columns, rows } = picture.sheet;
+			const tile = PicturePicker._element("span", "dsn-picker-sheet");
+			tile.style.backgroundImage = `url("${url}")`;
+			tile.style.backgroundSize = `${columns * 100}% ${rows * 100}%`;
+			tile.style.backgroundPosition = `${columns > 1 ? column / (columns - 1) * 100 : 0}% ${rows > 1 ? row / (rows - 1) * 100 : 0}%`;
+			square.replaceChildren(tile);
+		}
 		else if (picture?.sign) square.replaceChildren(PicturePicker._element("i", `dsn-picker-sign ${picture.sign}`));
 		else if (picture?.text) square.replaceChildren(PicturePicker._element("span", "dsn-picker-text", picture.text));
 		else if (picture?.mask) {
@@ -42,7 +55,7 @@ export class PicturePicker {
 		} else square.replaceChildren();
 	}
 
-	//picture(entry): { url }, { draw(signal) } that resolves to a url or null, { sign } with the classes of an icon, { text } drawn as text, { mask, color } the alpha of a picture filled with a color, { color } a plain css color, or null for a name only
+	//picture(entry): { url }, { sheet: { url, column, row, columns, rows } } one picture of a grid of pictures, { draw(signal) } that resolves to a url or null, { sign } with the classes of an icon, { text } drawn as text, { mask, color } the alpha of a picture filled with a color, { color } a plain css color, or null for a name only
 	//entries(): [{ value, label, group, part, disabled, keywords }], the options of the select by default. a part is a title over the groups that follow,
 	//keywords are more words the filter finds the entry by (data-keywords on an option)
 	//extra(entry): { icon, label, run(entry) }, a button over the tile. area(): the rect the open list covers
@@ -116,14 +129,10 @@ export class PicturePicker {
 		this._buttonJob = null;
 		if (picture?.draw && !picture.url) {
 			if (!same) square.replaceChildren();
-			const job = this._buttonJob = new AbortController();
-			picture.draw(job.signal).then(url => {
-				if (!job.signal.aborted) PicturePicker._fill(square, { url });
-			}, () => {
-				if (!job.signal.aborted) square.replaceChildren();
-			});
+			this._buttonJob = new AbortController();
+			PicturePicker.fill(square, picture, this._buttonJob.signal);
 		} else {
-			PicturePicker._fill(square, picture);
+			PicturePicker.fill(square, picture);
 		}
 		previous?.abort();
 	}
@@ -211,7 +220,7 @@ export class PicturePicker {
 		this._outside = event => {
 			if (!panel.contains(event.target) && !this.button.contains(event.target)) this.close();
 		};
-		document.addEventListener("pointerdown", this._outside, true);
+		this.button.ownerDocument.addEventListener("pointerdown", this._outside, true);
 
 		const selected = this._tiles().find(tile => tile.dataset.value === this.select.value);
 		if (selected) {
@@ -241,7 +250,7 @@ export class PicturePicker {
 		this._observer = null;
 		for (const item of this._items.values()) item.job?.abort();
 		this._items.clear();
-		document.removeEventListener("pointerdown", this._outside, true);
+		this.button.ownerDocument.removeEventListener("pointerdown", this._outside, true);
 		if (this.options.keepFilter && this.filter) this._kept = this.filter.value;
 		this.button.setAttribute("aria-expanded", "false");
 		//the tooltip of a tile would stay
@@ -287,7 +296,7 @@ export class PicturePicker {
 		if (picture) {
 			const square = PicturePicker._element("span", "dsn-picker-square");
 			if (picture.draw && !picture.url) this._items.set(square, { picture, job: null, done: false });
-			else PicturePicker._fill(square, picture);
+			else PicturePicker.fill(square, picture);
 			tile.append(square);
 		}
 		if (this.options.compact) tile.setAttribute("aria-label", entry.label);
@@ -343,14 +352,12 @@ export class PicturePicker {
 
 	_ask(square, item) {
 		const job = item.job = new AbortController();
-		const done = url => {
+		PicturePicker.fill(square, item.picture, job.signal).then(() => {
 			if (job.signal.aborted) return;
 			item.job = null;
 			item.done = true;
 			this._observer?.unobserve(square);
-			if (url) PicturePicker._fill(square, { url });
-		};
-		item.picture.draw(job.signal).then(done, () => done(null));
+		});
 	}
 
 	_place() {

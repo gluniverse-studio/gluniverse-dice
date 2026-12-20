@@ -20,12 +20,13 @@ While no die is open, the title over the fields reads **All dice**. These fields
 - **Dice Pack** - The faces of your dice, and for some packs their whole look. "Standard" uses text labels on every face. Some game systems pick a pack for all players, to show their own dice. See [Dice Packs](#dice-packs).
 - **Theme** - Select a color theme. Themes change all color settings at once and can include multiple random colors selected each roll. A theme may also come with its own texture, material, ink and font.
 - **Texture** - Select a texture for the dice. **Theme's texture** uses the texture of the theme, if any. The stamp button next to it, **Texture relief**, turns the relief of the texture on (lit) or off.
-- **Material** - Select a material (plastic, metal, glass, wood, chrome, stone, velvet, resin, frosted, pristine, iridescent). Game systems and modules can add [their own materials](#custom-materials). **Theme's material** uses the material of the theme or of the texture.
+- **Material** - Select a material. Game systems and modules can add [their own materials](#custom-materials). **Theme's material** uses the material of the theme or of the texture.
 - **Ink** - Select an ink for the numbers. **Theme's ink** uses the ink of the theme, if any. Game systems and modules can add their own inks.
   - **Paint** - Painted numbers.
   - **Metal** - Metal numbers, in the **Label Color**.
   - **Holographic** - The color of the numbers changes with the view angle.
   - **Glowing** - Makes the labels glow. You can customize the strength.
+  - **Starwell** - The numbers open onto a starry sky. You can customize its nebula, depth and speed.
 - **Outline Width** - The width of the outline around the numbers. At 0%, the numbers have no outline.
 - **Font** - Select a font for the dice labels. **Theme's font** uses the font of the theme. Dice So Nice! uses Foundry VTT's font system, so any font added via Foundry's Font Manager will be available here. The stamp button next to it, **Numbers relief**, turns the relief of the numbers on (lit) or off.
 
@@ -103,6 +104,8 @@ With a die open, **Library Custom Die** sits next to **Dice Pack**. Pick a die o
 Game systems and modules can add their own materials to the **Material** list. You select them like any other material.
 
 Some of them come with their own settings. When that's the case, a cog button appears next to the **Material** field and opens the **Material Settings** dialog. These settings are saved with your appearance, so other players see your dice the same way you do.
+
+Some built-in materials have settings too, for example to disable their own special effects or the glow around their dice.
 
 Custom materials require **Realistic Lighting**, and **Advanced Translucent Rendering** for the translucent ones. Both are found in the [Display](/foundryvtt-dice-so-nice/guide/performance/#rendering-settings) tab. If you disabled one of them, you will see a default material instead. This only affects what you see, not what the other players see.
 

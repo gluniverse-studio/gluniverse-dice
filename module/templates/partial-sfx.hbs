@@ -17,35 +17,33 @@
             <i class="fas fa-circle-exclamation sfx-formula-error-icon" data-sfx-formula-error></i>
         </div>
         {{else}}
-        <label class="sfx-label" for="{{uid}}-dicetype">{{localize "DICESONICE.diceType"}}</label>
-        <div class="sfx-data sfx-dicetype">
-            <select id="{{uid}}-dicetype" data-sfx-dicetype name="sfxLine[{{id}}][diceType]">
-                {{selectOptions triggerTypeList selected=diceType valueAttr="id" labelAttr="name"}}
+        <label class="sfx-label" for="{{uid}}-dice">{{localize "DICESONICE.sfxDice"}}</label>
+        <div class="sfx-data sfx-dicetype" data-sfx-dice="{{uid}}-dice">
+            <select name="sfxLine[{{id}}][diceType]" data-sfx-dicetype multiple hidden>
+                {{#each diceType}}<option value="{{this}}" selected></option>{{/each}}
             </select>
-        </div>
-        <label class="sfx-label" for="{{uid}}-role">{{localize "DICESONICE.sfxRole"}}</label>
-        <div class="sfx-data sfx-role">
-            <select id="{{uid}}-role" data-sfx-role name="sfxLine[{{id}}][role]">
-                {{selectOptions roleList selected=role valueAttr="id" labelAttr="name"}}
+            <select name="sfxLine[{{id}}][roles]" data-sfx-roles multiple hidden {{disabled noRoles}}>
+                {{#each roles}}<option value="{{this}}" selected></option>{{/each}}
             </select>
         </div>
         <label class="sfx-label" for="{{uid}}-result">{{localize "DICESONICE.onResult"}}</label>
         <div class="sfx-data sfx-result">
-            <select id="{{uid}}-result" data-sfx-result data-sfx-result-dicetype="{{diceType}}" name="sfxLine[{{id}}][onResult]" aria-label="{{localize 'DICESONICE.onResult'}}" multiple>
-                {{selectOptions possibleResultList selected=onResult valueAttr="id" labelAttr="id"}}
+            <select id="{{uid}}-result" class="dsn-sfx-results" data-sfx-result name="sfxLine[{{id}}][onResult]" aria-label="{{localize 'DICESONICE.onResult'}}" multiple>
+                {{#each onResult}}<option value="{{this}}" selected>{{this}}</option>{{/each}}
             </select>
         </div>
         {{/if}}
-        <label class="sfx-label" for="{{uid}}-moment">{{localize "DICESONICE.sfxMoment"}}</label>
+        <label class="sfx-label" for="{{uid}}-moment" data-sfx-moment-label>{{localize "DICESONICE.sfxMoment"}}</label>
         <div class="sfx-data sfx-moment">
             <select id="{{uid}}-moment" data-sfx-moment name="sfxLine[{{id}}][moment]">
                 {{selectOptions momentList selected=moment valueAttr="id" labelAttr="name"}}
             </select>
+            <span class="sfx-moment-text" data-sfx-moment-text></span>
         </div>
         <label class="sfx-label" for="{{uid}}-effect">{{localize "DICESONICE.specialEffect"}}</label>
         <div class="sfx-data sfx-effect">
             <select id="{{uid}}-effect" data-sfx-specialeffect name="sfxLine[{{id}}][specialEffect]">
-                {{selectOptions specialEffectsMode selected=specialEffect localize=true}}
+                {{selectOptions specialEffectsMode selected=specialEffect localize=true blank=noEffect}}
             </select>
         </div>
         <div class="sfx-editor-actions">

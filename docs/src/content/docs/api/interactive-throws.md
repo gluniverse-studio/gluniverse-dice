@@ -3,7 +3,7 @@ title: Interactive Throws
 description: Request or opt out of interactive dice throws per roll, and integrate with their completion timing.
 ---
 
-Interactive throws let a player roll by picking up the 3D dice on the tabletop and throwing them. Foundry still decides the result when the roll is evaluated. The throw only shows that result: Dice So Nice! corrects the physics animation so each thrown die lands on the number Foundry already picked, the same way it does for a normal 3D roll.
+Interactive throws let a player roll by picking up the 3D dice on the tabletop and throwing them. The result is still decided when the roll is evaluated. The throw only shows that result: Dice So Nice! corrects the physics animation so each thrown die lands on the number the roll already has, the same way it does for a normal 3D roll.
 
 This page explains how to ask for, or refuse, an interactive throw on a given roll, and what happens to your automation and to completion timing while a throw is pending.
 
@@ -19,7 +19,7 @@ Eligibility is decided once, when the message is created, from:
 - the user's own setting (world default / never / only when requested / whenever possible),
 - the per-roll request flags described below,
 - the features it depends on: dice interaction and persistent dice must be enabled, chat messages must not be displayed immediately, and the roller must have 3D dice active on their own client,
-- the roll itself: it must be public (not whispered, not blind) and contain at least one die Dice So Nice! can animate in 3D whose term is not already fulfilled by an interactive fulfillment method (manual input, connected dice). A roll whose dice were thrown before it was evaluated, by the [Dice So Nice! fulfillment method](/foundryvtt-dice-so-nice/api/physics-roll-resolver/) or `physicsThrow`, never waits for a throw.
+- the roll itself: it must be public (not whispered, not blind) and contain at least one die Dice So Nice! can animate in 3D whose term is not already fulfilled by an interactive fulfillment method (manual input, connected dice).
 
 ## Request flags
 
@@ -56,8 +56,6 @@ Dice So Nice! reads the flag once, when the message is created. A flag added or 
 ## Automation is not delayed
 
 The roll is fully evaluated before the pending throw opens. Anything your system or module does with the evaluated roll (apply damage, update a tracker, post a follow-up message) runs right away. Dice So Nice! only holds back what it controls itself: the chat message, the initiative value in the combat tracker, and Foundry's core dice sound. If your follow-up output must appear after the throw, wait for the completion API described below.
-
-Interactive throws do not go through a fulfillment resolver. The throw does not produce the result. It only shows the result Foundry already produced. To let the dice produce it, see the [Physics Roll Resolver](/foundryvtt-dice-so-nice/api/physics-roll-resolver/).
 
 ## Completion timing
 

@@ -57,6 +57,7 @@ export class DiceBox {
 		this.showExtraDice = false;
 
 		this.fadingDice = [];
+		this._disappearing = null;
 		this._physicsMovedAt = -Infinity;
 		this._framesWanted = 0;
 		this._drawUntil = 0;
@@ -121,7 +122,6 @@ export class DiceBox {
 	//getters delegating to ThrowEngine
 	get running() { return this.throwEngine ? this.throwEngine.running : false; }
 	get rolling() { return this.throwEngine ? this.throwEngine.rolling : false; }
-	get holding() { return this.throwEngine ? this.throwEngine.holding : false; }
 
 	//getters delegating to PersistentDiceManager
 	get persistentDiceList() {
@@ -349,8 +349,10 @@ export class DiceBox {
 
 		this.diceScene.updateRenderSettings();
 		if (this.throwEngine) {
-			for (const dicemesh of [...this.throwEngine.diceList, ...this.throwEngine.deadDiceList, ...this.persistentDiceList])
-				dicemesh.castShadow = dicemesh.receiveShadow = this.light.castShadow;
+			for (const dicemesh of [...this.throwEngine.diceList, ...this.throwEngine.deadDiceList, ...this.persistentDiceList]) {
+				dicemesh.castShadow = this.light.castShadow && DiceScene.castsShadow(dicemesh);
+				dicemesh.receiveShadow = this.light.castShadow;
+			}
 		}
 
 		await this.dicefactory.preloadPresets(true, null, config.appearance);
@@ -672,9 +674,9 @@ export class DiceBox {
 		this.renderScene();
 	}
 
-	async removeSelectedPersistentDice() {
+	async removeSelectedPersistentDice(onRemoving) {
 		if (!this.persistentDiceManager) return 0;
-		const removed = await this.persistentDiceManager.removeSelectedPersistentDice();
+		const removed = await this.persistentDiceManager.removeSelectedPersistentDice(onRemoving);
 		this._checkAnimated();
 		this.renderScene();
 		return removed;
@@ -885,7 +887,7 @@ export class DiceBox {
 	}
 
 	async _prepareDie(die, { appearance, roleContext, diceLibrary }) {
-		const made = await this.throwEngine.createDiceMesh(die.type, this.dicefactory.getAppearanceForDice(appearance, die.type, die, roleContext), diceLibrary);
+		const made = await this.throwEngine.createDiceMesh(die.type, this.dicefactory.getAppearanceForDice(appearance, die.type, die, roleContext), diceLibrary, null, null, false);
 		if (!made) return [];
 		die.materialData = made.dicemesh.material?.userData?.materialData;
 		const materials = new Set();
@@ -978,35 +980,12 @@ export class DiceBox {
 		this._addLoop();
 	}
 
-	hold(held) {
-		this._preparingThrow = held;
-		this.throwEngine.holding = held;
-		if (!held) {
-			this.applyHeldRollArea();
-			this.stopLoopIfIdle();
-		}
-	}
-
-	playHeld(record) {
-		return new Promise(resolve => {
-			this.isVisible = true;
-			this._preparingThrow = false;
-			this._throwFrames = this.throwWatch?.watch() ?? null;
-			this.throwEngine.play(record, () => {
-				this._preparingThrow = true;
-				resolve();
-			});
-			this.last_time = 0;
-			this._addLoop();
-		});
-	}
-
-	async clearAll() {
+	async clearAll(afterShow = true) {
 		if (!this.initialized) return;
 		this.cancelFade();
 		await this.throwEngine.clearAll();
 		this._checkAnimated();
-		DiceSFXManager.clearQueue();
+		DiceSFXManager.clearQueue(afterShow);
 		if (this._particles) {
 			for (const system of [...this._particles.systemToBatchIndex.keys()]) system.dispose();
 		}
@@ -1034,7 +1013,7 @@ export class DiceBox {
 		return this.rolling || this._preparingThrow || this.fadingDice.length > 0 || [...this.throwEngine.diceList, ...this.throwEngine.deadDiceList].some(d => !d.userData?.persistent);
 	}
 
-	fadeOutEphemeral(duration) {
+	fadeOutEphemeral(duration, afterShow = true) {
 		// collect all ephemeral meshes from diceList and deadDiceList
 		const ephemeralFromList = this.throwEngine.diceList.filter(d => !d.userData?.persistent);
 		const ephemeralFromDead = this.throwEngine.deadDiceList.filter(d => !d.userData?.persistent);
@@ -1058,10 +1037,26 @@ export class DiceBox {
 			this.throwEngine.physicsWorker.exec("removeDice", physicsIds);
 		}
 
-		DiceSFXManager.clearQueue();
+		DiceSFXManager.clearQueue(afterShow);
 
 		// ensure ticker is running
 		this._addLoop();
+	}
+
+	get disappearing() {
+		return !!this._disappearing;
+	}
+
+	async disappear() {
+		if (!this.initialized) return true;
+		const waiting = this.throwEngine.playDisappear([...this.throwEngine.diceList, ...this.throwEngine.deadDiceList].filter(d => !d.userData?.persistent));
+		if (!waiting) return true;
+		const step = this._disappearing = {};
+		this.startLoop();
+		await waiting;
+		if (this._disappearing !== step) return false;
+		this._disappearing = null;
+		return true;
 	}
 
 	_startMeshFade(mesh, duration, now) {
@@ -1085,6 +1080,7 @@ export class DiceBox {
 	}
 
 	cancelFade() {
+		this._disappearing = null;
 		for (const entry of this.fadingDice) {
 			DiceEvents.despawn(entry.mesh);
 			const container = entry.mesh.parent?.type === "Scene" ? entry.mesh : entry.mesh.parent;
@@ -1138,7 +1134,7 @@ export class DiceBox {
 		spots.begin(this.scene.children.length);
 		for (const container of this.scene.children) {
 			const dicemesh = container.children[0];
-			if (!dicemesh?.die?.onBoard || !container.visible || !dicemesh.visible) continue;
+			if (!dicemesh?.die?.onBoard || !container.visible || !dicemesh.visible || !DiceScene.castsShadow(dicemesh)) continue;
 			const radius = BlobShadows.radiusOf(dicemesh);
 			const fading = this.fadingDice.length ? this.fadingDice.find(entry => entry.mesh === dicemesh) : null;
 			spots.place(container.position.x, container.position.z, radius, container.position.y - BlobShadows.REST * radius, 1 - (fading?.fade ?? 0), BlobShadows.scaleOf(dicemesh));
@@ -1168,6 +1164,7 @@ export class DiceBox {
 			DiceEvents.despawn(mesh);
 		this.outlines.dispose();
 		//no _afterShow, its hide timer would act on the new board
+		this._disappearing = null;
 		DiceSFXManager.clearQueue(false);
 		this._particles?.dispose();
 		this._particles = null;
@@ -1215,8 +1212,8 @@ export class DiceBox {
 	}
 
 	//facade: replay a remote player's persistent dice throw
-	replayRemoteThrow(heldDice, launch, forcedByMesh, sfxList = []) {
-		return this.persistentDiceManager.replayRemoteThrow(heldDice, launch, forcedByMesh, sfxList);
+	replayRemoteThrow(heldDice, launch, forcedByMesh, sfxList = [], quiet = false) {
+		return this.persistentDiceManager.replayRemoteThrow(heldDice, launch, forcedByMesh, sfxList, quiet);
 	}
 
 }

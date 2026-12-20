@@ -144,7 +144,7 @@ export class PlayAnimationParticleSparkles extends DiceSFX {
         const renderer = await this.particleRenderer();
         const u = 100 * this.computeScale();
         this.unit = u;
-        const at = this.hit?.position ?? this.dicemesh.parent.position;
+        const at = this.dicemesh.parent.position;
         const lift = 0.004;
 
         const ground = Blaze.materials.ground;
