@@ -100,7 +100,7 @@ export class DiceNotation {
 			if(DiceNotation.SUPPORTED_FACES.includes(die.faces)) {
 				let options = {};
 				for(let i =0; i< die.results.length; i++){
-					if(++diceNumber >= maxDiceNumber)
+					if(++diceNumber > maxDiceNumber)
 						return true;
 					if(!die.results[i].hidden){
 						//save the user in the options

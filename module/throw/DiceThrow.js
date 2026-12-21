@@ -58,7 +58,7 @@ export class DiceThrow {
 		for (const { term, count } of parts) {
 			const perResult = DiceThrow._types(term, factory);
 			//the number of results left under the max number of dice, counted like a chat roll
-			const room = Math.min(count, game.settings.get("dice-so-nice", "maxDiceNumber") - 1 - this._count);
+			const room = Math.min(count, game.settings.get("dice-so-nice", "maxDiceNumber") - this._count);
 			if (!perResult || room <= 0) continue;
 			this._count += room;
 			asked.push({ term, count: room, perResult });

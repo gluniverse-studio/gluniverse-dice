@@ -12,8 +12,8 @@ export class PlayAnimationImpact extends DiceSFX {
     static planeImpact = null;
     static duration = 0.1;
      /**@override constructor */
-    constructor(box, dicemesh){
-        super(box, dicemesh);
+    constructor(box, dicemesh, options){
+        super(box, dicemesh, options);
         this.enableGC = true;
     }
     /**@override init */

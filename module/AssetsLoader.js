@@ -92,6 +92,7 @@ export class AssetsLoader {
     
         // Immediately store the promise in the cache
         AssetsLoader.cache[asset] = assetPromise;
+        assetPromise.catch(() => delete AssetsLoader.cache[asset]);
     
         // Await the promise to load and cache the actual result, then return it
         const result = await assetPromise;

@@ -714,7 +714,7 @@ export class PendingThrowManager {
             for (const term of bucketRoll.dice) {
                 if (!DiceNotation.SUPPORTED_FACES.includes(term.faces)) continue;
                 for (let i = 0; i < term.results.length; i++) {
-                    if (++diceNumber >= maxDiceNumber) overCapCount++;
+                    if (++diceNumber > maxDiceNumber) overCapCount++;
                 }
             }
 
