@@ -1127,6 +1127,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         if (this.hasAppearanceTab) this.changeTab(this.tabGroups["dsn-dice"], "dsn-dice", { force: true });
 
         if (this.isUser) {
+            this.toggleVisibility();
             this.toggleHideAfterRoll();
             this.toggleAutoScale();
             this.toggleSounds();
@@ -1158,6 +1159,8 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                     this._lookSwitching++;
                     this._lookChange = this._showLook(target.value).finally(() => this._lookSwitching--);
                     return;
+                } else if (target.matches("[data-visibility]")) {
+                    this.toggleVisibility();
                 } else if (target.matches("[data-hideAfterRoll]")) {
                     this.toggleHideAfterRoll(ev);
                 } else if (target.matches("[data-sounds]")) {
@@ -2118,6 +2121,10 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             element.setAttribute("aria-hidden", "true");
             name.append(element);
         }
+    }
+
+    toggleVisibility() {
+        this.element.querySelector("[data-delayHiddenRolls]").disabled = this.element.querySelector("[data-visibility]").value === "all";
     }
 
     toggleHideAfterRoll() {

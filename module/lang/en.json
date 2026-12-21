@@ -159,6 +159,8 @@
     "DICESONICE.visibilityAll": "Show all players' dice",
     "DICESONICE.visibilityMine": "Show only mine",
     "DICESONICE.visibilityNone": "Hide all",
+    "DICESONICE.delayHiddenRolls": "Delay the chat message of hidden rolls",
+    "DICESONICE.delayHiddenRollsHint": "When you hide the 3D dice of other players, their chat message is shown only when their dice would have finished rolling, so you don't see the result before the rest of the table. Disable it to see the chat message immediately.",
     "DICESONICE.protectPersistent": "Protect my persistent dice",
     "DICESONICE.protectPersistentHint": "Prevent other players from grabbing or throwing your persistent dice. The GM can always grab them.",
     "DICESONICE.sidebarTabSavesTitle": "Saved Profiles",

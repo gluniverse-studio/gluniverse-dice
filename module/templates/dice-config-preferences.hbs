@@ -8,6 +8,12 @@
         </div>
 
         <div class="form-group">
+            <label>{{localize "DICESONICE.delayHiddenRolls"}}</label>
+            <input type="checkbox" data-delayHiddenRolls name="delayHiddenRolls" data-dtype="Boolean" {{checked delayHiddenRolls}} />
+            <p class="hint">{{localize "DICESONICE.delayHiddenRollsHint"}}</p>
+        </div>
+
+        <div class="form-group">
             <label>{{localize "DICESONICE.hideAfterRoll"}}</label>
             <input type="checkbox" data-hideAfterRoll name="hideAfterRoll" data-dtype="Boolean" {{checked hideAfterRoll}} />
         </div>

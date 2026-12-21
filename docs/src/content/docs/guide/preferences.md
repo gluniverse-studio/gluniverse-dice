@@ -13,6 +13,7 @@ The Preferences tab controls how dice behave during and after a roll.
   - **Show all players' dice** - You see every 3D roll and every persistent die.
   - **Show only mine** - You only see your own rolls and your own persistent dice.
   - **Hide all** - Disables 3D dice on your client. Switching to or from this option asks you to reload Foundry. With this option, the Appearance tab is not shown, and neither are the **3D Dice Settings** entry of character sheets and the **Appearance...** button of the Dice Roles table.
+- **Delay the chat message of hidden rolls** - When you hide the 3D dice of other players, their chat message is shown only when their dice would have finished rolling, so you don't see the result before the rest of the table. Disable it to see the chat message immediately. Only available when Dice visibility does not show all players' dice.
 - **Automatically Hide** - When enabled, dice disappear automatically after the result is displayed.
 - **Millisecs Before Hiding** - Time in milliseconds before dice auto-hide (default: 2000ms). Only visible when Automatically Hide is enabled.
 - **Hide FX** - The visual effect used when dice disappear (fade out, etc.).

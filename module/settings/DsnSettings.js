@@ -13,6 +13,7 @@ export class DsnSettings {
         const quality = DsnSettings.performanceQuality();
         return {
             visibility: "all",
+            delayHiddenRolls: true,
             protectPersistent: false,
             showExtraDice: game.dice3d && game.dice3d.hasOwnProperty("defaultShowExtraDice") ? game.dice3d.defaultShowExtraDice : false,
             hideAfterRoll: true,
