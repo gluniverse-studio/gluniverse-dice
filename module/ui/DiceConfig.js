@@ -405,9 +405,12 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         //Filter out the SFX that are not registered (skip advanced entries, they have no diceType)
         //filtered before the loop so the ids have no gap: a new line takes the number of lines as its id
         let specialEffectsList = [];
+        this._sfxUnavailable = [];
         if (specialEffects) {
             const listed = new Set(["*", ...this.sfxDice.types, ...this.sfxDice.triggers.map(trigger => trigger.id)]);
-            specialEffects = specialEffects.filter(sfx => (sfx.mode === 'advanced' || [sfx.diceType].flat().some(type => listed.has(type))) && DiceSFXManager.SFX_MODE_CLASS[sfx.specialEffect]);
+            const available = sfx => (sfx.mode === 'advanced' || [sfx.diceType].flat().some(type => listed.has(type))) && DiceSFXManager.SFX_MODE_LIST[sfx.specialEffect];
+            this._sfxUnavailable = specialEffects.filter(sfx => !available(sfx));
+            specialEffects = specialEffects.filter(available);
             specialEffectsList = await Promise.all(specialEffects.map((sfx, index) => {
                 let dialogContent = DiceSFXManager.SFX_MODE_CLASS[sfx.specialEffect].getDialogContent(sfx, index);
                 let hdbsTemplate = Handlebars.compile(dialogContent.content);
@@ -3272,7 +3275,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         if (this._autoQualityPicked && settings.imageQuality === "auto")
             await game.settings.set("dice-so-nice", "autoQuality", {});
         if (withAppearance) await game.user.setFlag("dice-so-nice", "appearance", appearance);
-        await game.user.setFlag("dice-so-nice", "sfxList", sfxLine ?? []);
+        await game.user.setFlag("dice-so-nice", "sfxList", [...(sfxLine ?? []), ...this._sfxUnavailable]);
         await game.user.setFlag("dice-so-nice", "sfxPacks", sfxPacks);
         //an object flag is merged: without the appearance part, saved.appearance stays as it is
         await game.user.setFlag("dice-so-nice", "saved", withAppearance ? { appearance: true, sfx: true } : { sfx: true });

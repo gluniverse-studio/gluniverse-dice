@@ -297,6 +297,8 @@ export class SFXFormulaMatcher {
 
 		const basicLines = lines.filter(line => line.mode !== 'advanced').map(line => [line, SFXLine.selection(line)]);
 		for (const die of dice) {
+			//an effect on a ghost die would give away its result
+			if (die.options?.ghost) continue;
 			for (const [line, selection] of basicLines) {
 				if (SFXFormulaMatcher._matchBasicLine(line, selection, die))
 					for (const moment of DiceSFXManager.momentsOf(line))
@@ -318,9 +320,6 @@ export class SFXFormulaMatcher {
 
 	static _matchBasicLine(sfx, selection, dsnDie) {
 		if(dsnDie.fvttResult?.discarded)
-			return false;
-
-		if(dsnDie.options.ghost)
 			return false;
 
 		if(!SFXLine.includes(selection.roles, dsnDie.role))

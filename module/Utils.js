@@ -224,6 +224,11 @@ export class Utils {
             await Promise.all(game.users.map(async (user) => {
                 if (user.getFlag("dice-so-nice", "settings")?.soundsSurface === "felt")
                     await user.setFlag("dice-so-nice", "settings", { soundsSurface: null });
+                const saves = foundry.utils.deepClone(user.getFlag("dice-so-nice", "saves") ?? {});
+                const felt = Object.values(saves).filter(save => save?.settings?.soundsSurface === "felt");
+                if (!felt.length) return;
+                for (const save of felt) save.settings.soundsSurface = null;
+                await user.setFlag("dice-so-nice", "saves", foundry.data.operators.ForcedReplacement.create(saves));
             }));
             migrated = true;
         }
