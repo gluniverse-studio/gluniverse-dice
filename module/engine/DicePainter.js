@@ -1,7 +1,7 @@
 import { DiceLayout } from './DiceLayout.js';
 import { DiceColors } from './DiceColors.js';
 import { AssetsLoader } from '../AssetsLoader.js';
-import { Source, RepeatWrapping } from 'three';
+import { RepeatWrapping, TextureSource } from 'three';
 
 ///!\ Chrome 151 bug on a gpu canvas: under a clip that is not a rectangle, a draw with a blend that reads the canvas (multiply, destination-out...) can be swapped with the draw before it.
 //So we only blend under a rectangle clip (like on a tile of legacy), and we only do plain draws under a clip that is not a rectangle /!\
@@ -374,7 +374,7 @@ export class DicePainter {
                 this.drawImage(picture.getContext("2d", { willReadFrequently: true }), texture.image, frame.x, frame.y, frame.w, frame.h, 0, 0, frame.w, frame.h);
             }
             const tiled = texture.clone();
-            tiled.source = new Source(picture);
+            tiled.source = new TextureSource(picture);
             tiled.wrapS = tiled.wrapT = RepeatWrapping;
             tiled.offset.set(0, 0);
             tiled.repeat.set(1, 1);

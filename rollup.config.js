@@ -110,17 +110,6 @@ const config = {
         dest: `dist${file.folder ? `/${file.folder}` : ""}`,
       })),
     }),
-    // Add a copy of three.js to the libs folder for external usage
-    !isWatch && copy({
-      targets: [{
-        src: `node_modules/three/build/three.module.min.js`,
-        dest: `dist/libs`
-      },
-      {
-        src: `node_modules/three/build/three.core.min.js`,
-        dest: `dist/libs`
-      }]
-    }),
     !isWatch && copy({
       targets: [{
         src: `node_modules/slim-select/dist/slimselect.css`,
@@ -167,6 +156,23 @@ const config = {
   }
 };
 
+//three.js has no minified build since r186, so we make the one of libs that packages import
+const three = {
+  input: 'three',
+  output: {
+    file: 'dist/libs/three.module.min.js',
+    format: 'es'
+  },
+  plugins: [
+    nodeResolve({
+      browser: true
+    }),
+    isProduction && terser({
+      ecma: 2020
+    })
+  ].filter(Boolean)
+};
+
 //the particle engine, in libs next to three.js so packages can import it too
 const engine = {
   input: 'dice-so-nice-quarks',
@@ -190,4 +196,4 @@ const engine = {
 };
 
 //the main build empties dist, so it must stay first
-export default [config, engine];
+export default [config, three, engine];

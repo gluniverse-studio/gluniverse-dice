@@ -143,7 +143,6 @@ export class DiceFactory {
 			this._loaderGLTF = new GLTFLoader();
 			const draco = new DRACOLoader();
 			draco.setDecoderPath('modules/dice-so-nice/libs/');
-			draco.setDecoderConfig({type: 'wasm'});
 			this._loaderGLTF.setDRACOLoader(draco);
 		}
 		return this._loaderGLTF;
@@ -306,7 +305,8 @@ export class DiceFactory {
 						metalness: 1,
 						iridescence: 1,
 						iridescenceIOR: 1.8,
-						iridescenceThicknessRange: [300,700]
+						iridescenceThicknessMinimum: 300,
+						iridescenceThicknessMaximum: 700
 					},
 					'scopedOptions':{
 						roughnessMap : "roughnessMap_iridescent",
@@ -1890,7 +1890,7 @@ export class DiceFactory {
 		if(inks.some(ink => ink._uses("clearcoat")) && mat.isMeshPhysicalMaterial && !(mat.clearcoat > 0))
 			mat.defines.USE_CLEARCOAT = "";
 		//a metal on phong reflects the scene cube. We can't set it as its envMap because three.js would no longer light the die with the scene environment
-		if(inks.some(ink => ink._uses("metalness")) && mat.isMeshPhongMaterial && !mat.envMap && scopedTextureCache.textureCube?.isCubeTexture) {
+		if(inks.some(ink => ink._uses("metalness")) && mat.isMeshPhongMaterial && !mat.envMap && scopedTextureCache.textureCube?.isCubeTexture && !scopedTextureCache.textureCube.isPMREMTexture) {
 			mat.defines.DSN_INK_CUBE = "";
 			mat.userData.uniforms.dsnInkCube = { value: scopedTextureCache.textureCube };
 		}

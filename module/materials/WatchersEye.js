@@ -56,8 +56,8 @@ export class WatchersEye {
 
         vec3 dsnWatcherEnvironment( vec3 direction, float roughness ) {
             vec3 world = normalize( normalize( vDsnWatcherAxisX ) * direction.x + normalize( vDsnWatcherAxisY ) * direction.y + normalize( vDsnWatcherAxisZ ) * direction.z );
-            #if defined( USE_ENVMAP ) && defined( ENVMAP_TYPE_CUBE_UV )
-                return textureCubeUV( envMap, envMapRotation * world, roughness ).rgb * envMapIntensity * environmentLight;
+            #if defined( USE_ENVMAP ) && defined( ENVMAP_TYPE_PMREM )
+                return textureLod( envMap, envMapRotation * world, roughnessToMip( roughness ) ).rgb * envMapIntensity * environmentLight;
             #else
                 return vec3( 0.35 ) * ( 0.6 + 0.4 * world.y );
             #endif

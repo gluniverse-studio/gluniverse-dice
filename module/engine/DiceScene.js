@@ -285,26 +285,24 @@ export class DiceScene {
 		const renderer = this.renderer;
 		const target = renderer.getRenderTarget();
 		const toneMapping = renderer.toneMapping;
-		const materials = new Set();
+		let compiled;
 		//with a composer the dice are drawn in its target, and the shaders depend on it
 		renderer.setRenderTarget(this.finalComposer?.renderTarget2 ?? null);
 		try {
 			for (const object of objects) DiceScene.initTextures(renderer, object);
 			//a shader edited by a system or a material gets its edits on the second compile, see ShaderUtils.applyDiceSoNiceShader
 			for (const object of objects) renderer.compile(object, this.camera, this.scene);
-			for (const object of objects) renderer.compile(object, this.camera, this.scene).forEach(material => materials.add(material));
+			compiled = objects.map(object => renderer.compileAsync(object, this.camera, this.scene));
 			if (this.drawsDirect) {
 				renderer.setRenderTarget(null);
 				renderer.toneMapping = NeutralToneMapping;
-				for (const object of objects) renderer.compile(object, this.camera, this.scene);
+				for (const object of objects) compiled.push(renderer.compileAsync(object, this.camera, this.scene));
 			}
 		} finally {
 			renderer.setRenderTarget(target);
 			renderer.toneMapping = toneMapping;
 		}
-		//not compileAsync: a material freed while it compiles, when the window closes, has no program left to wait for
-		while ([...materials].some(material => renderer.properties.get(material).currentProgram?.isReady() === false))
-			await new Promise(resolve => setTimeout(resolve, 10));
+		await Promise.all(compiled);
 	}
 
 	attach() {
@@ -340,8 +338,6 @@ export class DiceScene {
 					const renderer = this.renderer;
 					renderer.domElement.addEventListener("webglcontextrestored", () => {
 						const pmrem = new PMREMGenerator(renderer);
-						//the PMREM generator only makes its ping-pong target on a call without a target
-						pmrem.fromEquirectangular(texture).dispose();
 						pmrem.fromEquirectangular(texture, target);
 						pmrem.dispose();
 						texture.dispose();

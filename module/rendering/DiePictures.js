@@ -456,17 +456,7 @@ export class DiePictures {
 		} finally {
 			renderer.setRenderTarget(target);
 		}
-		//three's compileAsync never settles when one of its materials is disposed meanwhile, and the render compiles it again anyway
-		const materials = new Set();
-		gpu.scene.traverse(object => [object.material].flat().forEach(material => material && materials.add(material)));
-		let disposed;
-		const waited = new Promise(resolve => disposed = resolve);
-		for (const material of materials) material.addEventListener("dispose", disposed);
-		try {
-			await Promise.race([compiled, waited]);
-		} finally {
-			for (const material of materials) material.removeEventListener("dispose", disposed);
-		}
+		await compiled;
 	}
 
 	_render(renderer, gpu, size) {

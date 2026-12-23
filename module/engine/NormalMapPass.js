@@ -277,7 +277,6 @@ export class NormalMapPass {
 	}
 
 	//uploading the data again takes longer than the whole pass, so this renderer gets a copy made on the gpu. The data is for the next uploads: another renderer, after a dispose or a lost context
-	//not copyTextureToTexture: its framebuffers belong to the first context of the renderer, after a lost context it copies nothing
 	static _keep(renderer, texture) {
 		texture.source.dataReady = false;
 		texture.needsUpdate = true;

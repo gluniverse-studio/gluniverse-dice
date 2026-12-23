@@ -246,10 +246,14 @@ export class ShaderUtils {
 			${shader.fragmentShader}
 		`.replace(
 			/* glsl */`#include <lights_fragment_maps>`,
-			/* glsl */`#include <lights_fragment_maps>
+			//irradiance already has the light of the scene in it, only what the environment adds is dimmed
+			/* glsl */`#ifdef RE_IndirectDiffuse
+				vec3 irradianceWithoutEnvironment = irradiance;
+			#endif
+			#include <lights_fragment_maps>
 			#ifdef USE_ENVMAP
 				#ifdef RE_IndirectDiffuse
-					iblIrradiance *= environmentLight;
+					irradiance = irradianceWithoutEnvironment + ( irradiance - irradianceWithoutEnvironment ) * environmentLight;
 				#endif
 				#ifdef RE_IndirectSpecular
 					radiance *= environmentLight;
@@ -352,7 +356,7 @@ export class ShaderUtils {
 
 				vec3 pos = vWorldPosition;
 				vec3 v = normalize( cameraPosition - pos );
-				vec3 n = inverseTransformDirection( normal, viewMatrix );
+				vec3 n = transformNormalByInverseViewMatrix( normal, viewMatrix );
 
 				vec4 transmitted = getIBLVolumeRefraction(
 					n, v, material.roughness, material.diffuseContribution, material.specularColorBlended, material.specularF90,
@@ -681,7 +685,7 @@ export class ShaderUtils {
 			/* glsl */`#include <lights_physical_fragment>
 			#ifdef USE_CLEARCOAT
 				material.clearcoat = saturate( material.clearcoat + ( dsnInkValue.clearcoat - dsnInkCoat ) * dsnInkWeight );
-				material.clearcoatRoughness = mix( material.clearcoatRoughness, 0.0525, dsnInkWeight * saturate( dsnInkValue.clearcoat - dsnInkCoat ) );
+				material.clearcoatRoughness = mix( material.clearcoatRoughness, 0.045, dsnInkWeight * saturate( dsnInkValue.clearcoat - dsnInkCoat ) );
 			#endif`
 		).replace(
 			/* glsl */`#include <lights_phong_fragment>`,
@@ -695,7 +699,7 @@ export class ShaderUtils {
 			/* glsl */`#include <opaque_fragment>`,
 			//x is flipped as three.js does for a cube map that is not a render target
 			/* glsl */`#ifdef DSN_INK_CUBE
-				vec3 dsnInkReflect = inverseTransformDirection( reflect( - geometryViewDir, normal ), viewMatrix );
+				vec3 dsnInkReflect = transformDirectionByInverseViewMatrix( reflect( - geometryViewDir, normal ), viewMatrix );
 				outgoingLight += textureCube( dsnInkCube, vec3( - dsnInkReflect.x, dsnInkReflect.yz ) ).rgb * environmentLight * diffuseColor.rgb * dsnInkMetal;
 			#elif defined( PHONG ) && defined( ENVMAP_TYPE_CUBE )
 				outgoingLight += envColor.rgb * environmentLight * diffuseColor.rgb * dsnInkMetal;
@@ -755,6 +759,10 @@ export class ShaderUtils {
 		);
 	}
 }
+
+//three.js r188 changed metals to also reflect the ambient and hemisphere lights, which makes them brighter. We turn it off to keep the same visuals
+ShaderChunk.lights_fragment_begin = /* glsl */`#define getIndirectLightRadiance( direction, normal, roughness ) vec3( 0.0 )
+	${ShaderChunk.lights_fragment_begin}`;
 
 //under MSAA a pixel on the outline of a die is lit from a point outside of its triangle and it shows as a white dot
 //centroid keeps this point inside the triangle
