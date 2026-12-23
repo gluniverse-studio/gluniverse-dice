@@ -177,7 +177,9 @@ Then, you need to override at least the `init` and `play` methods:
 - `async play()` runs for each die that triggers the effect. Return `false` if it shows nothing in the end.
 - `render()` is optional. When you add it, it runs every frame until you set `this.destroyed = true`. Dice So Nice! waits for it before hiding the dice, so set it when your effect ends.
 - With `this.enableGC = true`, your `destroy()` method is called when the board is cleared. It is for effects without `render()` that still need cleaning.
-- `this.volume` is the volume for your sounds. It is already `0` when the sound is muted for this effect or this secret roll.
+- `this.playSound(src, volume)` plays a sound at the volume of the dice sounds. `src` is a path, or a list of paths to pick one from at random. `volume` is optional, between `0` and `1`. The sound follows the die from left to right, and when many dice play your effect at once, only some of them play the sound.
+- `static soundPan` is optional: set it to `0` to always play your sounds in the middle, or to a value under `1` to move them less. Default: `1`.
+- `this.volume` is the volume of the dice sounds, if you play a sound without `playSound`. It is `0` when the sound is muted.
 - `this.moment` is when the effect plays: `"throw"`, `"collide"`, `"result"` or `"disappear"`, see [Setting the moments of your effect](#setting-the-moments-of-your-effect).
 - `this.hit` is set when the effect plays on a hit: `{ kind, other, position, strength }`, the fields of a [hit](/foundryvtt-dice-so-nice/api/events/#hits).
 - `this.moment` and `this.hit` are set before `play()`, they are not set yet in the constructor.
@@ -222,9 +224,9 @@ class MyChime extends DiceSFX {
 
     async play() {
         if (this.moment === 'collide')
-            foundry.audio.AudioHelper.play({ src: 'modules/my-module/sounds/tick.ogg', volume: this.volume * this.hit.strength }, false);
+            this.playSound('modules/my-module/sounds/tick.ogg', this.hit.strength);
         else
-            foundry.audio.AudioHelper.play({ src: 'modules/my-module/sounds/chime.ogg', volume: this.volume }, false);
+            this.playSound('modules/my-module/sounds/chime.ogg');
     }
 }
 ```

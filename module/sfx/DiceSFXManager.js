@@ -2,20 +2,46 @@ import { TextureLoader } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 import { PlayAnimationBright } from './PlayAnimationBright.js';
+import { PlayAnimationBubbleAway } from './PlayAnimationBubbleAway.js';
+import { PlayAnimationCircuitBloom } from './PlayAnimationCircuitBloom.js';
+import { PlayAnimationAbyss } from './PlayAnimationAbyss.js';
+import { PlayAnimationArcaneRift } from './PlayAnimationArcaneRift.js';
+import { PlayAnimationBloodSpatter } from './PlayAnimationBloodSpatter.js';
 import { PlayAnimationDark } from './PlayAnimationDark.js';
 import { PlayAnimationDeflectorShield } from './PlayAnimationDeflectorShield.js';
+import { PlayAnimationFlashStep } from './PlayAnimationFlashStep.js';
+import { PlayAnimationFrostBloom } from './PlayAnimationFrostBloom.js';
+import { PlayAnimationGlitch } from './PlayAnimationGlitch.js';
 import { PlayAnimationImpact } from './PlayAnimationImpact.js';
 import { PlayAnimationOutline } from './PlayAnimationOutline.js';
+import { PlayAnimationParticleBrambleBloom } from './PlayAnimationParticleBrambleBloom.js';
 import { PlayAnimationParticleBurningSigil } from './PlayAnimationParticleBurningSigil.js';
+import { PlayAnimationParticleCinderDraft } from './PlayAnimationParticleCinderDraft.js';
+import { PlayAnimationParticleGoldStrike } from './PlayAnimationParticleGoldStrike.js';
 import { PlayAnimationParticleIonWake } from './PlayAnimationParticleIonWake.js';
+import { PlayAnimationParticleJumpDrive } from './PlayAnimationParticleJumpDrive.js';
+import { PlayAnimationParticleLastCinder } from './PlayAnimationParticleLastCinder.js';
+import { PlayAnimationParticleNeonWake } from './PlayAnimationParticleNeonWake.js';
+import { PlayAnimationParticleQuickDraw } from './PlayAnimationParticleQuickDraw.js';
+import { PlayAnimationParticleScatteredCrows } from './PlayAnimationParticleScatteredCrows.js';
 import { PlayAnimationParticleSixShots } from './PlayAnimationParticleSixShots.js';
 import { PlayAnimationParticleSparkles } from './PlayAnimationParticleSparkles.js';
 import { PlayAnimationParticleSpiral } from './PlayAnimationParticleSpiral.js';
 import { PlayAnimationParticleSupernova } from './PlayAnimationParticleSupernova.js';
 import { PlayAnimationParticleVortex } from './PlayAnimationParticleVortex.js';
 import { PlayAnimationParticleWisps } from './PlayAnimationParticleWisps.js';
+import { PlayAnimationParticleZephyr } from './PlayAnimationParticleZephyr.js';
+import { PlayAnimationRimeTrail } from './PlayAnimationRimeTrail.js';
+import { PlayAnimationRipples } from './PlayAnimationRipples.js';
+import { PlayAnimationSnowDrift } from './PlayAnimationSnowDrift.js';
+import { PlayAnimationStaticFork } from './PlayAnimationStaticFork.js';
+import { PlayAnimationSummoningCircle } from './PlayAnimationSummoningCircle.js';
+import { PlayAnimationSunbreak } from './PlayAnimationSunbreak.js';
 import { PlayAnimationTargetLock } from './PlayAnimationTargetLock.js';
+import { PlayAnimationTeslaCage } from './PlayAnimationTeslaCage.js';
 import { PlayAnimationThormund } from './PlayAnimationThormund.js';
+import { PlayAnimationTidalSigil } from './PlayAnimationTidalSigil.js';
+import { PlayAnimationVenomPool } from './PlayAnimationVenomPool.js';
 import { PlayConfettiStrength1 } from './PlayConfettiStrength1.js';
 import { PlayConfettiStrength2 } from './PlayConfettiStrength2.js';
 import { PlayConfettiStrength3 } from './PlayConfettiStrength3.js';
@@ -45,6 +71,32 @@ export const DiceSFXManager = {
         "PlayAnimationParticleSupernova": PlayAnimationParticleSupernova,
         "PlayAnimationTargetLock": PlayAnimationTargetLock,
         "PlayAnimationParticleWisps": PlayAnimationParticleWisps,
+        "PlayAnimationAbyss": PlayAnimationAbyss,
+        "PlayAnimationArcaneRift": PlayAnimationArcaneRift,
+        "PlayAnimationBloodSpatter": PlayAnimationBloodSpatter,
+        "PlayAnimationParticleBrambleBloom": PlayAnimationParticleBrambleBloom,
+        "PlayAnimationBubbleAway": PlayAnimationBubbleAway,
+        "PlayAnimationParticleCinderDraft": PlayAnimationParticleCinderDraft,
+        "PlayAnimationCircuitBloom": PlayAnimationCircuitBloom,
+        "PlayAnimationFlashStep": PlayAnimationFlashStep,
+        "PlayAnimationFrostBloom": PlayAnimationFrostBloom,
+        "PlayAnimationGlitch": PlayAnimationGlitch,
+        "PlayAnimationParticleGoldStrike": PlayAnimationParticleGoldStrike,
+        "PlayAnimationParticleJumpDrive": PlayAnimationParticleJumpDrive,
+        "PlayAnimationParticleLastCinder": PlayAnimationParticleLastCinder,
+        "PlayAnimationParticleNeonWake": PlayAnimationParticleNeonWake,
+        "PlayAnimationParticleQuickDraw": PlayAnimationParticleQuickDraw,
+        "PlayAnimationRimeTrail": PlayAnimationRimeTrail,
+        "PlayAnimationRipples": PlayAnimationRipples,
+        "PlayAnimationParticleScatteredCrows": PlayAnimationParticleScatteredCrows,
+        "PlayAnimationSnowDrift": PlayAnimationSnowDrift,
+        "PlayAnimationStaticFork": PlayAnimationStaticFork,
+        "PlayAnimationSummoningCircle": PlayAnimationSummoningCircle,
+        "PlayAnimationSunbreak": PlayAnimationSunbreak,
+        "PlayAnimationTeslaCage": PlayAnimationTeslaCage,
+        "PlayAnimationTidalSigil": PlayAnimationTidalSigil,
+        "PlayAnimationVenomPool": PlayAnimationVenomPool,
+        "PlayAnimationParticleZephyr": PlayAnimationParticleZephyr,
         "PlaySoundEpicWin": PlaySoundEpicWin,
         "PlaySoundEpicFail": PlaySoundEpicFail,
         "PlaySoundCustom": PlaySoundCustom,
@@ -109,7 +161,7 @@ export const DiceSFXManager = {
             await DiceSFXManager._initSFX(sfx);
     },
     _initSFX : async function(sfx){
-        if(sfx.initialized)
+        if(Object.hasOwn(sfx, "initialized"))
             return;
         DiceSFXManager.SFX_CLASS[sfx.id] = sfx;
         sfx.initialized = true;
@@ -214,6 +266,7 @@ export const DiceSFXManager = {
             } else {
                 if(typeof sfxInstance.render === 'function')
                     sfxInstance.render();
+                sfxInstance._panSounds?.();
             }
         }
     },

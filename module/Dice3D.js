@@ -1407,6 +1407,7 @@ export class Dice3D {
             } else {
                 clearTimeout(this.timeoutHandle);
                 this.timeoutHandle = setTimeout(async () => {
+                    if (DiceSFXManager.renderQueue.length && !this.box.hasEphemeralDice()) return;
                     if (!this.box.rolling && await this.box.disappear() && !this.box.rolling) {
                         const hasPersistentDice = this.box.keepsCanvas;
                         if (DsnSettings.CONFIG().hideFX === 'none') {

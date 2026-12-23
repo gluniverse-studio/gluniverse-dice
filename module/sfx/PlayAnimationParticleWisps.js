@@ -7,6 +7,7 @@ export class PlayAnimationParticleWisps extends DiceSFX {
     static specialEffectName = "DICESONICE.PlayAnimationParticleWisps";
     static picture = "modules/dice-so-nice/images/sfx/PlayAnimationParticleWisps.webp";
     static moments = ["throw"];
+    static sound = "modules/dice-so-nice/sfx/sounds/wisps.mp3";
     static materials = null;
     static count = 3;
     //linear colors of the lights, one per wisp
@@ -21,6 +22,7 @@ export class PlayAnimationParticleWisps extends DiceSFX {
     }
 
     static async init() {
+        game.audio.pending.push(() => foundry.audio.AudioHelper.preloadSound(this.sound));
         const [orb, trail, mote] = await Promise.all(["wisps_orb.webp", "wisps_trail.webp", "wisps_mote.webp"].map(name => this.loadAsset(DiceSFXManager.TextureLoader, `modules/dice-so-nice/sfx/textures/${name}`)));
         const additive = (map, glow) => {
             const material = new MeshBasicMaterial({ map, transparent: true, blending: AdditiveBlending, depthWrite: false });
@@ -192,7 +194,10 @@ export class PlayAnimationParticleWisps extends DiceSFX {
         if (this.ending < 0) {
             this.still = position.distanceToSquared(this.previous) < (0.002 * this.u) ** 2 ? this.still + 1 : 0;
             this.previous.copy(position);
-            if ((this.still > 12 && this.time > 0.6) || this.time > 12 || this.dicemesh.die?.onBoard === false) this.ending = 0;
+            if ((this.still > 12 && this.time > 0.6) || this.time > 12 || this.dicemesh.die?.onBoard === false) {
+                this.ending = 0;
+                this.playSound(PlayAnimationParticleWisps.sound);
+            }
         } else if (this.ending < 0.5) {
             this.ending += delta;
             if (this.ending >= 0.5) this.pop();

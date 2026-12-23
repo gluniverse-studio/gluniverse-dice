@@ -15,7 +15,7 @@ class MyWhoosh extends DiceSFX {
     static moments = ['throw'];
 
     async play() {
-        foundry.audio.AudioHelper.play({ src: 'modules/my-module/sounds/whoosh.ogg', volume: this.volume }, false);
+        this.playSound('modules/my-module/sounds/whoosh.ogg');
     }
 }
 

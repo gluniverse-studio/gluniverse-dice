@@ -122,7 +122,7 @@ export class TabletopObjects {
         const soundManager = this.readyBox?.soundManager;
         if (object.impactSounds && soundManager) {
             const muted = soundManager.muteSoundSecretRolls && dice.options?.secret;
-            soundManager.playObjectSound(object.impactSounds, muted ? 0 : record.strength);
+            soundManager.playObjectSound(object.impactSounds, muted ? 0 : record.strength, record.position);
         }
         if (object._hasListeners(TabletopObject.OBJECT_EVENT_TYPE.HIT))
             object._fire(TabletopObject.OBJECT_EVENT_TYPE.HIT, { object, dice, strength: record.strength, position: new Vector3(...record.position), delay });

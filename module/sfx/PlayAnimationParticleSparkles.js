@@ -353,10 +353,7 @@ export class PlayAnimationParticleSparkles extends DiceSFX {
         this.time = 0;
         this.last = performance.now();
 
-        foundry.audio.AudioHelper.play({
-            src: Blaze.sound,
-            volume: this.volume
-        }, false);
+        this.playSound(Blaze.sound);
     }
 
     render() {

@@ -3763,6 +3763,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             const picker = new PicturePicker(select, {
                 picture: entry => DiceConfig._effectPicture(entry.value),
                 entries: () => this._effectEntries(select),
+                across: () => select.closest(".dsn-sfx-section"),
                 shown: () => select.value ? null : { label: "", picture: DiceConfig._effectPicture("") }
             });
             const label = select.closest(".sfx-editor").querySelector(`label[for="${select.id}"]`);

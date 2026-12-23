@@ -1,18 +1,18 @@
 import { AdditiveBlending, Mesh, MeshBasicMaterial, NormalBlending, PlaneGeometry, Vector3 } from 'three';
 import { DiceSFX } from './DiceSFX.js';
 import { DiceSFXManager } from './DiceSFXManager.js';
+import { MaterialSpares } from './MaterialSpares.js';
 
 export class PlayAnimationParticleSixShots extends DiceSFX {
     static id = "PlayAnimationParticleSixShots";
     static specialEffectName = "DICESONICE.PlayAnimationParticleSixShots";
     static picture = "modules/dice-so-nice/images/sfx/PlayAnimationParticleSixShots.webp";
+    static sound = "modules/dice-so-nice/sfx/sounds/sixshots.mp3";
     static materials = null;
     static holeGeometry = null;
     static shots = 6;
     static gap = 0.12;
     static duration = 2.8;
-    //the hole materials are kept for the next rolls. When the last one is disposed, three.js links its shader again
-    static spare = [];
 
     static curve({ Bezier, PiecewiseBezier }, a, b, c, d) {
         return new PiecewiseBezier([[new Bezier(a, b, c, d), 0]]);
@@ -23,6 +23,7 @@ export class PlayAnimationParticleSixShots extends DiceSFX {
     }
 
     static async init() {
+        game.audio.pending.push(() => foundry.audio.AudioHelper.preloadSound(this.sound));
         const texture = name => this.loadAsset(DiceSFXManager.TextureLoader, `modules/dice-so-nice/sfx/textures/${name}`);
         const [ember, smoke, flakes, flash, hole] = await Promise.all([
             texture("blaze_ember.webp"), texture("blaze_smoke.webp"), texture("blaze_flakes.webp"),
@@ -202,7 +203,7 @@ export class PlayAnimationParticleSixShots extends DiceSFX {
             this.box.scene.add(system.emitter);
             renderer.addSystem(system);
         }
-        this.holeMaterial = Shots.spare.pop() ?? Shots.materials.hole.clone();
+        this.holeMaterial = MaterialSpares.take(Shots.materials.hole);
         this.holeMaterial.opacity = 1;
         for (const spot of spots) {
             spot.hole = new Mesh(Shots.holeGeometry, this.holeMaterial);
@@ -214,6 +215,7 @@ export class PlayAnimationParticleSixShots extends DiceSFX {
         }
         this.time = 0;
         this.last = performance.now();
+        this.playSound(Shots.sound);
     }
 
     render() {
@@ -236,7 +238,7 @@ export class PlayAnimationParticleSixShots extends DiceSFX {
         if (this.destroyed) return;
         for (const system of this.systems ?? []) system.dispose();
         for (const spot of this.spots ?? []) if (spot.hole) this.box.scene.remove(spot.hole);
-        if (this.holeMaterial) PlayAnimationParticleSixShots.spare.push(this.holeMaterial);
+        MaterialSpares.giveBack(PlayAnimationParticleSixShots.materials.hole, this.holeMaterial);
         this.destroyed = true;
     }
 }

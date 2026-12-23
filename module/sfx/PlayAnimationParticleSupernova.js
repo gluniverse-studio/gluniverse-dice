@@ -6,6 +6,8 @@ export class PlayAnimationParticleSupernova extends DiceSFX {
     static id = "PlayAnimationParticleSupernova";
     static specialEffectName = "DICESONICE.PlayAnimationParticleSupernova";
     static picture = "modules/dice-so-nice/images/sfx/PlayAnimationParticleSupernova.webp";
+    static soundPan = 0.3;
+    static sound = "modules/dice-so-nice/sfx/sounds/supernova.mp3";
     static materials = null;
     //seconds before the burst
     static collapse = 0.35;
@@ -28,6 +30,7 @@ export class PlayAnimationParticleSupernova extends DiceSFX {
     }
 
     static async init() {
+        game.audio.pending.push(() => foundry.audio.AudioHelper.preloadSound(this.sound));
         const load = async name => {
             const texture = await this.loadAsset(DiceSFXManager.TextureLoader, `modules/dice-so-nice/sfx/textures/${name}`);
             texture.colorSpace = SRGBColorSpace;
@@ -50,7 +53,8 @@ export class PlayAnimationParticleSupernova extends DiceSFX {
         const M = Fx.materials;
         const T = Fx.collapse;
         const renderer = await this.particleRenderer();
-        const u = 100 * this.computeScale();
+        const baseU = 100 * this.computeScale();
+        const u = baseU * 0.55;
         const at = this.dicemesh.parent.position;
         const crowd = Fx.active++;
         this.counted = true;
@@ -251,12 +255,13 @@ export class PlayAnimationParticleSupernova extends DiceSFX {
         this.pivot = new Object3D();
         //the engine's circles are in the emitter's xy plane
         this.pivot.rotation.x = -Math.PI / 2;
-        this.pivot.position.set(at.x, at.y + 0.9 * u, at.z);
+        this.pivot.position.set(at.x, at.y + 0.9 * baseU, at.z);
         for (const system of systems) {
             this.pivot.add(system.emitter);
             renderer.addSystem(system);
         }
         this.box.scene.add(this.pivot);
+        this.playSound(Fx.sound);
     }
 
     render() {

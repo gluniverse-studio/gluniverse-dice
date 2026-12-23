@@ -10,7 +10,8 @@ export class BuiltinPacks {
             package: "dice-so-nice",
             lines: [
                 { id: "highest", diceType: "*", onResult: ["max"], specialEffect: "PlayAnimationParticleSparkles" },
-                { id: "lowest", diceType: "*", onResult: ["min"], specialEffect: "PlayAnimationDark" }
+                { id: "disappear", diceType: "*", onResult: ["*"], specialEffect: "PlayAnimationParticleLastCinder" },
+                { id: "trail", diceType: "*", onResult: ["*"], specialEffect: "PlayAnimationParticleCinderDraft" }
             ]
         },
         {
@@ -21,7 +22,8 @@ export class BuiltinPacks {
             lines: [
                 { id: "trail", diceType: "*", onResult: ["*"], specialEffect: "PlayAnimationParticleIonWake" },
                 { id: "shield", diceType: "*", onResult: ["*"], specialEffect: "PlayAnimationDeflectorShield" },
-                { id: "highest", diceType: "*", onResult: ["max"], specialEffect: "PlayAnimationParticleSupernova" }
+                { id: "highest", diceType: "*", onResult: ["max"], specialEffect: "PlayAnimationParticleSupernova" },
+                { id: "disappear", diceType: "*", onResult: ["*"], specialEffect: "PlayAnimationParticleJumpDrive" }
             ]
         },
         {
@@ -31,8 +33,9 @@ export class BuiltinPacks {
             package: "dice-so-nice",
             lines: [
                 { id: "trail", diceType: "*", onResult: ["*"], specialEffect: "PlayAnimationParticleWisps" },
-                { id: "highest", diceType: "*", onResult: ["max"], specialEffect: "PlayAnimationParticleVortex" },
-                { id: "pair", mode: "advanced", formula: "count(*d* == max) >= 2", specialEffect: "PlayAnimationParticleSpiral" }
+                { id: "highest", diceType: "*", onResult: ["max"], specialEffect: "PlayAnimationSummoningCircle" },
+                { id: "lowest", diceType: "*", onResult: ["min"], specialEffect: "PlayAnimationParticleVortex" },
+                { id: "disappear", diceType: "*", onResult: ["*"], specialEffect: "PlayAnimationArcaneRift" }
             ]
         },
         {
@@ -42,28 +45,74 @@ export class BuiltinPacks {
             package: "dice-so-nice",
             lines: [
                 { id: "highest", diceType: "*", onResult: ["max"], specialEffect: "PlayAnimationParticleSixShots" },
-                { id: "d20-highest", diceType: "d20", onResult: ["max"], specialEffect: "PlayAnimationTargetLock" }
+                { id: "d20-highest", diceType: "d20", onResult: ["max"], specialEffect: "PlayAnimationTargetLock" },
+                { id: "disappear", diceType: "*", onResult: ["*"], specialEffect: "PlayAnimationParticleQuickDraw" }
             ]
         },
         {
-            id: "dice-so-nice.classic-sounds",
-            name: "DICESONICE.sfxPackClassicSounds",
-            picture: "modules/dice-so-nice/images/sfx/PlaySoundEpicWin.webp",
+            id: "dice-so-nice.neon",
+            name: "DICESONICE.sfxPackNeon",
+            picture: "modules/dice-so-nice/images/sfx/PlayAnimationParticleNeonWake.webp",
             package: "dice-so-nice",
             lines: [
-                { id: "highest", diceType: "*", onResult: ["max"], specialEffect: "PlaySoundEpicWin" },
-                { id: "lowest", diceType: "*", onResult: ["min"], specialEffect: "PlaySoundEpicFail" }
+                { id: "trail", diceType: "*", onResult: ["*"], specialEffect: "PlayAnimationParticleNeonWake" },
+                { id: "highest", diceType: "*", onResult: ["max"], specialEffect: "PlayAnimationCircuitBloom" },
+                { id: "lowest", diceType: "*", onResult: ["min"], specialEffect: "PlayAnimationGlitch" }
             ]
         },
         {
-            id: "dice-so-nice.party",
-            name: "DICESONICE.sfxPackParty",
-            picture: "modules/dice-so-nice/images/sfx/PlayConfettiStrength2.webp",
+            id: "dice-so-nice.dread",
+            name: "DICESONICE.sfxPackDread",
+            picture: "modules/dice-so-nice/images/sfx/PlayAnimationBloodSpatter.webp",
             package: "dice-so-nice",
             lines: [
-                { id: "d20-highest", diceType: "d20", onResult: ["max"], specialEffect: "PlayConfettiStrength3" },
-                { id: "highest", diceType: "*", onResult: ["max"], specialEffect: "PlayConfettiStrength2" },
-                { id: "lowest", diceType: "*", onResult: ["min"], specialEffect: "PlayConfettiStrength1" }
+                { id: "blood", diceType: "*", onResult: ["*"], specialEffect: "PlayAnimationBloodSpatter" },
+                { id: "highest", diceType: "*", onResult: ["max"], specialEffect: "PlayAnimationParticleScatteredCrows" },
+                { id: "lowest", diceType: "*", onResult: ["min"], specialEffect: "PlayAnimationAbyss" }
+            ]
+        },
+        {
+            id: "dice-so-nice.wilds",
+            name: "DICESONICE.sfxPackWilds",
+            picture: "modules/dice-so-nice/images/sfx/PlayAnimationParticleZephyr.webp",
+            package: "dice-so-nice",
+            lines: [
+                { id: "trail", diceType: "*", onResult: ["*"], specialEffect: "PlayAnimationParticleZephyr" },
+                { id: "highest", diceType: "*", onResult: ["max"], specialEffect: "PlayAnimationParticleBrambleBloom" },
+                { id: "lowest", diceType: "*", onResult: ["min"], specialEffect: "PlayAnimationVenomPool" }
+            ]
+        },
+        {
+            id: "dice-so-nice.ice",
+            name: "DICESONICE.sfxPackIce",
+            picture: "modules/dice-so-nice/images/sfx/PlayAnimationRimeTrail.webp",
+            package: "dice-so-nice",
+            lines: [
+                { id: "trail", diceType: "*", onResult: ["*"], specialEffect: "PlayAnimationRimeTrail" },
+                { id: "highest", diceType: "*", onResult: ["max"], specialEffect: "PlayAnimationFrostBloom" },
+                { id: "disappear", diceType: "*", onResult: ["*"], specialEffect: "PlayAnimationSnowDrift" }
+            ]
+        },
+        {
+            id: "dice-so-nice.water",
+            name: "DICESONICE.sfxPackWater",
+            picture: "modules/dice-so-nice/images/sfx/PlayAnimationRipples.webp",
+            package: "dice-so-nice",
+            lines: [
+                { id: "ripples", diceType: "*", onResult: ["*"], specialEffect: "PlayAnimationRipples" },
+                { id: "highest", diceType: "*", onResult: ["max"], specialEffect: "PlayAnimationTidalSigil" },
+                { id: "disappear", diceType: "*", onResult: ["*"], specialEffect: "PlayAnimationBubbleAway" }
+            ]
+        },
+        {
+            id: "dice-so-nice.electricity",
+            name: "DICESONICE.sfxPackElectricity",
+            picture: "modules/dice-so-nice/images/sfx/PlayAnimationStaticFork.webp",
+            package: "dice-so-nice",
+            lines: [
+                { id: "hit", diceType: "*", onResult: ["*"], specialEffect: "PlayAnimationStaticFork" },
+                { id: "highest", diceType: "*", onResult: ["max"], specialEffect: "PlayAnimationTeslaCage" },
+                { id: "disappear", diceType: "*", onResult: ["*"], specialEffect: "PlayAnimationFlashStep" }
             ]
         }
     ];

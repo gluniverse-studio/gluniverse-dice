@@ -26,10 +26,7 @@ export class PlayAnimationDark extends DiceSFX {
             return false;
         this.start = die._holdValues("color", this, () => ({ color: this.material.color.clone(), envMapIntensity: this.material.envMapIntensity }));
         this.timer = new Timer();
-        foundry.audio.AudioHelper.play({
-			src: PlayAnimationDark.sound,
-            volume: this.volume
-		}, false);
+        this.playSound(PlayAnimationDark.sound);
         this.renderReady = true;
     }
 

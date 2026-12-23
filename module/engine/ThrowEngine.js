@@ -427,6 +427,8 @@ export class ThrowEngine {
 	playDisappear(dice) {
 		const plays = [];
 		for (const dicemesh of dice) {
+			if (!dicemesh.parent?.visible) continue;
+			if (dicemesh.userData?.persistent && dicemesh.forcedResult == null) this.persistentDiceManager.matchUnthrown(dicemesh);
 			if (!dicemesh.specialEffects?.some(sfx => sfx.moment === "disappear")) continue;
 			plays.push(...this.playEffects(dicemesh, "disappear"));
 			dicemesh.specialEffects = dicemesh.specialEffects.filter(sfx => sfx.moment !== "disappear");
@@ -439,17 +441,19 @@ export class ThrowEngine {
 		const event = DiceEvents.hit(record, this.meshById, late * this.framerate / this.speed);
 		//a slow frame plays many steps at once: the effect of a hit older than 1/15 s would play away from its die, so we skip it
 		if (!event || late > 4 * this.speed) return;
+		this.playHitEffects(event, dicemesh => this.throwDice.has(dicemesh) ? dicemesh.specialEffects : null);
+	}
+
+	playHitEffects(event, effectsOf) {
 		const { dice, type, result, role, delay, ...hit } = event;
 		const played = [];
-		if (this.throwDice.has(dice)) {
-			for (const sfx of dice.specialEffects ?? []) {
-				if (sfx.moment !== "collide") continue;
-				DiceSFXManager.playSFX(sfx, this.sfxContext, dice, hit);
-				played.push(sfx.specialEffect);
-			}
+		for (const sfx of effectsOf(dice) ?? []) {
+			if (sfx.moment !== "collide") continue;
+			DiceSFXManager.playSFX(sfx, this.sfxContext, dice, hit);
+			played.push(sfx.specialEffect);
 		}
-		if (!event.other || !this.throwDice.has(event.other)) return;
-		for (const sfx of event.other.specialEffects ?? []) {
+		if (!event.other) return;
+		for (const sfx of effectsOf(event.other) ?? []) {
 			if (sfx.moment === "collide" && !played.includes(sfx.specialEffect))
 				DiceSFXManager.playSFX(sfx, this.sfxContext, event.other, { ...hit, other: dice });
 		}

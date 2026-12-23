@@ -549,6 +549,7 @@ export class InputHandler {
 
 		const anchorPos = { x: cursorDesk.x, y: cursorDesk.y, z: cursorDesk.z };
 
+		this.persistentDiceManager.matchHandHits();
 		const grabTime = Date.now();
 		for (const die of heldDice) {
 			//offset from cursor so the group keeps its spatial arrangement

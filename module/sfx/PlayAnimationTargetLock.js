@@ -1,11 +1,13 @@
 import { AdditiveBlending, Color, Group, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace, Vector3, Vector4 } from 'three';
 import { DiceSFX } from './DiceSFX.js';
 import { DiceSFXManager } from './DiceSFXManager.js';
+import { MaterialSpares } from './MaterialSpares.js';
 
 export class PlayAnimationTargetLock extends DiceSFX {
     static id = "PlayAnimationTargetLock";
     static specialEffectName = "DICESONICE.PlayAnimationTargetLock";
     static picture = "modules/dice-so-nice/images/sfx/PlayAnimationTargetLock.webp";
+    static sound = "modules/dice-so-nice/sfx/sounds/targetlock.mp3";
     static textures = null;
     static materials = null;
     static plane = null;
@@ -14,8 +16,6 @@ export class PlayAnimationTargetLock extends DiceSFX {
     static close = 0.42;
     static hold = 1.75;
     static leave = 0.35;
-    //the hud materials are kept for the next rolls. When the last one is disposed, three.js links its shader again
-    static spare = [];
 
     static curve({ Bezier, PiecewiseBezier }, a, b, c, d) {
         return new PiecewiseBezier([[new Bezier(a, b, c, d), 0]]);
@@ -44,6 +44,7 @@ export class PlayAnimationTargetLock extends DiceSFX {
     }
 
     static async init() {
+        game.audio.pending.push(() => foundry.audio.AudioHelper.preloadSound(this.sound));
         const load = async name => {
             const texture = await this.loadAsset(DiceSFXManager.TextureLoader, `modules/dice-so-nice/sfx/textures/${name}`);
             texture.colorSpace = SRGBColorSpace;
@@ -57,12 +58,13 @@ export class PlayAnimationTargetLock extends DiceSFX {
             return material;
         };
         this.materials = { ring: additive(ring, false), spark: additive(spark, true) };
+        this.materials.hud = new MeshBasicMaterial({ color: this.color.clone().multiplyScalar(1.4), transparent: true, blending: AdditiveBlending, depthWrite: false, depthTest: false });
         this.plane = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
     }
 
     //fades go through the opacity because a dark color with a full alpha would paint the map black
     hudMaterial(map, glows) {
-        const material = PlayAnimationTargetLock.spare.pop() ?? new MeshBasicMaterial({ color: PlayAnimationTargetLock.color.clone().multiplyScalar(1.4), transparent: true, blending: AdditiveBlending, depthWrite: false, depthTest: false });
+        const material = MaterialSpares.take(PlayAnimationTargetLock.materials.hud);
         material.map = map;
         material.opacity = 0;
         material.userData.glow = glows;
@@ -74,13 +76,14 @@ export class PlayAnimationTargetLock extends DiceSFX {
         const quarks = await import('dice-so-nice-quarks');
         const { CircleEmitter, ColorOverLife, ConstantColor, ConstantValue, IntervalValue, ParticleSystem, PointEmitter, RenderMode, SizeOverLife, SpeedOverLife } = quarks;
         const Fx = PlayAnimationTargetLock;
-        const u = 100 * this.computeScale();
+        const baseU = 100 * this.computeScale();
+        const u = baseU * 0.62;
         this.unit = u;
         const at = this.dicemesh.parent.position;
         this.ownMaterials = [];
 
         this.hud = new Group();
-        this.hud.position.set(at.x, at.y + 0.9 * u, at.z);
+        this.hud.position.set(at.x, at.y + 0.9 * baseU, at.z);
         this.hud.renderOrder = 2;
         this.frame = new Group();
         this.brackets = [0, 1, 2, 3].map(i => {
@@ -150,6 +153,7 @@ export class PlayAnimationTargetLock extends DiceSFX {
         this.box.scene.add(this.pivot);
         this.time = 0;
         this.last = performance.now();
+        this.playSound(PlayAnimationTargetLock.sound);
         this.render();
     }
 
@@ -195,7 +199,7 @@ export class PlayAnimationTargetLock extends DiceSFX {
         for (const system of this.systems ?? []) system.dispose();
         if (this.hud) this.box.scene.remove(this.hud);
         if (this.pivot) this.box.scene.remove(this.pivot);
-        PlayAnimationTargetLock.spare.push(...this.ownMaterials ?? []);
+        for (const material of this.ownMaterials ?? []) MaterialSpares.giveBack(PlayAnimationTargetLock.materials.hud, material);
         this.destroyed = true;
     }
 }

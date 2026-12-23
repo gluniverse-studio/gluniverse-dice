@@ -69,10 +69,7 @@ export class PlayAnimationParticleSpiral extends DiceSFX {
         this.followDie();
         this.box.scene.add(this.pivot);
 
-        foundry.audio.AudioHelper.play({
-            src: PlayAnimationParticleSpiral.sound,
-            volume: this.volume
-        }, false);
+        this.playSound(PlayAnimationParticleSpiral.sound);
     }
 
     followDie() {

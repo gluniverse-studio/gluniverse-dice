@@ -1,11 +1,13 @@
 import { AdditiveBlending, MeshBasicMaterial, NormalBlending, Vector3 } from 'three';
 import { DiceSFX } from './DiceSFX.js';
 import { DiceSFXManager } from './DiceSFXManager.js';
+import { ParticleQueue } from './ParticleQueue.js';
 
 export class PlayAnimationParticleBurningSigil extends DiceSFX {
     static id = "PlayAnimationParticleBurningSigil";
     static specialEffectName = "DICESONICE.PlayAnimationParticleBurningSigil";
     static picture = "modules/dice-so-nice/images/sfx/PlayAnimationParticleBurningSigil.webp";
+    static sound = "modules/dice-so-nice/sfx/sounds/burningsigil.mp3";
     static materials = null;
     static burning = [];
 
@@ -21,14 +23,14 @@ export class PlayAnimationParticleBurningSigil extends DiceSFX {
         return x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
     }
 
-    static QueueShape = class {
-        constructor(stretch = 1) { this.type = "SigilQueue"; this.queue = []; this.system = null; this.stretch = stretch; }
-        push(point) { this.queue.push(point); this.system.emissionState.waitEmiting += 1; }
-        update() {}
-        initialize(p) {
-            const q = this.queue.shift();
-            if (!q) { p.age = p.life; return; }
-            p.position.set(q.x, q.y, q.z);
+    static QueueShape = class extends ParticleQueue {
+        constructor(stretch) {
+            super();
+            this.stretch = stretch;
+        }
+
+        place(p, q) {
+            p.position.copy(q);
             p.velocity.set(0, 0, 0);
             p.rotation = q.angle;
             p.startSize.x *= this.stretch;
@@ -36,10 +38,10 @@ export class PlayAnimationParticleBurningSigil extends DiceSFX {
             p.birth = q.t;
             p.seed = Math.random();
         }
-        clone() { return this; }
     };
 
     static async init() {
+        game.audio.pending.push(() => foundry.audio.AudioHelper.preloadSound(this.sound));
         const [ember, char, spark, smoke] = await Promise.all(["sigil_ember.webp", "sigil_char.webp", "sigil_spark.webp", "sigil_smoke.webp"].map(name => this.loadAsset(DiceSFXManager.TextureLoader, `modules/dice-so-nice/sfx/textures/${name}`)));
         const additive = (map, glow) => {
             const material = new MeshBasicMaterial({ map, transparent: true, blending: AdditiveBlending, depthWrite: false });
@@ -283,6 +285,7 @@ export class PlayAnimationParticleBurningSigil extends DiceSFX {
             this.box.scene.add(system.emitter);
             renderer.addSystem(system);
         }
+        this.playSound(S.sound);
     }
 
     draw(t) {

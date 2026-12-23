@@ -65,7 +65,7 @@ export class DiceBox {
 		this.cachedRendererStats = null;
 		this._lastStatsCacheTime = 0;
 
-		this.soundManager = new SoundManager();
+		this.soundManager = new SoundManager(this);
 
 		this.layers = {
 			dice: 0,
@@ -179,7 +179,7 @@ export class DiceBox {
 	}
 
 	//getters for SFX duck-typing contract (SFX subclasses access box.volume, box.shadows, box.muteSoundSecretRolls)
-	get volume() { return this.soundManager.volume; }
+	get volume() { return this.soundManager.sounds ? this.soundManager.volume : 0; }
 	get shadows() { return !!this.light?.castShadow; }
 	get muteSoundSecretRolls() { return this.soundManager.muteSoundSecretRolls; }
 
@@ -256,7 +256,9 @@ export class DiceBox {
 				this.physicsWorker.off('hit');
 				this.physicsWorker.on('hit', (hit) => {
 					if (hit.sound) this.soundManager.eventCollide(hit.sound);
-					if (hit.position) DiceEvents.hit(hit, this.persistentDiceManager._buildMeshByIdMap());
+					if (!hit.position) return;
+					const event = DiceEvents.hit(hit, this.persistentDiceManager._buildMeshByIdMap());
+					if (event) this.persistentDiceManager.playHandHit(event);
 				});
 
 				this.persistentDiceManager = new PersistentDiceManager(this.diceScene, this.physicsWorker, this.dicefactory, this.soundManager);
@@ -737,7 +739,7 @@ export class DiceBox {
 			} else if (!this.throwEngine.rolling && !anyPersistentThrowPlaying) {
 				this.physicsWorker.exec('playStep', {
 					time_diff: live_diff,
-					hitEvents: DiceEvents.hitsWanted()
+					hitEvents: DiceEvents.hitsWanted() || this.persistentDiceManager.handHits.size > 0
 				}).then((result) => {
 					if (!result || !result.ids)
 						return;

@@ -47,10 +47,7 @@ export class PlayAnimationImpact extends DiceSFX {
         this.plane.rotation.x = -Math.PI / 2;
         this.plane.rotation.z = Math.random() * Math.PI * 2;
         this.box.scene.add(this.plane);
-        foundry.audio.AudioHelper.play({
-            src: PlayAnimationImpact.sound,
-            volume: this.volume
-        }, false);
+        this.playSound(PlayAnimationImpact.sound);
         this.dicemesh.position.y -= LEGACY_TO_METERS;
 
     }

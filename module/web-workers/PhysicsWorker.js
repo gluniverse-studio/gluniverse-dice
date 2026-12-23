@@ -493,6 +493,7 @@ class PhysicsWorker {
             } else { // dice to table collision
                 sound = this.handleTableCollision(body, target, impact);
             }
+            if (sound) sound.position = this.contactPoint(contact);
             this.updateLastSound(now);
         }
 

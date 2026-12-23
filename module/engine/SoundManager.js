@@ -1,3 +1,4 @@
+import { Vector3 } from 'three';
 import { DiceMaterial } from '../DiceMaterial.js';
 import { RollArea } from './RollArea.js';
 
@@ -7,6 +8,8 @@ export class SoundManager {
     //{ id, name, sounds, look, group, picture }: look is the floor of a tray, { color, roughness, metalness } with maps and size as a rim material has them
     static surfaces = new Map();
     static DEFAULT_SURFACE = "felt";
+    //how far a sound at the edge of the screen goes to one side, 1 is only one speaker
+    static PAN = 0.5;
 
     //the default sets are registered at the bottom of this file, before any package, so a package can't replace them
     static addImpactSounds(sounds) {
@@ -21,7 +24,8 @@ export class SoundManager {
             this.surfaces.set(surface.id, surface);
     }
 
-    constructor() {
+    constructor(box) {
+        this.box = box;
         //loaded sounds by set id: { dice: [[source, sound]], table: [[source, sound]] }
         this.sets = new Map();
         this.sources = new Map();
@@ -89,29 +93,44 @@ export class SoundManager {
         return source;
     }
 
-    playAudioSprite(source, sprite, selfVolume) {
+    panner(context) {
+        //without this, a mono sound in the middle is 3 dB quieter than the same sound with no panner
+        return new StereoPannerNode(context, { channelCount: 2, channelCountMode: "explicit" });
+    }
+
+    panOf(position) {
+        const { x } = position.clone().project(this.box.camera);
+        return Math.min(Math.max(x, -1), 1) * SoundManager.PAN;
+    }
+
+    playAudioSprite(source, sprite, selfVolume, position) {
         if (!source)
             return false;
 
         const spriteInstance = new foundry.audio.Sound(source.src,{forceBuffer:true, context: game.audio.interface});
+        if (position) {
+            const panner = this.panner(spriteInstance.context);
+            panner.pan.value = this.panOf(new Vector3(...position));
+            spriteInstance.effects = [panner];
+        }
         //in v12, the load() method use a cache so we can call it without any extra network calls
         spriteInstance.load().then(sound => sound.play({loop: sprite.loop, loopStart: sprite.start, loopEnd: sprite.end, volume: selfVolume * this.volume}));
     }
 
-    eventCollide({ source, sounds, strength }) {
+    eventCollide({ source, sounds, strength, position }) {
         if (!this.sounds) return;
 
         const sound = this.selectSound(source, sounds);
         if (sound)
-            this.playAudioSprite(sound[0], sound[1], strength);
+            this.playAudioSprite(sound[0], sound[1], strength, position);
     }
 
-    playObjectSound(soundsId, strength) {
+    playObjectSound(soundsId, strength, position) {
         if (!this.sounds) return;
         const list = this.sets.get(soundsId)?.table;
         if (list?.length) {
             const [source, sound] = list[Math.floor(Math.random() * list.length)];
-            this.playAudioSprite(source, sound, strength);
+            this.playAudioSprite(source, sound, strength, position);
         }
     }
 
@@ -159,10 +178,10 @@ export class SoundManager {
             const collide = workerCollides[i];
             if (!collide) continue;
 
-            const { source, sounds, strength } = collide;
+            const { source, sounds, strength, position } = collide;
             const sound = this.selectSound(source, sounds);
             if (sound)
-                detectedCollides[i] = [sound[0], sound[1], strength];
+                detectedCollides[i] = [sound[0], sound[1], strength, position];
         }
 
         return detectedCollides;

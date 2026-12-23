@@ -7,6 +7,7 @@ export class PlaySoundCustom extends DiceSFX {
     static id = "PlaySoundCustom";
     static specialEffectName = "DICESONICE.PlaySoundCustom";
     static picture = "modules/dice-so-nice/images/sfx/PlaySoundCustom.webp";
+    static soundPan = 0;
     static PLAY_ONLY_ONCE_PER_MESH = true;
     static IGNORE_PHOTOSENSITIVE_MODE = true;
     static moments = ["throw", "collide", "result", "disappear"];
@@ -16,10 +17,7 @@ export class PlaySoundCustom extends DiceSFX {
     async play(options){
         const src = this._resolveSource(options);
         if(src){
-            foundry.audio.AudioHelper.play({
-                src,
-                volume: this.volume
-            }, false);
+            this.playSound(src);
         }
     }
 

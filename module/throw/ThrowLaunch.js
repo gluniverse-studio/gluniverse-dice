@@ -9,6 +9,9 @@ export class ThrowLaunch {
     //without a strength, a throw goes (random + 3) times the throwing force: 3.5 on average
     static SPEED = 3.5;
 
+    //the speed grows with the distance of the drawn point from the middle, so without a floor a point near it gives a throw with almost no speed
+    static MIN_STRENGTH = 0.4;
+
     static force(name) {
         return ThrowLaunch.FORCES[name] ?? ThrowLaunch.FORCES.medium;
     }
@@ -23,7 +26,7 @@ export class ThrowLaunch {
             direction = { x: 0.5 - from.x, y: 0.5 - from.y };
         if (!direction?.x && !direction?.y)
             direction = drawn;
-        const strength = Number.isFinite(launch?.strength) ? launch.strength : (r3 + 3) * Math.hypot(drawn.x, drawn.y) / ThrowLaunch.SPEED;
+        const strength = Number.isFinite(launch?.strength) ? launch.strength : Math.max(ThrowLaunch.MIN_STRENGTH, (r3 + 3) * Math.hypot(drawn.x, drawn.y) / ThrowLaunch.SPEED);
         return { from, direction, strength };
     }
 

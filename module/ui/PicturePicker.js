@@ -59,12 +59,13 @@ export class PicturePicker {
 	//entries(): [{ value, label, group, part, disabled, keywords }], the options of the select by default. a part is a title over the groups that follow,
 	//keywords are more words the filter finds the entry by (data-keywords on an option)
 	//extra(entry): { icon, label, run(entry) }, a button over the tile. area(): the rect the open list covers
+	//across(): the element the list under the field is as wide as, the field when it is not set
 	//hover(value): the value of the tile the pointer or the focus rests on, null for none, also when the list closes without a pick
 	//compact: small tiles with no name under the picture, the label in their tooltip. keepFilter: the words of the filter stay for the next open. footer: the html of a line under the list
 	//shown(): { label, picture } for a closed list that shows something no entry is ("Inherit: Arial", "Mixed"), null to show the entry of the select's value
-	constructor(select, { picture = () => null, entries = null, tooltip = null, area = null, extra = null, hover = null, onOpen = null, onClose = null, compact = false, keepFilter = false, footer = null, shown = null } = {}) {
+	constructor(select, { picture = () => null, entries = null, tooltip = null, area = null, across = null, extra = null, hover = null, onOpen = null, onClose = null, compact = false, keepFilter = false, footer = null, shown = null } = {}) {
 		this.select = select;
-		this.options = { picture, entries, tooltip, area, extra, hover, onOpen, onClose, compact, keepFilter, footer, shown };
+		this.options = { picture, entries, tooltip, area, across, extra, hover, onOpen, onClose, compact, keepFilter, footer, shown };
 		this.panel = null;
 		this._rest = null;
 		this._items = new Map();
@@ -370,8 +371,9 @@ export class PicturePicker {
 			return;
 		}
 		const field = this.button.getBoundingClientRect();
-		const width = Math.max(field.width, PicturePicker.UNDER_WIDTH);
-		const left = field.left + width > base.right ? field.right - width : field.left;
+		const row = this.options.across?.().getBoundingClientRect() ?? field;
+		const width = Math.max(row.width, PicturePicker.UNDER_WIDTH);
+		const left = row.left + width > base.right ? row.right - width : row.left;
 		Object.assign(panel.style, {
 			left: `${left - base.left}px`,
 			top: `${field.bottom - base.top + 2}px`,

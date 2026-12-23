@@ -34,10 +34,7 @@ export class PlayAnimationBright extends DiceSFX {
         if(this.bright)
             this.material.userData.glow = true;
         this.timer = new Timer();
-        foundry.audio.AudioHelper.play({
-            src: PlayAnimationBright.sound,
-            volume: this.volume
-		}, false);
+        this.playSound(PlayAnimationBright.sound);
         this.renderReady = true;
     }
 
