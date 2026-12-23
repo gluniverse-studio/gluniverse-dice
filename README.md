@@ -87,9 +87,19 @@ Built on [Three.js](https://threejs.org/), [cannon-es](https://pmndrs.github.io/
 - **Spencer Thayer:** `Thylean Bronze` theme
 - **Foundry VTT:** For the FVTT Logo in the `Foundry VTT` preset and in the Dice Board designs.
 - **LyncsCwtsh:** For the `Spectrum` system.
-- **MajorVictory:** For all the other themes in this module!
-- Additional sound effects from https://www.zapsplat.com
+- **MajorVictory:** For a lot of the themes added in v2!
 - **Kenney:** For various textures and assets (CC0) on https://kenney.nl
+- The sounds below come from Freesound and were edited for the module. Licenses: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+  - **klankbeeld:** For the sound of the [`Abyss`](https://freesound.org/people/klankbeeld/sounds/260216/) rift opening (CC BY 4.0)
+  - **Moulaythami:** For the sound of [`Static Fork`](https://freesound.org/people/Moulaythami/sounds/576590/) (CC BY 4.0)
+  - **EminYILDIRIM:** For the sounds of [`Gold Strike`](https://freesound.org/people/EminYILDIRIM/sounds/541477/), [`Tidal Sigil`](https://freesound.org/people/EminYILDIRIM/sounds/572141/), [`Frost Bloom`](https://freesound.org/people/EminYILDIRIM/sounds/550267/), [`Sunbreak`](https://freesound.org/people/EminYILDIRIM/sounds/563662/), [`Arcane Rift`](https://freesound.org/people/EminYILDIRIM/sounds/541480/) and [`Supernova`](https://freesound.org/people/EminYILDIRIM/sounds/541480/) (CC BY 4.0)
+  - **LloydEvans09:** For the jump of [`Jump Drive`](https://freesound.org/people/LloydEvans09/sounds/185849/) (CC BY 4.0)
+  - **ZeltBolt:** For the sound of [`Zephyr`](https://freesound.org/people/ZeltBolt/sounds/833074/) (CC BY 4.0)
+  - **juskiddink:** For the sounds of [`White Glow`](https://freesound.org/people/juskiddink/sounds/62055/) and [`Supernova`](https://freesound.org/people/juskiddink/sounds/108640/) (CC BY 4.0)
+  - **duckduckpony:** For the wind of [`Magic Vortex`](https://freesound.org/people/duckduckpony/sounds/130509/) (CC BY 4.0)
+  - **Benboncan:** For the sound of [`Epic Fail`](https://freesound.org/people/Benboncan/sounds/73581/) (CC BY 4.0)
+  - **SilverIllusionist:** For the fire burst of [`Last Cinder`](https://freesound.org/people/SilverIllusionist/sounds/472688/), [`Cinder Draft`](https://freesound.org/people/SilverIllusionist/sounds/472688/), [`Burning Sigil`](https://freesound.org/people/SilverIllusionist/sounds/472688/) and [`Supernova`](https://freesound.org/people/SilverIllusionist/sounds/472688/) (CC BY 4.0)
+  - **CTCollab:** For the sounds of [`Cinder Draft`](https://freesound.org/people/CTCollab/sounds/223611/) and [`Burning Sigil`](https://freesound.org/people/CTCollab/sounds/223611/) (CC BY 3.0)
 - **Lorc** and **Delapouite:** For Dice Board designs (CC BY 3.0) on https://game-icons.net
 - **The Inter Project Authors:** For the `Inter Black` font (SIL Open Font License 1.1) on https://github.com/rsms/inter
 - **The Ma Shan Zheng Project Authors:** For the `Ma Shan Zheng` font (SIL Open Font License 1.1) on https://github.com/googlefonts/mashanzheng
