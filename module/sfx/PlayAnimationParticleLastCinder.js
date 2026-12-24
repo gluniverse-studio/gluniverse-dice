@@ -8,7 +8,6 @@ export class PlayAnimationParticleLastCinder extends DiceSFX {
     static picture = "modules/dice-so-nice/images/sfx/PlayAnimationParticleLastCinder.webp";
     static moments = ["disappear"];
     static materials = null;
-    static active = 0;
     static charColor = new Color(0.022, 0.017, 0.014);
     static hotEmissive = new Color(0.42, 0.075, 0.008);
     static sound = "modules/dice-so-nice/sfx/sounds/lastcinder.mp3";
@@ -42,15 +41,12 @@ export class PlayAnimationParticleLastCinder extends DiceSFX {
         const holder = mesh?.parent;
         if (!holder) return false;
 
-        //count before awaiting so every die in a simultaneous roll sees the same crowd size
-        Cinder.active++;
-        this.counted = true;
         const { ApplyForce, CircleEmitter, ColorOverLife, ConstantValue, Gradient, IntervalValue, ParticleSystem, RenderMode, RotationOverLife } = await import('dice-so-nice-quarks');
         const renderer = await this.particleRenderer();
         const u = 100 * this.computeScale();
         this.u = u;
 
-        const crowded = Cinder.active > 3;
+        const crowded = this.peers.length > 3;
         const many = n => Math.max(1, Math.round(crowded ? n * 0.62 : n));
         const emberMat = crowded ? M.emberPlain : M.emberGlow;
         const smokeAlpha = crowded ? 0.26 : 0.36;
@@ -169,7 +165,6 @@ export class PlayAnimationParticleLastCinder extends DiceSFX {
 
     destroy(finished = false) {
         if (this.destroyed) return;
-        if (this.counted) PlayAnimationParticleLastCinder.active--;
         if (!finished) {
             this.dicemesh.visible = true;
             if (this.dieMat && this.origColor) {

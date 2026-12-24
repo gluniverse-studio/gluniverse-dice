@@ -257,8 +257,7 @@ export class PlayAnimationStaticFork extends DiceSFX {
         this.coreMaterial.opacity = Math.min(level * 1.4, 1);
         this.haloMaterial.opacity = level;
         this.core.visible = this.halo.visible = level > 0.01;
-        //the board stops updating ended systems once no particle is left, so they would never dispose themselves
-        if (t > life && this.systems.every(system => !system.emitter.parent || system.particleNum === 0)) this.destroy();
+        if (t > life && this.systems.every(system => !system.emitter.parent)) this.destroy();
     }
 
     destroy() {

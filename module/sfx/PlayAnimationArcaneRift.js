@@ -15,7 +15,6 @@ export class PlayAnimationArcaneRift extends DiceSFX {
     static sound = "modules/dice-so-nice/sfx/sounds/arcanerift.mp3";
     static geometry = null;
     static materials = null;
-    static active = 0;
     static riftTint = new Color(0.52, 0.72, 1.0);
     static riftEmissive = new Color(0.32, 0.16, 0.68);
     static up = new Vector3(0, 1, 0);
@@ -176,9 +175,6 @@ export class PlayAnimationArcaneRift extends DiceSFX {
         const holder = this.dicemesh?.parent;
         if (!holder) return false;
 
-        //count before awaiting so every die in a simultaneous roll shares the same crowd scaling
-        Rift.active++;
-        this.counted = true;
         const quarks = await import('dice-so-nice-quarks');
         const { ColorOverLife, ConstantValue, IntervalValue, ParticleSystem, PointEmitter, RandomColor, RenderMode, RotationOverLife, SizeOverLife } = quarks;
         const renderer = await this.particleRenderer();
@@ -191,7 +187,7 @@ export class PlayAnimationArcaneRift extends DiceSFX {
         this.spinQuat = new Quaternion();
         this.threadAngle = Math.random() * Math.PI * 2;
 
-        const crowded = Rift.active > 3;
+        const crowded = this.peers.length > 3;
         const big = crowded ? 0.86 : 1.0;
         const many = n => Math.max(1, Math.round(crowded ? n * 0.55 : n));
         const moteMat = crowded ? M.motePlain : M.moteGlow;
@@ -493,7 +489,6 @@ export class PlayAnimationArcaneRift extends DiceSFX {
 
     destroy(finished = false) {
         if (this.destroyed) return;
-        if (this.counted) PlayAnimationArcaneRift.active--;
         if (!finished) {
             this.dicemesh.visible = true;
             const holder = this.dicemesh.parent;

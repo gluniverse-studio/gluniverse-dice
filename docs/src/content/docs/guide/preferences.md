@@ -32,7 +32,7 @@ The surface your dice sound on, **Board collision sounds**, is in the [Dice Boar
 
 - **Auto Scale** - Automatically scales dice size based on your display dimensions.
 - **Manual Scale** - Set a custom dice size (only when Auto Scale is off).
-- **Animation Speed** - How fast the dice roll and settle (Normal, 2x, 3x).
+- **Animation Speed** - How fast the dice roll and settle (Normal, 2x, 3x). The GM can set one speed for everyone instead.
 
 ## Display
 

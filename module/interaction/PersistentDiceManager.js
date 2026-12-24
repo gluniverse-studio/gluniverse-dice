@@ -170,28 +170,29 @@ export class PersistentDiceManager {
 		delete dicemesh.userData.pendingBind;
 	}
 
-	async removePersistentDie(persistentId, { keepMesh = false } = {}) {
-		const dicemesh = this.persistentDiceList.find(d => d.userData.persistentId === persistentId);
-		if (!dicemesh) return;
-		const disappearing = keepMesh ? null : this.throwEngine.playDisappear([dicemesh]);
+	async removePersistentDice(persistentIds, { keepMesh = false } = {}) {
+		const leaving = this.persistentDiceList.filter(d => persistentIds.includes(d.userData.persistentId));
+		const disappearing = keepMesh ? null : this.throwEngine.playDisappear(leaving);
 		if (disappearing) await disappearing;
-		const index = this.persistentDiceList.indexOf(dicemesh);
-		if (index === -1) return;
-		this.persistentDiceList.splice(index, 1);
-		this.handHits.delete(dicemesh);
-		this._forwardPendingBind(dicemesh);
-		this._emitPersistentDiceChanged();
-
-		//drop from selection set
-		if (this.selectedPersistentDiceIds.delete(dicemesh.id)) {
-			if (this.onSelectionChanged) this.onSelectionChanged();
+		const removed = leaving.filter(d => this.persistentDiceList.includes(d));
+		if (!removed.length) return;
+		let deselected = false;
+		for (const dicemesh of removed) {
+			this.persistentDiceList.splice(this.persistentDiceList.indexOf(dicemesh), 1);
+			this.handHits.delete(dicemesh);
+			this._forwardPendingBind(dicemesh);
+			if (this.selectedPersistentDiceIds.delete(dicemesh.id)) deselected = true;
 		}
+		this._emitPersistentDiceChanged();
+		if (deselected) this.onSelectionChanged?.();
 
 		if (!keepMesh) {
-			DiceEvents.despawn(dicemesh);
-			this.diceScene.scene.remove(dicemesh.parent.type === "Scene" ? dicemesh : dicemesh.parent);
+			for (const dicemesh of removed) {
+				DiceEvents.despawn(dicemesh);
+				this.diceScene.scene.remove(dicemesh.parent.type === "Scene" ? dicemesh : dicemesh.parent);
+			}
 		}
-		await this.physicsWorker.exec("removeDice", [dicemesh.id]);
+		await this.physicsWorker.exec("removeDice", removed.map(d => d.id));
 	}
 
 	//count persistent dice for a user, optionally filtered by type
@@ -334,9 +335,7 @@ export class PersistentDiceManager {
 		if (allowedIds.size === 0) return allowedIds;
 
 		onRemoving?.(allowedIds);
-		await Promise.all(
-			Array.from(allowedIds, id => this.removePersistentDie(id))
-		);
+		await this.removePersistentDice([...allowedIds]);
 		return allowedIds;
 	}
 

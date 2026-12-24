@@ -9,7 +9,6 @@ export class PlayAnimationParticleVortex extends DiceSFX {
     static sound = "modules/dice-so-nice/sfx/sounds/vortex.mp3";
     static materials = null;
     static geometry = null;
-    static live = 0;
     //seconds, they follow the gusts of the sound
     static gusts = [0.64, 0.84, 1.0, 1.2];
     static fail = 1.3;
@@ -277,8 +276,7 @@ export class PlayAnimationParticleVortex extends DiceSFX {
         const Fx = PlayAnimationParticleVortex;
         const { Bezier, ColorOverLife, ConstantValue, Gradient, IntervalValue, ParticleSystem, PiecewiseBezier, PointEmitter, RenderMode, RotationOverLife, SizeOverLife } = await import('dice-so-nice-quarks');
         const renderer = await this.particleRenderer();
-        const crowded = Fx.live++ > 2;
-        this.counted = true;
+        const crowded = this.peers.indexOf(this.dicemesh) > 2;
         const less = crowded ? 0.55 : 1;
         const M = Fx.materials;
         const random = (a, b) => a + Math.random() * (b - a);
@@ -527,7 +525,6 @@ export class PlayAnimationParticleVortex extends DiceSFX {
 
     destroy() {
         if (this.destroyed) return;
-        if (this.counted) PlayAnimationParticleVortex.live--;
         for (const system of this.systems ?? []) system.dispose();
         for (const { mesh } of this.sheets ?? []) mesh.geometry.dispose();
         if (this.pivot) this.box.scene.remove(this.pivot);

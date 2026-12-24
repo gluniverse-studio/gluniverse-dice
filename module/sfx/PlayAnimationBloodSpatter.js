@@ -237,7 +237,6 @@ export class PlayAnimationBloodSpatter extends DiceSFX {
         this.lastStamp = this.at.clone();
         this.speed = new Vector3();
         this.decals = [];
-        this.still = 0;
         this.age = 0;
         this.stopped = false;
         this.stoppedAt = 0;
@@ -439,7 +438,7 @@ export class PlayAnimationBloodSpatter extends DiceSFX {
             const holder = this.dicemesh.parent;
 
             if (!this.stopped) {
-                if (!holder?.parent || this.age > 10) {
+                if (!holder?.parent) {
                     this.stopTrail();
                 } else {
                     this.from.copy(this.at);
@@ -487,8 +486,7 @@ export class PlayAnimationBloodSpatter extends DiceSFX {
                         this.lastStamp.copy(this.at);
                     }
 
-                    this.still = this.speed.length() < 0.3 * u ? this.still + dt : 0;
-                    if (this.still > 0.2 && this.age > 0.45) this.stopTrail();
+                    if (!this.dicemesh.die.rolling && this.age > 0.45) this.stopTrail();
                 }
             }
 

@@ -80,6 +80,115 @@
     grid-row: 3;
 }
 
+/* GM Settings: tabs on the left like the 3D Dice Settings, the footer under both columns */
+#dsn-gm-settings .window-content {
+    display: grid;
+    grid-template-columns: 175px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    overflow: hidden;
+}
+
+#dsn-gm-settings nav.tabs.vertical {
+    height: auto;
+    padding-right: 10px;
+    border-right: var(--sidebar-separator);
+}
+
+#dsn-gm-settings nav.tabs.vertical [data-tab] {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: var(--font-size-14);
+}
+
+#dsn-gm-settings nav.tabs.vertical [data-tab] > i {
+    flex: 0 0 18px;
+    text-align: center;
+}
+
+#dsn-gm-settings nav.tabs.vertical [data-tab]::after {
+    content: attr(data-changed);
+    margin-left: auto;
+    color: var(--color-warm-2);
+}
+
+#dsn-gm-settings footer {
+    grid-column: 1 / -1;
+}
+
+#dsn-gm-settings .gm-settings-body {
+    min-height: 0;
+}
+
+#dsn-gm-settings .gm-settings-body > .tab.active {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    height: 100%;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+}
+
+#dsn-gm-settings .gm-settings-body .form-group {
+    flex: 0 0 auto;
+    margin: 0;
+}
+
+#dsn-gm-settings .gm-settings-body .form-fields {
+    flex: 1;
+    justify-content: flex-end;
+}
+
+#dsn-gm-settings .gm-settings-body .range-value {
+    flex: 0 0 2.5rem;
+}
+
+#dsn-gm-settings .gm-settings-welcome {
+    flex: 0 0 auto;
+    margin-right: calc(1.5rem + 0.5rem);
+}
+
+#dsn-gm-settings .gm-settings-reset {
+    flex: 0 0 1.5rem;
+    border: none;
+    background: none;
+    visibility: hidden;
+}
+
+#dsn-gm-settings .changed .gm-settings-reset {
+    visibility: visible;
+}
+
+#dsn-gm-settings .changed > label {
+    color: var(--color-text-emphatic);
+}
+
+#dsn-gm-settings .changed > label::before {
+    content: "";
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin-right: 6px;
+    border-radius: 50%;
+    vertical-align: middle;
+    background: var(--color-warm-2);
+}
+
+#dsn-gm-settings .gm-settings-reason,
+#dsn-gm-settings .blocked > .hint {
+    display: none;
+}
+
+#dsn-gm-settings .blocked > .gm-settings-reason {
+    display: block;
+    color: var(--color-level-warning);
+}
+
+#dsn-gm-settings .blocked > label,
+#dsn-gm-settings .blocked > .form-fields > :is(input, select, .range-value) {
+    opacity: 0.5;
+}
+
 .dice-so-nice .dsn-settings-container {
     /* height: 353px; */
     overflow-y: auto;
@@ -2402,6 +2511,10 @@
 
 .dsn-sidebar-tab .dsn-toolbox-clear-btn.dsn-toolbox-clear-all {
     color: var(--color-level-error, #b94a48);
+}
+
+.dsn-sidebar-tab .dsn-sidebar-changed {
+    color: var(--color-warm-2);
 }
 
 .dsn-sidebar-tab .dsn-sidebar-quick-actions {

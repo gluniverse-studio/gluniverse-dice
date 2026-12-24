@@ -12,7 +12,7 @@ By default, persistent dice use Foundry VTT's built-in random number generator (
 
 ## Adding Dice
 
-Persistent dice must first be enabled by the GM in the module settings (**Enable persistent dice on tabletop**).
+Persistent dice are on by default. The GM can turn them off in the [GM Settings](/foundryvtt-dice-so-nice/guide/getting-started/#gm-settings). **Rolled dice can be grabbed** must be enabled too.
 
 Use the **Persistent Dice** section of the [Dice So Nice! sidebar tab](/foundryvtt-dice-so-nice/guide/getting-started/#sidebar-tab) to add dice to the tabletop:
 

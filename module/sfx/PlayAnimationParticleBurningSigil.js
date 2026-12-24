@@ -9,7 +9,6 @@ export class PlayAnimationParticleBurningSigil extends DiceSFX {
     static picture = "modules/dice-so-nice/images/sfx/PlayAnimationParticleBurningSigil.webp";
     static sound = "modules/dice-so-nice/sfx/sounds/burningsigil.mp3";
     static materials = null;
-    static burning = [];
 
     static curve({ Bezier, PiecewiseBezier }, a, b, c, d) {
         return new PiecewiseBezier([[new Bezier(a, b, c, d), 0]]);
@@ -87,11 +86,10 @@ export class PlayAnimationParticleBurningSigil extends DiceSFX {
         const renderer = await this.particleRenderer();
         const die = this.dicemesh.parent.position;
         this.center = new Vector3(die.x, 0, die.z);
-        let nearest = Infinity;
-        for (const other of S.burning) nearest = Math.min(nearest, other.distanceTo(this.center));
+        const before = this.peers.slice(0, this.peers.indexOf(this.dicemesh));
+        const nearest = Math.min(...before.map(({ parent: { position } }) => Math.hypot(position.x - die.x, position.z - die.z)));
         const scale = Math.min(1, Math.max(0.6, (nearest - 0.4 * U) / (2 * 1.8 * U)));
-        S.burning.push(this.center);
-        const glows = S.burning.length <= 3;
+        const glows = before.length < 3;
         this.time = 0;
         this.last = performance.now();
         this.spacing = 0.07 * U;
@@ -338,8 +336,6 @@ export class PlayAnimationParticleBurningSigil extends DiceSFX {
     }
 
     end() {
-        const burning = PlayAnimationParticleBurningSigil.burning;
-        if (burning.includes(this.center)) burning.splice(burning.indexOf(this.center), 1);
         this.destroyed = true;
     }
 

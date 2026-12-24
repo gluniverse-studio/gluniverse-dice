@@ -12,7 +12,6 @@ export class PlayAnimationTeslaCage extends DiceSFX {
     static planeGeo = null;
     static domeGeo = null;
     static materials = null;
-    static live = new Set();
     static DURATION = 1.52;
     static sound = "modules/dice-so-nice/sfx/sounds/teslacage.mp3";
     static MAX_QUADS = 1800;
@@ -279,9 +278,8 @@ export class PlayAnimationTeslaCage extends DiceSFX {
         const quarks = await import('dice-so-nice-quarks');
         const { CircleEmitter, ColorOverLife, ConstantValue, IntervalValue, ParticleSystem, PointEmitter, RenderMode, SizeOverLife } = quarks;
         const Fx = PlayAnimationTeslaCage;
-        Fx.live.add(this);
         const renderer = await this.particleRenderer();
-        const crowded = Fx.live.size > 3;
+        const crowded = this.peers.indexOf(this.dicemesh) > 2;
         const u = 100 * this.computeScale();
         this.u = u;
         this.crowded = crowded;
@@ -674,7 +672,6 @@ export class PlayAnimationTeslaCage extends DiceSFX {
 
     destroy() {
         if (this.destroyed) return;
-        PlayAnimationTeslaCage.live.delete(this);
         for (const s of this.systems ?? []) s.dispose();
         if (this.basePivot) this.box.scene.remove(this.basePivot);
         if (this.apexPivot) this.box.scene.remove(this.apexPivot);

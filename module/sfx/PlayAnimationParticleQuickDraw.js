@@ -14,9 +14,6 @@ export class PlayAnimationParticleQuickDraw extends DiceSFX {
     static holeFadeEnd = 1.18;
     static materials = null;
     static plane = null;
-    static active = 0;
-    static batchAt = 0;
-    static batchIdx = 0;
     static reticleColor = new Color(1, 0.22, 0.08).multiplyScalar(1.35);
     static sounds = [1, 2, 3].map(i => `modules/dice-so-nice/sfx/sounds/quickdraw_shot_${i}.mp3`);
 
@@ -79,17 +76,10 @@ export class PlayAnimationParticleQuickDraw extends DiceSFX {
         this.startQuat = holder.quaternion.clone();
         this.startScale = holder.scale.clone();
 
-        //nothing tells an effect which dice disappear together, so the ones starting within 60 ms are shot one after the other
-        const now = performance.now();
-        if (now - Draw.batchAt > 60) {
-            Draw.batchAt = now;
-            Draw.batchIdx = 0;
-        }
-        const idx = Draw.batchIdx++;
-        this.delay = idx === 0 ? 0 : Math.min(idx * 0.055, 0.42) + (Math.random() - 0.5) * 0.012;
+        //the dice are shot one after the other
+        const crowd = this.peers.indexOf(this.dicemesh);
+        this.delay = crowd === 0 ? 0 : Math.min(crowd * 0.055, 0.42) + (Math.random() - 0.5) * 0.012;
 
-        const crowd = Draw.active++;
-        this.counted = true;
         const big = crowd < 3 ? 1.0 : 0.85;
         const many = n => Math.max(1, Math.round(crowd < 3 ? n : n * 0.55));
         const flashMat = crowd < 3 ? M.flashGlow : M.flashPlain;
@@ -340,7 +330,6 @@ export class PlayAnimationParticleQuickDraw extends DiceSFX {
 
     destroy() {
         if (this.destroyed) return;
-        if (this.counted) PlayAnimationParticleQuickDraw.active--;
         for (const system of this.systems ?? []) system.dispose();
         if (this.reticle) this.box.scene.remove(this.reticle);
         if (this.hole) this.box.scene.remove(this.hole);

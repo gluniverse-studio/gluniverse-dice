@@ -11,7 +11,6 @@ export class PlayAnimationParticleSupernova extends DiceSFX {
     static materials = null;
     //seconds before the burst
     static collapse = 0.35;
-    static active = 0;
 
     static curve({ Bezier, PiecewiseBezier }, a, b, c, d) {
         return new PiecewiseBezier([[new Bezier(a, b, c, d), 0]]);
@@ -56,8 +55,7 @@ export class PlayAnimationParticleSupernova extends DiceSFX {
         const baseU = 100 * this.computeScale();
         const u = baseU * 0.55;
         const at = this.dicemesh.parent.position;
-        const crowd = Fx.active++;
-        this.counted = true;
+        const crowd = this.peers.indexOf(this.dicemesh);
         const big = crowd < 3 ? 1 : 0.75;
         const many = n => Math.round(crowd < 3 ? n : n * 0.5);
 
@@ -270,7 +268,6 @@ export class PlayAnimationParticleSupernova extends DiceSFX {
 
     destroy() {
         if (this.destroyed) return;
-        if (this.counted) PlayAnimationParticleSupernova.active--;
         for (const system of this.systems ?? []) system.dispose();
         if (this.pivot) this.box.scene.remove(this.pivot);
         this.destroyed = true;

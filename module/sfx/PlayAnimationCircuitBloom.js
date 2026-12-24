@@ -12,7 +12,6 @@ export class PlayAnimationCircuitBloom extends DiceSFX {
     static boards = null;
     static geometry = null;
     static materials = null;
-    static live = new Set();
     //the width of the board under the die, in die sizes (the traces reach about 0.93 of it)
     static size = 2.4;
     //seconds
@@ -131,11 +130,9 @@ export class PlayAnimationCircuitBloom extends DiceSFX {
         const renderer = await this.particleRenderer();
         const u = 100 * this.computeScale();
         const at = this.dicemesh.parent.position;
-        this.center = new Vector3(at.x, 0, at.z);
-        let nearest = Infinity;
-        for (const other of S.live) nearest = Math.min(nearest, other.center.distanceTo(this.center));
-        S.live.add(this);
-        const many = S.live.size;
+        const before = this.peers.slice(0, this.peers.indexOf(this.dicemesh));
+        const nearest = Math.min(...before.map(({ parent: { position } }) => Math.hypot(position.x - at.x, position.z - at.z)));
+        const many = before.length + 1;
         const crowd = Math.min(1, Math.sqrt(3 / many));
         const width = S.size * u * Math.min(1, Math.max(0.7, nearest / (0.75 * S.size * u)));
         const board = S.boards[Math.floor(Math.random() * S.boards.length)];
@@ -214,7 +211,6 @@ export class PlayAnimationCircuitBloom extends DiceSFX {
 
     destroy() {
         if (this.destroyed) return;
-        PlayAnimationCircuitBloom.live.delete(this);
         this.sparks?.dispose();
         if (this.ground) {
             this.box.scene.remove(this.ground);

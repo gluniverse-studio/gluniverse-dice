@@ -15,7 +15,8 @@ import {
 	Euler,
 	Group,
 	MathUtils,
-	Quaternion
+	Quaternion,
+	Vector3
 } from 'three';
 
 const SPAWN_HEIGHT_MIN = 200 * LEGACY_TO_METERS;
@@ -32,6 +33,9 @@ const TRAY_START_GAP = 1.25;
 const TRAY_LAND_INSET = 1.25;
 //the longest a die leaving the board waits for its effects on disappear, in ms
 const DISAPPEAR_CAP = 3000;
+//a die this close to its last pose looks stopped. The distance is a part of its size, the turn is the cosine of half of 1 degree
+const REST_DISTANCE = 0.01;
+const REST_TURN = Math.cos(Math.PI / 360);
 
 //owns throw orchestration: vector computation, physics simulation, face swapping,
 //animation buffer replay, ephemeral dice spawning, SFX triggering on throw completion
@@ -55,6 +59,7 @@ export class ThrowEngine {
 		this._betweenSteps = [0, 0, 0, 1];
 		this.meshById = null;
 		this.throwDice = null;
+		this.peers = null;
 		this.framerate = (1 / 60);
 		this.speed = 1;
 		this.throwingForce = "medium";
@@ -318,7 +323,7 @@ export class ThrowEngine {
 
 		let dicemesh = await this.dicefactory.create(scopedTextureCache || this.diceScene.renderer.scopedTextureCache, diceobj.type, appearance, diceLibrary, null, materialData, physics);
 		if (!dicemesh) return null;
-		dicemesh.die = new BoardDie(dicemesh, appearance);
+		dicemesh.die = new BoardDie(dicemesh, appearance, this);
 
 		//the light of the board, not the factory: the settings window sets the quality of its preview on the same factory
 		dicemesh.castShadow = this.diceScene.light.castShadow && DiceScene.castsShadow(dicemesh);
@@ -420,17 +425,64 @@ export class ThrowEngine {
 			this.playEffects(dicemesh, "throw");
 	}
 
-	playEffects(dicemesh, moment, hit = null) {
-		return (dicemesh.specialEffects ?? []).filter(sfx => (sfx.moment ?? "result") === moment).map(sfx => DiceSFXManager.playSFX(sfx, this.sfxContext, dicemesh, hit));
+	isRolling(dicemesh) {
+		if (!this.rolling || !this.throwDice?.has(dicemesh) || !dicemesh.sim || dicemesh.userData.constrained) return false;
+		dicemesh.sim.rest ??= this._restStep(dicemesh.sim);
+		return this.iteration < dicemesh.sim.rest;
+	}
+
+	_restStep({ dead, stepPositions, stepQuaternions }) {
+		const last = dead && dead < this.iterationsNeeded ? dead : this.iterationsNeeded;
+		const end = new Vector3().fromArray(stepPositions, last * 3);
+		const endTurn = new Quaternion().fromArray(stepQuaternions, last * 4);
+		const position = new Vector3();
+		const turn = new Quaternion();
+		const distance = REST_DISTANCE * this.dicefactory.baseScale;
+		for (let step = last - 1; step >= 0; step--) {
+			position.fromArray(stepPositions, step * 3);
+			turn.fromArray(stepQuaternions, step * 4);
+			if (position.distanceTo(end) > distance || Math.abs(turn.dot(endTurn)) < REST_TURN) return step + 1;
+		}
+		return 0;
+	}
+
+	//the dice that play each effect at each moment, in the order of the throw
+	static peersOf(dice) {
+		const peers = new Map();
+		for (const dicemesh of dice) {
+			for (const sfx of dicemesh.specialEffects ?? []) {
+				const key = ThrowEngine._peersKey(sfx);
+				if (!peers.has(key)) peers.set(key, new Set());
+				peers.get(key).add(dicemesh);
+			}
+		}
+		return peers;
+	}
+
+	static _peersKey(sfx) {
+		return `${sfx.moment ?? "result"}:${sfx.specialEffect}`;
+	}
+
+	//the die is not in the list when its effect is added after the start of the throw
+	static _peersFor(peers, sfx, dicemesh) {
+		const dice = peers?.get(ThrowEngine._peersKey(sfx));
+		return dice?.has(dicemesh) ? dice : null;
+	}
+
+	playEffects(dicemesh, moment, hit = null, peers = this.peers) {
+		return (dicemesh.specialEffects ?? []).filter(sfx => (sfx.moment ?? "result") === moment).map(sfx => DiceSFXManager.playSFX(sfx, this.sfxContext, dicemesh, hit, ThrowEngine._peersFor(peers, sfx, dicemesh)));
 	}
 
 	playDisappear(dice) {
 		const plays = [];
-		for (const dicemesh of dice) {
-			if (!dicemesh.parent?.visible) continue;
+		const leaving = dice.filter(dicemesh => dicemesh.parent?.visible);
+		for (const dicemesh of leaving) {
 			if (dicemesh.userData?.persistent && dicemesh.forcedResult == null) this.persistentDiceManager.matchUnthrown(dicemesh);
+		}
+		const peers = ThrowEngine.peersOf(leaving);
+		for (const dicemesh of leaving) {
 			if (!dicemesh.specialEffects?.some(sfx => sfx.moment === "disappear")) continue;
-			plays.push(...this.playEffects(dicemesh, "disappear"));
+			plays.push(...this.playEffects(dicemesh, "disappear", null, peers));
 			dicemesh.specialEffects = dicemesh.specialEffects.filter(sfx => sfx.moment !== "disappear");
 		}
 		return plays.length ? DiceSFXManager.whenEnded(plays, DISAPPEAR_CAP) : null;
@@ -441,21 +493,21 @@ export class ThrowEngine {
 		const event = DiceEvents.hit(record, this.meshById, late * this.framerate / this.speed);
 		//a slow frame plays many steps at once: the effect of a hit older than 1/15 s would play away from its die, so we skip it
 		if (!event || late > 4 * this.speed) return;
-		this.playHitEffects(event, dicemesh => this.throwDice.has(dicemesh) ? dicemesh.specialEffects : null);
+		this.playHitEffects(event, dicemesh => this.throwDice.has(dicemesh) ? dicemesh.specialEffects : null, this.peers);
 	}
 
-	playHitEffects(event, effectsOf) {
+	playHitEffects(event, effectsOf, peers = null) {
 		const { dice, type, result, role, delay, ...hit } = event;
 		const played = [];
 		for (const sfx of effectsOf(dice) ?? []) {
 			if (sfx.moment !== "collide") continue;
-			DiceSFXManager.playSFX(sfx, this.sfxContext, dice, hit);
+			DiceSFXManager.playSFX(sfx, this.sfxContext, dice, hit, ThrowEngine._peersFor(peers, sfx, dice));
 			played.push(sfx.specialEffect);
 		}
 		if (!event.other) return;
 		for (const sfx of effectsOf(event.other) ?? []) {
 			if (sfx.moment === "collide" && !played.includes(sfx.specialEffect))
-				DiceSFXManager.playSFX(sfx, this.sfxContext, event.other, { ...hit, other: dice });
+				DiceSFXManager.playSFX(sfx, this.sfxContext, event.other, { ...hit, other: dice }, ThrowEngine._peersFor(peers, sfx, event.other));
 		}
 	}
 
@@ -832,7 +884,8 @@ export class ThrowEngine {
 		this.replayHits = hitEvents ? hits.filter(hit => hit.position) : [];
 		this.hitCursor = 0;
 		this.meshById = this.replayHits.length ? meshById : null;
-		this.throwDice = this.replayHits.length ? new Set([...this.diceList, ...(persistentThrowData?.heldDice ?? [])]) : null;
+		this.throwDice = new Set([...this.diceList, ...(persistentThrowData?.heldDice ?? [])]);
+		this.peers = ThrowEngine.peersOf(this.throwDice);
 		this.iteration = 0;
 		this.rolling = true;
 		this.running = (new Date()).getTime();

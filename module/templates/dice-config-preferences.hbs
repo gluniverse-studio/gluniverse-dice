@@ -63,9 +63,12 @@
 
         <div class="form-group">
             <label>{{localize "DICESONICE.speed"}}</label>
-            <select data-speed name="speed">
+            <select data-speed name="speed" {{#if speedForced}}disabled{{/if}}>
                 {{selectOptions speedList selected=speed}}
             </select>
+            {{#if speedForced}}
+            <p class="hint">{{localize "DICESONICE.speedForced"}}</p>
+            {{/if}}
         </div>
 
         <div class="form-group">

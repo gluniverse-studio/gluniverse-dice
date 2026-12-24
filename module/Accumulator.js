@@ -1,6 +1,6 @@
 export class Accumulator {
     constructor(delay, onEnd) {
-        this._delay = delay;
+        this.delay = delay;
         this._onEnd = onEnd;
         this._items = [];
         this._timeoutId = null;
@@ -20,8 +20,8 @@ export class Accumulator {
         }
 
         // Set new timeout or process immediately
-        if (this._delay && !immediate) {
-            this._timeoutId = setTimeout(() => this._process(), this._delay);
+        if (this.delay && !immediate) {
+            this._timeoutId = setTimeout(() => this._process(), this.delay);
         } else {
             await this._process();
         }
@@ -43,8 +43,8 @@ export class Accumulator {
             
             // If new items accumulated during processing, process them
             if (this._items.length > 0) {
-                if (this._delay) {
-                    this._timeoutId = setTimeout(() => this._process(), this._delay);
+                if (this.delay) {
+                    this._timeoutId = setTimeout(() => this._process(), this.delay);
                 } else {
                     await this._process();
                 }

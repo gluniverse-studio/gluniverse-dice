@@ -10,7 +10,6 @@ export class PlayAnimationParticleZephyr extends DiceSFX {
     static moments = ["throw"];
     static sound = "modules/dice-so-nice/sfx/sounds/zephyr_gust.mp3";
     static materials = null;
-    static live = new Set();
     static rollWind = null;
     static strandSegs = 20;
     static trailMax = 18;
@@ -88,7 +87,7 @@ export class PlayAnimationParticleZephyr extends DiceSFX {
 
     static getRollWind() {
         const now = performance.now();
-        if (!this.rollWind || this.live.size === 0 || now - this.rollWind.born > 600) {
+        if (!this.rollWind || now - this.rollWind.born > 600) {
             const a = Math.random() * Math.PI * 2;
             this.rollWind = {
                 born: now,
@@ -107,10 +106,9 @@ export class PlayAnimationParticleZephyr extends DiceSFX {
             wind.heard = true;
             this.playSound(Fx.sound);
         }
-        Fx.live.add(this);
         const { ConstantValue, IntervalValue, Noise, ParticleSystem, RenderMode } = await import('dice-so-nice-quarks');
         const renderer = await this.particleRenderer();
-        const crowded = Fx.live.size > 3;
+        const crowded = this.peers.length > 3;
         this.crowded = crowded;
         this.spinSign = wind.spin;
         this.breezeX = wind.breezeX;
@@ -125,7 +123,6 @@ export class PlayAnimationParticleZephyr extends DiceSFX {
         this.prevVel = new Vector3();
         this.smoothSpeed = 0;
         this.age = 0;
-        this.still = 0;
         this.ending = false;
         this.endAge = 0;
         this.ended = false;
@@ -545,7 +542,6 @@ export class PlayAnimationParticleZephyr extends DiceSFX {
             const dx = this.raw.x - this.prevRaw.x;
             const dz = this.raw.z - this.prevRaw.z;
             const flatDist = Math.hypot(dx, dz);
-            const moved3d = this.raw.distanceTo(this.prevRaw);
             const instSpeed = dt > 1e-4 ? flatDist / dt : 0;
 
             this.prevVel.copy(this.vel);
@@ -631,8 +627,7 @@ export class PlayAnimationParticleZephyr extends DiceSFX {
                 }
             }
 
-            this.still = moved3d < 0.3 * u * dt ? this.still + dt : 0;
-            if ((this.still > 0.2 && this.age > 0.5) || this.age > 10 || !holder?.parent) {
+            if (!this.dicemesh.die.rolling && this.age > 0.5) {
                 this.dyingGust();
             }
         } else {
@@ -684,7 +679,6 @@ export class PlayAnimationParticleZephyr extends DiceSFX {
 
     destroy() {
         if (this.destroyed) return;
-        PlayAnimationParticleZephyr.live.delete(this);
         if (this.filMesh) {
             this.filMesh.removeFromParent();
             this.filMesh = null;

@@ -19,7 +19,6 @@ export class PlayAnimationParticleBrambleBloom extends DiceSFX {
     static canePoints = 40;
     static materials = null;
     static cane = null;
-    static live = new Set();
 
     static vertexShader = /* glsl */`
     attribute vec3 cane;
@@ -98,8 +97,7 @@ export class PlayAnimationParticleBrambleBloom extends DiceSFX {
 
     async play() {
         const Fx = PlayAnimationParticleBrambleBloom;
-        Fx.live.add(this);
-        const crowded = Fx.live.size > 3;
+        const crowded = this.peers.indexOf(this.dicemesh) > 2;
         const { ColorRange, ConstantValue, IntervalValue, ParticleSystem, RenderMode } = await import('dice-so-nice-quarks');
         const u = 100 * this.computeScale();
         this.u = u;
@@ -404,13 +402,11 @@ export class PlayAnimationParticleBrambleBloom extends DiceSFX {
                 system.endEmit();
             }
         }
-        //the board stops updating ended systems once no particle is left, so they would never dispose themselves
-        if (this.ended && this.systems.every(system => !system.emitter.parent || system.particleNum === 0)) this.destroy();
+        if (this.ended && this.systems.every(system => !system.emitter.parent)) this.destroy();
     }
 
     destroy() {
         if (this.destroyed) return;
-        PlayAnimationParticleBrambleBloom.live.delete(this);
         for (const system of this.systems ?? []) system.dispose();
         if (this.mesh) {
             this.box.scene.remove(this.mesh);

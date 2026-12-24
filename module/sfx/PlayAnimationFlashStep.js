@@ -7,7 +7,6 @@ export class PlayAnimationFlashStep extends DiceSFX {
     static specialEffectName = "DICESONICE.PlayAnimationFlashStep";
     static picture = "modules/dice-so-nice/images/sfx/PlayAnimationFlashStep.webp";
     static moments = ["disappear"];
-    static active = 0;
     static paint = null;
     static light = null;
     static tau = 2 * Math.PI;
@@ -92,7 +91,6 @@ export class PlayAnimationFlashStep extends DiceSFX {
     async play() {
         if (!this.dicemesh.parent) return false;
         const Step = PlayAnimationFlashStep;
-        Step.active++;
         this.unit = 100 * this.computeScale();
         this.root = new Group();
         this.root.scale.setScalar(this.unit);
@@ -118,7 +116,7 @@ export class PlayAnimationFlashStep extends DiceSFX {
         if (this.destroyed) return;
         const t = (performance.now() - this.start) * 0.001;
         if (!this.dicemesh.parent || t >= 0.92) return this.destroy(t >= 0.92);
-        const crowd = Step.active > 3;
+        const crowd = this.peers.length > 3;
         const g = this.body, l = this.light;
         const seed = this.seed;
         const turn = -0.81 + Math.sin(seed) * 0.66;
@@ -160,7 +158,6 @@ export class PlayAnimationFlashStep extends DiceSFX {
     destroy(finished = false) {
         if (this.destroyed) return;
         this.destroyed = true;
-        PlayAnimationFlashStep.active--;
         this.dicemesh.scale.copy(this.original);
         this.dicemesh.visible = finished ? false : this.wasVisible;
         this.root.removeFromParent();

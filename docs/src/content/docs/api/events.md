@@ -96,6 +96,7 @@ Hooks.on('diceSoNiceDiceResult', ({ dice, type, result }) => {
 On top of the three.js mesh, each die on the board has a `die` attribute, `event.dice.die`, with what Dice So Nice knows about the die:
 - **type**, **result** and **role**, the same as in the events
 - **onBoard** is `true` from the `SPAWN` event of the die to its `DESPAWN` event
+- **rolling** is `true` from the start of the throw until the die stops moving
 - **isolateMaterial()** gives the die its own copy of its material, to change this die only. See [Values for each die](/foundryvtt-dice-so-nice/api/materials/#values-for-each-die)
 - **appearance** is the look of the die as it was drawn, see below
 

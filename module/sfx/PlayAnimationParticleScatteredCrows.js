@@ -10,7 +10,6 @@ export class PlayAnimationParticleScatteredCrows extends DiceSFX {
     static sounds = [1, 2, 3].map(i => `modules/dice-so-nice/sfx/sounds/scatteredcrows_${i}.mp3`);
     static materials = null;
     static ink = [0.02, 0.018, 0.025];
-    static playing = 0;
 
     static async init() {
         game.audio.pending.push(() => this.sounds.forEach(src => foundry.audio.AudioHelper.preloadSound(src)));
@@ -34,9 +33,7 @@ export class PlayAnimationParticleScatteredCrows extends DiceSFX {
             return sx * sx + sy * sy > 1e-12 ? Math.atan2(-sx, sy) : null;
         };
 
-        C.playing++;
-        this.counted = true;
-        const count = Math.max(4, Math.round((10 + Math.random() * 4) * Math.pow(0.72, C.playing - 1)));
+        const count = Math.max(4, Math.round((10 + Math.random() * 4) * Math.pow(0.72, this.peers.indexOf(this.dicemesh))));
         const first = Math.ceil(count / 2);
         const start = Math.random() * Math.PI * 2;
         const turn = Math.random() < 0.5 ? -1 : 1;
@@ -240,8 +237,6 @@ export class PlayAnimationParticleScatteredCrows extends DiceSFX {
     }
 
     end() {
-        if (this.counted) PlayAnimationParticleScatteredCrows.playing--;
-        this.counted = false;
         this.destroyed = true;
     }
 

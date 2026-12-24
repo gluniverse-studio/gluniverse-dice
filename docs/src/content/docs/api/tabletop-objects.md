@@ -155,7 +155,7 @@ tower.on(TabletopObject.OBJECT_EVENT_TYPE.CLICK, ({ object, position }) => {
 
 The event has your `object` and the `position` of the click in the 3D scene, a three.js `Vector3`, like a [click on a die](/foundryvtt-dice-so-nice/api/events/).
 
-Your object can be clicked when a die could be: the **Allow interaction with rolled dice** world setting is on, the 3D layer is shown and no dice are rolling. Note that:
+Your object can be clicked when a die could be: the **Rolled dice can be grabbed** world setting is on, the 3D layer is shown and no dice are rolling. Note that:
 - Only an object with a `CLICK` listener can be clicked. The clicks on the other objects go through them, to the dice behind or to the game canvas.
 - A click on your object is not sent to the game canvas below it.
 - When a die is in front of your object, the die gets the click.

@@ -8,7 +8,6 @@ export class PlayAnimationSnowDrift extends DiceSFX {
     static picture = "modules/dice-so-nice/images/sfx/PlayAnimationSnowDrift.webp";
     static moments = ["disappear"];
     static sound = "modules/dice-so-nice/sfx/sounds/snowdrift.mp3";
-    static active = 0;
     static paint = null;
     static light = null;
     static tau = 2 * Math.PI;
@@ -85,7 +84,6 @@ export class PlayAnimationSnowDrift extends DiceSFX {
     async play() {
         if (!this.dicemesh.parent) return false;
         const Drift = PlayAnimationSnowDrift;
-        Drift.active++;
         this.unit = 100 * this.computeScale();
         this.root = new Group();
         this.root.scale.setScalar(this.unit);
@@ -110,7 +108,7 @@ export class PlayAnimationSnowDrift extends DiceSFX {
         if (this.destroyed) return;
         const t = (performance.now() - this.start) * 0.001;
         if (!this.dicemesh.parent || t >= 1.38) return this.destroy(t >= 1.38);
-        const crowd = Drift.active > 3;
+        const crowd = this.peers.length > 3;
         const g = this.body, l = this.light;
         const fold = Drift.smooth(0.22, 0.61, t);
         this.dicemesh.scale.copy(this.original).multiplyScalar(1 - fold);
@@ -137,7 +135,6 @@ export class PlayAnimationSnowDrift extends DiceSFX {
     destroy(finished = false) {
         if (this.destroyed) return;
         this.destroyed = true;
-        PlayAnimationSnowDrift.active--;
         this.dicemesh.scale.copy(this.original);
         this.dicemesh.visible = finished ? false : this.wasVisible;
         this.root.removeFromParent();

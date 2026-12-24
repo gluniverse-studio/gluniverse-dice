@@ -47,34 +47,37 @@ The settings dialog shows its tabs in a column on the left, with **Dice of** abo
 
 ## GM Settings
 
-GM settings are configured in the Module Settings panel and affect all players in the world.
+GM settings apply to all players in the world. Open them with the **GM Settings** button, in the Dice So Nice! section of **Module Settings** or in the [Dice So Nice! sidebar tab](#sidebar-tab).
+
+The settings that are not on their default value are marked with a dot, and each tab shows how many it has. If your dice don't behave as you expect, check these first.
 
 ### Action Buttons
 
-Three buttons are available in the Dice So Nice! section of Module Settings:
+Four buttons are available in the Dice So Nice! section of Module Settings:
 
 - **Dice So Nice!** - Opens the main configuration dialog.
+- **GM Settings** (GM only) - Opens the settings of the world.
 - **Dice Roles** (GM only) - Opens the Dice Roles table, where the world-wide appearance of each dice role (damage types, special system dice...) is set (see [Preferences](/foundryvtt-dice-so-nice/guide/preferences/#dice-roles-table-gm-only)).
 - **Custom Dice Terms** (GM only) - Opens the custom dice terms dialog (see [Custom Dice Terms](/foundryvtt-dice-so-nice/guide/custom-dice-terms/)).
 
 ### Settings Worth Noting
 
-Most GM settings are self-explanatory from their in-app labels and hints. The following benefit from extra context:
-
 - **Max Number of Dice** - Applies independently to rolled dice and persistent tabletop dice. Each pool has its own cap.
 - **Simultaneous rolls are merged** - Merges rolls from different simultaneous actions (e.g. two players rolling at the same time) into a single animation.
 - **Same-message rolls are merged** - When a single chat message contains multiple rolls, play all dice at once instead of sequentially by roll order.
-- **Show Ghost dice for hidden rolls** - Shows faceless dice to players on GM/Blind rolls. Three options: disabled, visible to all players, or visible to the roll author only.
-- **Dice can be flipped** - Lets newly rolling dice flip settled dice on impact. Purely visual, does not affect results.
+- **GM/Blind rolls, for other players** - What is shown to the players who can't see the result of a GM or blind roll: no dice, ghost dice (dice without numbers), or the real dice.
+- **Delay after the roll is finished** - Hides the chat message for up to 10 more seconds, so everyone has time to read the dice.
+- **Rolled dice can be flipped** - Lets newly rolling dice flip settled dice on impact. Purely visual, does not affect results.
 - **Allow the 3D physics roll resolver** - Lets players pick **3D Dice (Dice So Nice!)** in Foundry's Dice Configuration. The faces their dice land on then become the result of their rolls (see [Physics Roll Resolver](/foundryvtt-dice-so-nice/guide/physics-roll-resolver/)).
 
 ## Sidebar Tab
 
-The Dice So Nice! tab in the right sidebar (the d20 icon) gathers the controls you use during a session. The GM can hide it from the module settings.
+The Dice So Nice! tab in the right sidebar (the d20 icon) gathers the controls you use during a session. The GM can hide it from the [GM Settings](#gm-settings).
 
 ![Dice So Nice! sidebar tab](../../../assets/persistent-dice-toolbox.webp)
 
 - **Open 3D Dice Config** - Opens the configuration dialog.
+- **GM Settings** (GM only) - Opens the [GM Settings](#gm-settings). The number is how many are not on their default value.
 - **Dice visibility** - Show all players' dice, only yours, or none. Same setting as in the [Preferences](/foundryvtt-dice-so-nice/guide/preferences/#visibility) tab.
 - **Protect my persistent dice** - Prevents other players from grabbing or throwing your persistent dice. The GM can always grab them.
 - **Interactive throws (world)** (GM only) - Disables or allows [interactive throws](/foundryvtt-dice-so-nice/guide/interactive-throws/) in the world.

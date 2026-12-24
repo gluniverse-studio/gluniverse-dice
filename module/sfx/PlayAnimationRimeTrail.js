@@ -13,7 +13,6 @@ export class PlayAnimationRimeTrail extends DiceSFX {
     static soundStop = "modules/dice-so-nice/sfx/sounds/rimetrail_stop.mp3";
     static lastHit = new WeakMap();
     static materials = null;
-    static live = new Set();
     static MAX_POINTS = 220;
     static DISC_POINTS = 40;
 
@@ -135,17 +134,14 @@ export class PlayAnimationRimeTrail extends DiceSFX {
         if (this.moment === "collide") return this.playHit();
         const { Bezier, ColorRange, ConstantValue, IntervalValue, ParticleSystem, PiecewiseBezier, RenderMode, SizeOverLife } = await import('dice-so-nice-quarks');
         const Fx = PlayAnimationRimeTrail;
-        Fx.live.add(this);
-        this.crowded = Fx.live.size > 3;
+        this.crowded = this.peers.indexOf(this.dicemesh) > 2;
         const u = 100 * this.computeScale();
         this.u = u;
         this.time = 0;
         this.last = performance.now();
-        this.still = 0;
         this.ending = -1;
         this.walked = 0;
         this.pending = [];
-        this.previous = this.dicemesh.parent.position.clone();
         this.ground = null;
         this.points = 0;
         this.run = null;
@@ -338,9 +334,7 @@ export class PlayAnimationRimeTrail extends DiceSFX {
                 this.run = null;
                 this.walked = 0;
             }
-            //nothing tells a throw effect that its die stopped, so we count the frames it did not move
-            this.still = position.distanceToSquared(this.previous) < (0.002 * u) ** 2 ? this.still + 1 : 0;
-            if ((this.still > 12 && this.time > 0.6) || this.time > 12 || this.dicemesh.die?.onBoard === false) this.end();
+            if (!this.dicemesh.die.rolling && this.time > 0.6) this.end();
         } else {
             this.ending += delta;
             if (this.ending > 0.2 && !this.ended) {
@@ -348,15 +342,13 @@ export class PlayAnimationRimeTrail extends DiceSFX {
                 for (const system of this.systems) system.endEmit();
             }
         }
-        this.previous.copy(position);
         for (let i = this.pending.length - 1; i >= 0; i--) {
             const g = this.pending[i];
             if (g.t > this.time) continue;
             if (!this.ended) this.glints.queue.push(g);
             this.pending.splice(i, 1);
         }
-        //the board stops updating ended systems once no particle is left, so they would never dispose themselves
-        if (this.ended && this.time > this.meltEnd && this.systems.every(system => !system.emitter.parent || system.particleNum === 0)) this.destroy();
+        if (this.ended && this.time > this.meltEnd && this.systems.every(system => !system.emitter.parent)) this.destroy();
     }
 
     end() {
@@ -398,7 +390,6 @@ export class PlayAnimationRimeTrail extends DiceSFX {
 
     destroy() {
         if (this.destroyed) return;
-        PlayAnimationRimeTrail.live.delete(this);
         for (const system of this.systems ?? []) {
             system.dispose();
             this.box.scene.remove(system.emitter);

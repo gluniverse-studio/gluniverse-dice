@@ -42,13 +42,11 @@ export class PlayAnimationParticleWisps extends DiceSFX {
         this.u = u;
         this.time = 0;
         this.last = performance.now();
-        this.still = 0;
         this.ending = -1;
         this.turn = Math.random() * 2 * Math.PI;
         this.direction = Math.random() < 0.5 ? -1 : 1;
         this.radius = 0;
         this.wisps = Array.from({ length: Wisps.count }, (_, i) => ({ position: this.dicemesh.parent.position.clone(), phase: Math.random() * 6.28, offset: i * 2 * Math.PI / Wisps.count, tint: Wisps.tints[i % Wisps.tints.length] }));
-        this.previous = this.dicemesh.parent.position.clone();
 
         const effect = this;
         const follow = {
@@ -189,12 +187,8 @@ export class PlayAnimationParticleWisps extends DiceSFX {
         const delta = Math.min((now - this.last) / 1000, 0.1);
         this.last = now;
         this.time += delta;
-        const position = this.dicemesh.parent.position;
-        //nothing tells a throw effect that its die stopped, so we count the frames it did not move
         if (this.ending < 0) {
-            this.still = position.distanceToSquared(this.previous) < (0.002 * this.u) ** 2 ? this.still + 1 : 0;
-            this.previous.copy(position);
-            if ((this.still > 12 && this.time > 0.6) || this.time > 12 || this.dicemesh.die?.onBoard === false) {
+            if (!this.dicemesh.die.rolling && this.time > 0.6) {
                 this.ending = 0;
                 this.playSound(PlayAnimationParticleWisps.sound);
             }

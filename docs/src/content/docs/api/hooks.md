@@ -38,7 +38,7 @@ Hooks.on('diceSoNiceMessagePreProcess', (messageId, interception) => {
 ```
 
 :::tip[Migration from diceSoNiceMessageProcessed]
-If your module currently mutates `interception.willTrigger3DRoll` inside a `diceSoNiceMessageProcessed` listener, rename the hook string:
+Since v7.0.0, changing `interception.willTrigger3DRoll` in `diceSoNiceMessageProcessed` does nothing. If your module does it, rename the hook:
 
 ```diff
 - Hooks.on('diceSoNiceMessageProcessed', (messageId, interception) => {
@@ -46,8 +46,6 @@ If your module currently mutates `interception.willTrigger3DRoll` inside a `dice
       interception.willTrigger3DRoll = false;
   });
 ```
-
-During the v6 grace period, mutation from `diceSoNiceMessageProcessed` still works but triggers a deprecation warning (since: 6.0.0, until: 7.0.0).
 :::
 
 ## diceSoNiceMessageProcessed
@@ -55,7 +53,7 @@ During the v6 grace period, mutation from `diceSoNiceMessageProcessed` still wor
 Called after `diceSoNiceMessagePreProcess`. By the time this hook fires, the `willTrigger3DRoll` value is final.
 
 * `messageId`: ID of the message detected by Dice So Nice.
-* `interception`: Object `{ willTrigger3DRoll: boolean }` - the value is now read-only by convention. Use `diceSoNiceMessagePreProcess` if you need to change it.
+* `interception`: Object `{ willTrigger3DRoll: boolean }` - read-only.
 
 ```js
 Hooks.on('diceSoNiceMessageProcessed', (messageId, interception) => {
@@ -65,10 +63,6 @@ Hooks.on('diceSoNiceMessageProcessed', (messageId, interception) => {
     }
 });
 ```
-
-:::caution[Deprecation]
-Mutating `interception.willTrigger3DRoll` in this hook is deprecated since v6.0.0 and will be removed in v7.0.0. Migrate to `diceSoNiceMessagePreProcess`.
-:::
 ## diceSoNiceRollStart
 Called when a 3D roll starts from the hook of the Chat message or when showForRoll is called directly from the API.
 
@@ -88,7 +82,7 @@ Hooks.on('diceSoNiceRollStart', (messageId, context) => {
 });
 ```
 ## diceSoNiceRollComplete
-Called only when a roll complete after being caught in a Chat message. This hook is therefore not called by using the Roll API. If you need to detect when a Roll is complete while using the Roll class, you can wait for the Promise to resolve.
+Called only when a roll completes after being caught in a Chat message. This hook is therefore not called by using the Roll API. If you need to detect when a Roll is complete while using the Roll class, you can wait for the Promise to resolve. It is called when the chat message is shown. If the GM set a **Delay after the roll is finished**, it waits for that delay too.
 * `messageId`: ID of the message that triggered the roll.
 * `companionIds`: Array of [companion message](/foundryvtt-dice-so-nice/api/companion-messages/) IDs that were revealed with this roll. Empty array if no companions were linked.
 ```javascript

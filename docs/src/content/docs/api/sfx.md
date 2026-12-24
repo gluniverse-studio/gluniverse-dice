@@ -182,10 +182,11 @@ Then, you need to override at least the `init` and `play` methods:
 - `this.volume` is the volume of the dice sounds, if you play a sound without `playSound`. It is `0` when the sound is muted.
 - `this.moment` is when the effect plays: `"throw"`, `"collide"`, `"result"` or `"disappear"`, see [Setting the moments of your effect](#setting-the-moments-of-your-effect).
 - `this.hit` is set when the effect plays on a hit: `{ kind, other, position, strength }`, the fields of a [hit](/foundryvtt-dice-so-nice/api/events/#hits).
-- `this.moment` and `this.hit` are set before `play()`, they are not set yet in the constructor.
+- `this.peers` is the list of the dice that play this effect at this moment in the same roll, this die included. You can use it to make your effect lighter when many dice play it, or to start it on one die after the other.
+- `this.moment`, `this.hit` and `this.peers` are set before `play()`, they are not set yet in the constructor.
 - `this.dicemesh.die` has the `type`, the `result` and the `role` of the die, see [The die object](/foundryvtt-dice-so-nice/api/events/#the-die-object).
 - To change how the die looks, change `this.dicemesh.die.isolateMaterial()`, its own copy of its material: the other dice keep their look. Put back what you changed when your effect ends.
-- In `render()`, `this.dicemesh.parent.position` is where the die is. It moves every frame while the die rolls.
+- In `render()`, `this.dicemesh.parent.position` is where the die is. It moves every frame while the die rolls, and `this.dicemesh.die.rolling` is `false` once it has stopped.
 - `this.box.dicefactory.baseScale` is the edge of a standard d6 in the 3D scene. The dice are bigger in a bigger window or with a bigger dice scale in the player's settings, so size what you add from it.
 
 Please check our [Special Effects classes](https://gitlab.com/riccisi/foundryvtt-dice-so-nice/-/tree/master/module/sfx?ref_type=heads) to see what is currently possible.
@@ -272,7 +273,7 @@ class MyEmbers extends DiceSFX {
             this.box.scene.add(ember);
             this.embers.push(ember);
         }
-        if (this.frames > 120) this.destroy();
+        if (!this.dicemesh.die.rolling) this.destroy();
     }
 
     // also called when the dice are cleared

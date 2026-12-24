@@ -433,12 +433,10 @@ export class PlayAnimationRipples extends DiceSFX {
         this.seed = Math.random() * 20;
         this.nodes = [];
         this.prevX = holder.position.x / unit;
-        this.prevY = holder.position.y / unit;
         this.prevZ = holder.position.z / unit;
         this.prevT = Fx.clock();
         this.smoothSpeed = 0;
         this.age = 0;
-        this.still = 0;
         this.stopped = false;
         this.lastWetTime = this.prevT;
 
@@ -569,7 +567,7 @@ export class PlayAnimationRipples extends DiceSFX {
         const holder = this.dicemesh.parent;
 
         if (!this.stopped) {
-            if (!holder?.parent || this.age > 10) {
+            if (!holder?.parent) {
                 this.stopped = true;
             } else {
                 const u = this.unit;
@@ -578,12 +576,10 @@ export class PlayAnimationRipples extends DiceSFX {
                 const z = holder.position.z / u;
                 const dx = x - this.prevX;
                 const dz = z - this.prevZ;
-                const moved = Math.hypot(dx, y - this.prevY, dz);
                 const flatDist = Math.hypot(dx, dz);
                 const instSpeed = flatDist / dt;
                 this.smoothSpeed += (instSpeed - this.smoothSpeed) * (1 - Math.exp(-dt / 0.06));
                 this.prevX = x;
-                this.prevY = y;
                 this.prevZ = z;
 
                 const waterTop = 0.78 + 0.14 * this.size;
@@ -609,8 +605,7 @@ export class PlayAnimationRipples extends DiceSFX {
                     }
                 }
 
-                this.still = moved < 0.3 * dt ? this.still + dt : 0;
-                if (this.still > 0.2 && this.age > 0.5) {
+                if (!this.dicemesh.die.rolling && this.age > 0.5) {
                     if (this.nodes.length > 0) this.nodes[this.nodes.length - 1].amp = 0;
                     this.stopped = true;
                 }

@@ -8,7 +8,6 @@ export class PlayAnimationParticleNeonWake extends DiceSFX {
     static picture = "modules/dice-so-nice/images/sfx/PlayAnimationParticleNeonWake.webp";
     static moments = ["throw"];
     static materials = null;
-    static live = new Set();
     static blue = { line: [0.06, 0.28, 1.75], core: [0.38, 0.68, 2.0] };
     static purple = { line: [0.64, 0.08, 1.60], core: [1.15, 0.42, 2.0] };
     static lanes = [
@@ -34,7 +33,6 @@ export class PlayAnimationParticleNeonWake extends DiceSFX {
 
     async play() {
         const Fx = PlayAnimationParticleNeonWake;
-        Fx.live.add(this);
         const { ConstantValue, ParticleSystem, PointEmitter, RenderMode } = await import('dice-so-nice-quarks');
         const renderer = await this.particleRenderer();
         this.d = this.box.dicefactory.baseScale;
@@ -45,7 +43,6 @@ export class PlayAnimationParticleNeonWake extends DiceSFX {
         this.side = new Vector3();
         this.hand = 1;
         this.smoothSpeed = 0;
-        this.still = 0;
         this.age = 0;
         this.ending = false;
         this.endAge = 0;
@@ -53,8 +50,8 @@ export class PlayAnimationParticleNeonWake extends DiceSFX {
         this.clock = performance.now();
         this.lanes = Fx.lanes.map(lane => ({ ...lane, head: null, headCore: null, last: null, off: false }));
 
-        const crowded = Fx.live.size > 4;
-        const many = Fx.live.size;
+        const many = this.peers.length;
+        const crowded = many > 4;
         this.gain = crowded ? Math.max(0.58, Math.sqrt(4 / many)) : 1;
         if (crowded) {
             this.lanes.forEach((lane, i) => {
@@ -119,7 +116,6 @@ export class PlayAnimationParticleNeonWake extends DiceSFX {
             const dx = this.raw.x - this.prevRaw.x;
             const dz = this.raw.z - this.prevRaw.z;
             const flatDist = Math.hypot(dx, dz);
-            const moved3d = this.raw.distanceTo(this.prevRaw);
             const instSpeed = dt > 1e-4 ? flatDist / dt : 0;
             this.smoothSpeed += (instSpeed - this.smoothSpeed) * (1 - Math.exp(-dt / 0.06));
 
@@ -127,8 +123,7 @@ export class PlayAnimationParticleNeonWake extends DiceSFX {
                 this.steer(dx / flatDist, dz / flatDist, flatDist);
             }
 
-            this.still = moved3d < 0.3 * d * dt ? this.still + dt : 0;
-            if ((this.still > 0.2 && this.age > 0.5) || this.age > 10 || !holder?.parent) {
+            if (!this.dicemesh.die.rolling && this.age > 0.5) {
                 this.ending = true;
                 this.endAge = this.age;
             }
@@ -230,7 +225,6 @@ export class PlayAnimationParticleNeonWake extends DiceSFX {
 
     destroy() {
         if (this.destroyed) return;
-        PlayAnimationParticleNeonWake.live.delete(this);
         for (const system of this.systems ?? []) system.dispose();
         this.destroyed = true;
     }

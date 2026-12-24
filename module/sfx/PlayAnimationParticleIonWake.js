@@ -43,7 +43,6 @@ export class PlayAnimationParticleIonWake extends DiceSFX {
         this.at = new Vector3().copy(this.dicemesh.parent.position);
         this.from = this.at.clone();
         this.speed = new Vector3();
-        this.still = 0;
         this.age = 0;
         this.last = performance.now();
         const self = this;
@@ -234,10 +233,7 @@ export class PlayAnimationParticleIonWake extends DiceSFX {
                 system.emitter.position.copy(this.at);
                 system.emitter.updateMatrixWorld();
             }
-            //no event says the die stopped, so we watch it
-            const moved = this.from.distanceTo(this.at);
-            this.still = moved < 0.004 * this.unit ? this.still + 1 : 0;
-            if ((this.still > 12 && this.age > 0.5) || this.age > 10 || !holder?.parent) this.cutEngine();
+            if (!this.dicemesh.die.rolling && this.age > 0.5) this.cutEngine();
         }
         if (this.ended && !this.systems.some(system => system.emitter.parent)) this.destroy();
     }

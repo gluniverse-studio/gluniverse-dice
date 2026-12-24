@@ -12,7 +12,6 @@ export class PlayAnimationBubbleAway extends DiceSFX {
     static planeGeo = null;
     static sphereGeo = null;
     static materials = null;
-    static active = 0;
     static aquaTint = new Color(0.45, 0.92, 1.0);
     static popStart = 0.68;
     static popEnd = 0.80;
@@ -285,13 +284,11 @@ export class PlayAnimationBubbleAway extends DiceSFX {
         const mesh = this.dicemesh;
         const holder = mesh?.parent;
         if (!holder) return false;
-        Bubble.active++;
-        this.counted = true;
 
         const quarks = await import('dice-so-nice-quarks');
         const { ApplyForce, ColorOverLife, ConstantValue, IntervalValue, Noise, ParticleSystem, RenderMode, SizeOverLife } = quarks;
         const renderer = await this.particleRenderer();
-        const crowded = Bubble.active > 3;
+        const crowded = this.peers.length > 3;
         const u = 100 * this.computeScale();
         this.u = u;
         this.crowded = crowded;
@@ -605,7 +602,6 @@ export class PlayAnimationBubbleAway extends DiceSFX {
     destroy(finished = false) {
         if (this.destroyed) return;
         this.destroyed = true;
-        if (this.counted) PlayAnimationBubbleAway.active--;
         if (this.holder && this.origPos) this.holder.position.copy(this.origPos);
         if (this.origScale) this.dicemesh.scale.copy(this.origScale);
         if (this.dieMat && this.origColor) this.dieMat.color.copy(this.origColor);

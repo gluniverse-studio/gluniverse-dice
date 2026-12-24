@@ -11,7 +11,7 @@ This option does nothing for your luck. The physics engine is not a real table. 
 
 ## Allowing It (GM)
 
-In the module settings, enable **Allow the 3D physics roll resolver**. Foundry reloads, then each player chooses for their own dice.
+In the [GM Settings](/foundryvtt-dice-so-nice/guide/getting-started/#gm-settings), enable **Allow the 3D physics roll resolver**. Foundry reloads, then each player chooses for their own dice.
 
 ## Picking It (Player)
 

@@ -9,7 +9,6 @@ export class PlayAnimationParticleCinderDraft extends DiceSFX {
     static picture = "modules/dice-so-nice/images/sfx/PlayAnimationParticleCinderDraft.webp";
     static moments = ["throw"];
     static materials = null;
-    static live = new Set();
     static wind = [0.86, -0.51];
     static sound = "modules/dice-so-nice/sfx/sounds/cinderdraft.mp3";
 
@@ -46,16 +45,14 @@ export class PlayAnimationParticleCinderDraft extends DiceSFX {
 
     async play() {
         const Fx = PlayAnimationParticleCinderDraft;
-        Fx.live.add(this);
         const quarks = await import('dice-so-nice-quarks');
         const { ApplyForce, ColorOverLife, ColorRange, ConstantValue, IntervalValue, Noise, ParticleSystem, PointEmitter, RenderMode, RotationOverLife, SizeOverLife } = quarks;
         const renderer = await this.particleRenderer();
-        this.crowded = Fx.live.size > 3;
+        this.crowded = this.peers.length > 3;
         const u = 100 * this.computeScale();
         this.u = u;
         this.time = 0;
         this.last = performance.now();
-        this.still = 0;
         this.ending = -1;
         this.ended = false;
         this.walked = 0;
@@ -278,8 +275,7 @@ export class PlayAnimationParticleCinderDraft extends DiceSFX {
                 );
             }
 
-            this.still = dist < 0.002 * u ? this.still + 1 : 0;
-            if ((this.still > 12 && this.time > 0.6) || this.time > 12 || this.dicemesh.die?.onBoard === false) {
+            if (!this.dicemesh.die.rolling && this.time > 0.6) {
                 this.ending = 0;
                 const puffs = this.crowded ? 3 : 6;
                 for (let i = 0; i < puffs; i++) this.shed(pos.x, pos.y + 0.15 * u, pos.z, 0, 0);
@@ -303,7 +299,6 @@ export class PlayAnimationParticleCinderDraft extends DiceSFX {
 
     destroy() {
         if (this.destroyed) return;
-        PlayAnimationParticleCinderDraft.live.delete(this);
         for (const system of this.systems ?? []) system.dispose();
         if (this.pivot) this.box.scene.remove(this.pivot);
         this.destroyed = true;

@@ -108,7 +108,7 @@ For a die in a role, each appearance field is resolved separately and the first 
 3. the defaults registered with `addRole` or `setRoleDefaults`
 4. the player's basic global appearance
 
-At each step the slot of the die type is read before the global slot. Per-actor appearance and the "Force roll appearance to owner" setting apply to roles the same way they apply to basic dice. A die's own `options.appearance`, when a system sets one, is merged last and wins over the whole role resolution.
+At each step the slot of the die type is read before the global slot. Per-actor appearance and the "Use character owner's dice appearance" setting apply to roles the same way they apply to basic dice. A die's own `options.appearance`, when a system sets one, is merged last and overrides the whole role resolution.
 
 Role appearances can also reference a die from the [Dice Library](/foundryvtt-dice-so-nice/guide/dice-library/). World appearances reference dice from the world library, which the GM edits and every client can read.
 

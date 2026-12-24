@@ -12,7 +12,6 @@ export class PlayAnimationSunbreak extends DiceSFX {
     static sound = "modules/dice-so-nice/sfx/sounds/sunbreak.mp3";
 
     static materials = null;
-    static live = new Set();
     //seconds
     static BREAK = 0.46;
     static CLOSE = 1.45;
@@ -349,9 +348,8 @@ export class PlayAnimationSunbreak extends DiceSFX {
         const holder = this.dicemesh.parent;
         if (!holder) return false;
         const M = Fx.materials;
-        Fx.live.add(this);
-        this.crowded = Fx.live.size > 3;
-        this.crowd = 0;
+        this.crowded = this.peers.indexOf(this.dicemesh) > 2;
+        this.dim = 1 - 0.68 * Fx.smooth(1, 8, this.peers.length);
         const scale = 100 * this.computeScale();
         const u = this.u = scale * Fx.SIZE;
         this.time = 0;
@@ -505,9 +503,7 @@ export class PlayAnimationSunbreak extends DiceSFX {
         const t = this.time += delta;
         const u = this.u;
         const since = Math.max(t - BREAK, 0);
-        const { light } = this;
-        this.crowd += (smooth(1, 8, PlayAnimationSunbreak.live.size) - this.crowd) * Math.min(delta * 8, 1);
-        const dim = this.dim = 1 - 0.68 * this.crowd;
+        const { light, dim } = this;
         const closing = smooth(CLOSE, GONE, t);
 
         light.time.value = t;
@@ -575,14 +571,12 @@ export class PlayAnimationSunbreak extends DiceSFX {
             for (const mesh of this.lit) mesh.visible = false;
             for (const system of this.systems) system.endEmit();
         }
-        //the board stops updating ended systems once no particle is left, so they would never dispose themselves
-        if (this.ended && this.systems.every(system => !system.emitter.parent || system.particleNum === 0)) this.destroy();
+        if (this.ended && this.systems.every(system => !system.emitter.parent)) this.destroy();
     }
 
     destroy() {
         if (this.destroyed) return;
         const Fx = PlayAnimationSunbreak;
-        Fx.live.delete(this);
         for (const system of this.systems ?? []) system.dispose();
         if (this.root) this.box.scene.remove(this.root);
         if (this.rays) this.box.scene.remove(this.rays);

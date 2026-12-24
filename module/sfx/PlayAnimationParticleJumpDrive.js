@@ -15,7 +15,6 @@ export class PlayAnimationParticleJumpDrive extends DiceSFX {
     static materials = null;
     static boltGeometry = null;
     static boltMaterial = null;
-    static active = 0;
     static chargeEmissive = new Color(0.14, 0.72, 1.45);
     static chargeColor = new Color(0.32, 0.58, 0.92);
 
@@ -148,8 +147,7 @@ export class PlayAnimationParticleJumpDrive extends DiceSFX {
         this.startPos = at.clone();
         this.startScale = holder.scale.clone();
 
-        const crowd = Jump.active++;
-        this.counted = true;
+        const crowd = this.peers.indexOf(this.dicemesh);
         const big = crowd < 3 ? 1.0 : 0.82;
         const many = n => Math.max(1, Math.round(crowd < 3 ? n : n * 0.55));
         const sparkMat = crowd < 3 ? M.sparkGlow : M.sparkPlain;
@@ -412,7 +410,6 @@ export class PlayAnimationParticleJumpDrive extends DiceSFX {
 
     destroy() {
         if (this.destroyed) return;
-        if (this.counted) PlayAnimationParticleJumpDrive.active--;
         for (const system of this.systems ?? []) system.dispose();
         if (this.pivot) this.box.scene.remove(this.pivot);
         if (this.bolt) this.box.scene.remove(this.bolt);

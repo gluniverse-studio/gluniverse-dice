@@ -154,9 +154,12 @@ export class DsnSettings {
         return !!game.combat?.started && game.settings.get("dice-so-nice", "disabledDuringCombat");
     }
 
+    static persistentDiceAvailable() {
+        return game.settings.get("dice-so-nice", "allowInteractivity") && game.settings.get("dice-so-nice", "persistentDice");
+    }
+
     static interactiveThrowsAvailable() {
-        return game.settings.get("dice-so-nice", "allowInteractivity") &&
-            game.settings.get("dice-so-nice", "persistentDice") &&
+        return DsnSettings.persistentDiceAvailable() &&
             !game.settings.get("dice-so-nice", "immediatelyDisplayChatMessages") &&
             !!game.dice3d?.box &&
             DsnSettings.CONFIG().visibility !== "none";
@@ -171,6 +174,11 @@ export class DsnSettings {
         const user = DsnSettings.CONFIG().interactiveThrowsUser;
         if (user === "default") return world === "2" ? "on" : "off";
         return user;
+    }
+
+    static chatMessageDelay() {
+        if (game.settings.get("dice-so-nice", "immediatelyDisplayChatMessages")) return 0;
+        return game.settings.get("dice-so-nice", "chatMessageDelay") * 1000;
     }
 
     static hasInlineRoll(message) {

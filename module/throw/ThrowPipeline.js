@@ -189,7 +189,9 @@ export class ThrowPipeline {
             if (notificationElement) {
                 notificationElement.classList.remove("dsn-hide");
                 notificationElement._lifeSpan = 0;
-            } else if (ui.chat._shouldShowNotifications()) {
+            } else if (game.messages.has(chatMessage.id) && ui.chat._shouldShowNotifications()) {
+                //Foundry already played it when the message was created, and notify() would play it again
+                delete chatMessage.sound;
                 ui.chat.notify(chatMessage, { newMessage: true, existing: ui.chat.element.querySelector(`[data-message-id="${chatMessage.id}"]`) });
             }
         }
@@ -330,8 +332,15 @@ export class ThrowPipeline {
             setTimeout(showMessage, 2500, chatMessage);
         } else {
             const resolveOwner = RollRules.shouldResolveOwner(chatMessage.getFlag("core", "initiativeRoll"));
-            this.animateRolls(rolls, { author: chatMessage.author, speaker: chatMessage.speaker, messageId: chatMessage.id, resolveOwner, holdIfHidden: chatMessage.author !== game.user, ...this._messageLaunch(chatMessage, rollIndex) }).then(() => showMessage());
+            this.animateRolls(rolls, { author: chatMessage.author, speaker: chatMessage.speaker, messageId: chatMessage.id, resolveOwner, holdIfHidden: chatMessage.author !== game.user, ...this._messageLaunch(chatMessage, rollIndex) })
+                .then(results => this.waitMessageDelay(results))
+                .then(() => showMessage());
         }
+    }
+
+    async waitMessageDelay(results) {
+        const delay = DsnSettings.chatMessageDelay();
+        if (delay && results.some(shown => shown)) await new Promise(resolve => setTimeout(resolve, delay));
     }
 
     //the seed is the same on every client, so the fields the launch flag omits get the same random values everywhere

@@ -118,6 +118,13 @@ export class PendingThrowManager {
         Hooks.callAll("diceSoNicePendingThrowClosed", messageId);
     }
 
+    async _revealAfterDelay(record, results = [true]) {
+        record.resolving = true;
+        this.refreshCard(record.messageId);
+        await this.pipeline.waitMessageDelay(results);
+        this.revealPending(record.messageId);
+    }
+
     async _writeResolution(messageId, state) {
         const message = game.messages.get(messageId);
         if (!message) return;
@@ -140,8 +147,7 @@ export class PendingThrowManager {
         if (state === "complete") {
             //everything was thrown: finish when the local replay of the last dice lands
             if (!this._hasClaimedUnboundSlot(record)) {
-                record.resolving = true;
-                this.revealPending(message.id);
+                this._revealAfterDelay(record);
             } else {
                 record.resolution = "complete";
             }
@@ -158,18 +164,19 @@ export class PendingThrowManager {
         //escape or force: the remaining dice are rolled with a normal ephemeral throw
         record.resolving = true;
         this.refreshEligibility();
+        let results = [];
         try {
-            await this._animateRemaining(message, record);
+            results = await this._animateRemaining(message, record);
         } catch (err) {
             console.error("[Dice So Nice] escape replay failed:", err);
-        } finally {
-            this.revealPending(message.id);
         }
+        await this._revealAfterDelay(record, results);
     }
 
     async _animateRemaining(message, record) {
-        if (!this.box?.initialized) return;
-        if (!record.groups.some(g => g.slots.some(s => !s.bound))) return;
+        const results = [];
+        if (!this.box?.initialized) return results;
+        if (!record.groups.some(g => g.slots.some(s => !s.bound))) return results;
         const bound = new Set();
         for (const group of record.groups) {
             for (const slot of group.slots) {
@@ -196,8 +203,9 @@ export class PendingThrowManager {
                 });
             });
             if (!anyVisible) continue;
-            await this.pipeline.showForRoll(clone, author, false, null, false, message.id, message.speaker, { ghost: false, secret: false, skipRollStartHook: true, ...this.pipeline._messageLaunch(message, "remaining") });
+            results.push(await this.pipeline.showForRoll(clone, author, false, null, false, message.id, message.speaker, { ghost: false, secret: false, skipRollStartHook: true, ...this.pipeline._messageLaunch(message, "remaining") }));
         }
+        return results;
     }
 
     onUserDisconnected(userId) {
@@ -416,8 +424,7 @@ export class PendingThrowManager {
                 this.spawnGuests(record).catch(err => console.error("[Dice So Nice] guest auto-spawn failed:", err));
             if (record.resolution === "complete" && !record.resolving && !this._hasClaimedUnboundSlot(record)) {
                 //the transition arrived before our last replay landed: finish now
-                record.resolving = true;
-                this.revealPending(record.messageId);
+                this._revealAfterDelay(record);
             } else if (groupIndex === -1 && record.userId === game.user.id) {
                 this._writeResolution(record.messageId, "complete");
             }
@@ -449,7 +456,7 @@ export class PendingThrowManager {
         box.updateEligibleOutlines(meshes);
     }
 
-    //a guest still needed by another pending of the same roller moves to it, the rest despawn with the ephemeral dice
+    //a guest still needed by another pending of the same roller moves to it, the rest despawn
     _clearGuests(messageId) {
         const box = this.box;
         if (!box?.initialized) return;
@@ -554,7 +561,7 @@ export class PendingThrowManager {
             overCapCount: record?.overCapCount || 0,
             spawnRefused: !!record?.spawnRefused
         };
-        context.hasActions = context.canSpawn || context.canEscape || context.canForce || context.canSkip;
+        context.hasActions = !record?.resolving && (context.canSpawn || context.canEscape || context.canForce || context.canSkip);
         if (live) {
             const currentIndex = this.currentGroupIndex(record);
             const revealedCount = currentIndex === -1 ? record.groups.length : currentIndex + 1;

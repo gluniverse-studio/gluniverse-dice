@@ -113,6 +113,14 @@ export class AnimationQueue {
         if (binds.length) this.pendingThrows?.noteBindsLanded(binds);
     }
 
+    static batchDelay() {
+        return game.settings.get("dice-so-nice", "enabledSimultaneousRolls") ? 400 : 0;
+    }
+
+    applyTiming() {
+        this.nextAnimation.delay = AnimationQueue.batchDelay();
+    }
+
     //each animation in the queue is executed one at a time in sequence
     async _processQueue() {
         if (this.queue.length === 0) return;
@@ -126,9 +134,7 @@ export class AnimationQueue {
     }
 
     async _nextAnimationHandler() {
-        const timing = game.settings.get("dice-so-nice", "enabledSimultaneousRolls") ? 400 : 0;
-
-        this.nextAnimation = new Accumulator(timing, async (items) => {
+        this.nextAnimation = new Accumulator(AnimationQueue.batchDelay(), async (items) => {
             const overloaded = this.queue.length >= 10;
             if (!this.isEnabled() || (overloaded && !items.some(i => i.type === "persistent"))) {
                 this._settleDroppedBinds(items);
@@ -196,6 +202,7 @@ export class AnimationQueue {
                 remainingAnimations--;
                 if (remainingAnimations === 0) {
                     items.forEach(item => item.resolve(true));
+                    if (ephemeralItems.some(item => item.params.messageId)) this.canvasVisibility.keepFor(DsnSettings.chatMessageDelay());
                     this.canvasVisibility.hide();
                 }
             };

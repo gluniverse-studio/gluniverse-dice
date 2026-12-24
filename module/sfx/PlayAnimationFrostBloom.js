@@ -10,7 +10,6 @@ export class PlayAnimationFrostBloom extends DiceSFX {
     static sound = "modules/dice-so-nice/sfx/sounds/frostbloom.mp3";
     static geometry = null;
     static materials = null;
-    static live = new Set();
     static DURATION = 2.35;
 
     static vertexShader = /* glsl */`
@@ -142,9 +141,8 @@ export class PlayAnimationFrostBloom extends DiceSFX {
         const quarks = await import('dice-so-nice-quarks');
         const { CircleEmitter, ColorOverLife, ColorRange, ConstantValue, IntervalValue, ParticleSystem, RenderMode, RotationOverLife, SizeOverLife } = quarks;
         const Fx = PlayAnimationFrostBloom;
-        Fx.live.add(this);
         const renderer = await this.particleRenderer();
-        const crowded = Fx.live.size > 3;
+        const crowded = this.peers.indexOf(this.dicemesh) > 2;
         const u = 100 * this.computeScale();
         const at = this.dicemesh.parent.position;
         const reach = (crowded ? 1.55 : 2.05) * u;
@@ -281,7 +279,6 @@ export class PlayAnimationFrostBloom extends DiceSFX {
 
     destroy() {
         if (this.destroyed) return;
-        PlayAnimationFrostBloom.live.delete(this);
         for (const s of this.systems ?? []) s.dispose();
         if (this.pivot) this.box.scene.remove(this.pivot);
         if (this.ground) this.box.scene.remove(this.ground);

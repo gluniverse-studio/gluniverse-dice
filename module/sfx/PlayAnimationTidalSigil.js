@@ -11,7 +11,6 @@ export class PlayAnimationTidalSigil extends DiceSFX {
     static sound = "modules/dice-so-nice/sfx/sounds/tidalsigil.mp3";
     static planeGeo = null;
     static materials = null;
-    static live = new Set();
     static DURATION = 2.05;
     static RIBBON_SEGS = 44;
 
@@ -275,9 +274,8 @@ export class PlayAnimationTidalSigil extends DiceSFX {
         const quarks = await import('dice-so-nice-quarks');
         const { ApplyForce, ColorOverLife, ConstantValue, IntervalValue, Noise, ParticleSystem, RenderMode, SizeOverLife } = quarks;
         const Fx = PlayAnimationTidalSigil;
-        Fx.live.add(this);
         const renderer = await this.particleRenderer();
-        const crowded = Fx.live.size > 3;
+        const crowded = this.peers.indexOf(this.dicemesh) > 2;
         const u = 100 * this.computeScale();
         this.u = u;
         this.crowded = crowded;
@@ -549,7 +547,6 @@ export class PlayAnimationTidalSigil extends DiceSFX {
 
     destroy() {
         if (this.destroyed) return;
-        PlayAnimationTidalSigil.live.delete(this);
         for (const s of this.systems ?? []) s.dispose();
         if (this.pivot) this.box.scene.remove(this.pivot);
         if (this.groundMesh) this.box.scene.remove(this.groundMesh);

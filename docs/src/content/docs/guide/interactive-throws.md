@@ -7,11 +7,11 @@ Interactive throws let a player roll by picking up the 3D dice on the tabletop a
 
 ## Enabling It (GM)
 
-Interactive throws are built on [persistent dice](/foundryvtt-dice-so-nice/guide/persistent-dice/). In the module settings, the GM needs:
+Interactive throws are built on [persistent dice](/foundryvtt-dice-so-nice/guide/persistent-dice/). In the [GM Settings](/foundryvtt-dice-so-nice/guide/getting-started/#gm-settings), the GM needs:
 
-- **Allow interaction with rolled dice** enabled.
-- **Enable persistent dice on tabletop** enabled.
-- **Display chat message immediately** disabled.
+- **Rolled dice can be grabbed** enabled.
+- **Persistent dice** enabled.
+- **Show the chat message** set to **When the roll is finished**.
 - **Interactive dice throws** set to one of:
   - **Disabled** - No interactive throws in this world.
   - **Allowed (off by default)** - Players who choose it throw their own dice. Other rolls stay normal unless the game system asks for a throw.

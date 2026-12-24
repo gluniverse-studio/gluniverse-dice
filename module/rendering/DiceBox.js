@@ -291,11 +291,7 @@ export class DiceBox {
 					this.tabletopObjects.click(object, pos);
 				};
 
-				let globalAnimationSpeed = game.settings.get("dice-so-nice", "globalAnimationSpeed");
-				if (globalAnimationSpeed === "0")
-					this.throwEngine.speed = this.config.speed;
-				else
-					this.throwEngine.speed = parseInt(globalAnimationSpeed, 10);
+				this.applyAnimationSpeed(this.config.speed);
 				this.throwEngine.throwingForce = this.config.throwingForce;
 			}
 			this.initialized = true;
@@ -321,6 +317,12 @@ export class DiceBox {
 			this.diceScene.drawsDirect = () => !DiceSFXManager.renderQueue.length && !this.fadingDice.length && !this._seeThrough();
 	}
 
+	applyAnimationSpeed(playerSpeed) {
+		if (!this.throwEngine) return;
+		const globalSpeed = game.settings.get("dice-so-nice", "globalAnimationSpeed");
+		this.throwEngine.speed = parseInt(globalSpeed === "0" ? playerSpeed : globalSpeed, 10);
+	}
+
 	async update(config) {
 		if (!this.initialized) return;
 		this.showExtraDice = config.showExtraDice;
@@ -341,13 +343,7 @@ export class DiceBox {
 
 		this.dicefactory.setQualitySettings(config);
 
-		if (this.throwEngine) {
-			let globalAnimationSpeed = game.settings.get("dice-so-nice", "globalAnimationSpeed");
-			if (globalAnimationSpeed === "0")
-				this.throwEngine.speed = parseInt(config.speed, 10);
-			else
-				this.throwEngine.speed = parseInt(globalAnimationSpeed, 10);
-		}
+		this.applyAnimationSpeed(config.speed);
 
 		this.diceScene.updateRenderSettings();
 		if (this.throwEngine) {
@@ -626,7 +622,10 @@ export class DiceBox {
 		if (!renderer || (!renderer.systemToBatchIndex.size && !this._particlesShown)) return false;
 		//a system only used by another one ends its emission when that one is disposed, so we only count its particles
 		for (const system of renderer.systemToBatchIndex.keys()) {
-			if (!system.paused && (system.particleNum > 0 || !(system.emitEnded || system.onlyUsedByOther))) return true;
+			if (system.paused) continue;
+			if (system.particleNum > 0 || !(system.emitEnded || system.onlyUsedByOther)) return true;
+			//a system ended without any particle left still needs one update to remove itself
+			if (system.emitEnded && system.markForDestroy && system.emitter.parent) return true;
 		}
 		//a batch keeps showing the particles of a disposed system until its next update
 		for (const batch of renderer.batches) {
@@ -639,9 +638,9 @@ export class DiceBox {
 		return false;
 	}
 
-	async removePersistentDie(persistentId) {
+	async removePersistentDice(persistentIds) {
 		if (!this.persistentDiceManager) return;
-		await this.persistentDiceManager.removePersistentDie(persistentId);
+		await this.persistentDiceManager.removePersistentDice(persistentIds);
 		this._checkAnimated();
 
 		//clean up if no more dice
@@ -1077,7 +1076,7 @@ export class DiceBox {
 		if (!mesh) return;
 		this._startMeshFade(mesh, duration, performance.now());
 		this._addLoop();
-		await this.persistentDiceManager.removePersistentDie(persistentId, { keepMesh: true });
+		await this.persistentDiceManager.removePersistentDice([persistentId], { keepMesh: true });
 		this._checkAnimated();
 	}
 

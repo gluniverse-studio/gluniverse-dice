@@ -16,7 +16,6 @@ export class PlayAnimationSummoningCircle extends DiceSFX {
     static sound = "modules/dice-so-nice/sfx/sounds/summoningcircle.mp3";
     static geometry = null;
     static materials = null;
-    static active = 0;
 
     static vertexShader = /* glsl */`
         varying vec2 vP;
@@ -246,8 +245,7 @@ export class PlayAnimationSummoningCircle extends DiceSFX {
         this.u = u;
         this.R = R;
 
-        const crowdCount = Circle.active++;
-        this.counted = true;
+        const crowdCount = this.peers.indexOf(this.dicemesh);
         const crowd = crowdCount < 3 ? 1 : crowdCount < 6 ? 0.62 : 0.45;
         const useGlow = crowdCount < 3;
         const intensity = crowdCount < 4 ? 1.0 : 0.78;
@@ -508,7 +506,6 @@ export class PlayAnimationSummoningCircle extends DiceSFX {
 
     destroy() {
         if (this.destroyed) return;
-        if (this.counted) PlayAnimationSummoningCircle.active = Math.max(0, PlayAnimationSummoningCircle.active - 1);
         for (const system of this.systems ?? []) system.dispose();
         this.box.scene.remove(this.pivot, this.pen, this.ground);
         if (this.halo) this.box.scene.remove(this.halo);

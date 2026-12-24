@@ -180,7 +180,7 @@ export const DiceSFXManager = {
             return [line.moment];
         return [moments.includes("result") ? "result" : moments[0]];
     },
-    playSFX : async function(sfx, box, dicemesh, hit = null){
+    playSFX : async function(sfx, box, dicemesh, hit = null, peers = null){
         let id = sfx.specialEffect;
         if(DiceSFXManager._hidden(DiceSFXManager._classOf(id)) && !DiceSFXManager.tried.has(sfx.options))
             return;
@@ -216,6 +216,7 @@ export const DiceSFXManager = {
             }
             sfxInstance.moment = moment;
             sfxInstance.hit = hit;
+            if(peers) sfxInstance.peers = [...peers];
             const play = () => {
                 sfxInstance.play(options).then(result => {
                     started();

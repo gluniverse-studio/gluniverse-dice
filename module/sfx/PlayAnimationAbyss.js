@@ -11,7 +11,6 @@ export class PlayAnimationAbyss extends DiceSFX {
     static soundClose = "modules/dice-so-nice/sfx/sounds/abyss_close.mp3";
     static materials = null;
     static geometry = null;
-    static live = 0;
     //in die sizes
     static radius = 1.0;
     static extent = 1.65;
@@ -240,11 +239,9 @@ export class PlayAnimationAbyss extends DiceSFX {
 
     async play() {
         const Fx = PlayAnimationAbyss;
-        Fx.live++;
-        this.counted = true;
         const { Bezier, CircleEmitter, ColorOverLife, ConstantValue, Gradient, IntervalValue, ParticleSystem, PiecewiseBezier, RenderMode, RotationOverLife, SizeOverLife } = await import('dice-so-nice-quarks');
         const renderer = await this.particleRenderer();
-        const crowded = Fx.live > 3;
+        const crowded = this.peers.indexOf(this.dicemesh) > 2;
         const u = 100 * this.computeScale();
         this.u = u;
         const at = this.dicemesh.parent.position.clone();
@@ -584,8 +581,6 @@ export class PlayAnimationAbyss extends DiceSFX {
 
     destroy() {
         if (this.destroyed) return;
-        if (this.counted) PlayAnimationAbyss.live--;
-        this.counted = false;
         for (const system of this.systems ?? []) system.dispose();
         if (this.pivot) this.box.scene.remove(this.pivot, this.ground, this.arm, this.shadow);
         this.tubes?.dispose();

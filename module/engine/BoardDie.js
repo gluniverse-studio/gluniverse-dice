@@ -6,8 +6,9 @@ export class BoardDie {
 	//three.js compiles another program for a material made transparent: the first copy of a look made transparent is kept, and that program with it
 	static _transparentCopies = new WeakMap();
 
-	constructor(dicemesh, appearance) {
+	constructor(dicemesh, appearance, throwEngine) {
 		this._mesh = dicemesh;
+		this._throwEngine = throwEngine;
 		this._appearance = appearance;
 		this._onBoard = false;
 		this._own = null;
@@ -48,6 +49,14 @@ export class BoardDie {
 	 */
 	get onBoard() {
 		return this._onBoard;
+	}
+
+	/**
+	 * True while the die rolls: from the start of its throw until it stops moving. It is false when the die is only moved by hand or pushed by another die.
+	 * @type {boolean}
+	 */
+	get rolling() {
+		return this._onBoard && this._throwEngine.isRolling(this._mesh);
 	}
 
 	/**

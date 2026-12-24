@@ -145,6 +145,8 @@ export class PersistentDice {
         }
         this.canvasVisibility.show();
         const mesh = await this.box.spawnPersistentDie(type, appearance, position, diceLibrary, opts);
+        //show() cancels the timer that hides the rolled dice, so we need to start it again
+        if (!this.box.rolling && this.box.hasEphemeralDice()) this.canvasVisibility.hide();
         if (mesh && synchronize) {
             this._emitPersistentEvent("create", {
                 data: {
@@ -199,26 +201,26 @@ export class PersistentDice {
         await game.user.setFlag("dice-so-nice", "settings", { ...settings, protectPersistent: !!enabled });
     }
 
-    //remove a persistent die from the tabletop
-    remove(persistentId, synchronize = true) {
-        return this._outsideRebuild(() => this._remove(persistentId, synchronize));
+    //remove a persistent die, or a list of them, from the tabletop
+    remove(persistentIds, synchronize = true) {
+        return this._outsideRebuild(() => this._remove([].concat(persistentIds), synchronize));
     }
 
-    async _remove(persistentId, synchronize = true) {
+    async _remove(persistentIds, synchronize = true) {
         await this._waitForThrowFinalize();
-        const wasLocal = this._persistentDiceData.has(persistentId);
+        const local = persistentIds.filter(pid => this._persistentDiceData.has(pid));
         if (synchronize) {
             this._sendPersistentEvent("remove", {
-                data: { persistentId }
+                data: { persistentIds }
             });
         }
-        await this.box.removePersistentDie(persistentId);
+        await this.box.removePersistentDice(persistentIds);
         if (!this.box.keepsCanvas && !this.box.rolling) {
             this.canvasVisibility.hide();
         }
         if (synchronize) this.pendingThrows?.onTableEvent("remove", game.user.id);
-        if (wasLocal) {
-            this._persistentDiceData.delete(persistentId);
+        if (local.length) {
+            for (const pid of local) this._persistentDiceData.delete(pid);
             this._savePersistentDiceToFlags();
         }
     }
@@ -295,7 +297,7 @@ export class PersistentDice {
     async _removeSelected() {
         await this._waitForThrowFinalize();
         const removedPids = await this.box.removeSelectedPersistentDice(pids => {
-            for (const pid of pids) this._sendPersistentEvent("remove", { data: { persistentId: pid } });
+            this._sendPersistentEvent("remove", { data: { persistentIds: [...pids] } });
         });
         if (!this.box.rolling && !this.box.keepsCanvas) {
             this.canvasVisibility.hide();
@@ -490,8 +492,7 @@ export class PersistentDice {
     }
 
     async _onRemotePersistentRemove(request) {
-        const { persistentId } = request.data;
-        await this._remove(persistentId, false);
+        await this._remove(request.data.persistentIds, false);
     }
 
     async _onRemotePersistentClear(request) {

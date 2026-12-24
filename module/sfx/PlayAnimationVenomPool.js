@@ -12,7 +12,6 @@ export class PlayAnimationVenomPool extends DiceSFX {
     static sound = "modules/dice-so-nice/sfx/sounds/venompool.mp3";
 
     static materials = null;
-    static live = new Set();
     //how far each die covers the table, in die sizes
     static foot = { d2: 0.55, d4: 0.55, d6: 0.6, d8: 0.62, d10: 0.62, d12: 0.68, d20: 0.72 };
     //seconds
@@ -143,8 +142,7 @@ export class PlayAnimationVenomPool extends DiceSFX {
     async play() {
         const { ColorRange, ConstantValue, IntervalValue, ParticleSystem, RenderMode } = await import('dice-so-nice-quarks');
         const Fx = PlayAnimationVenomPool;
-        Fx.live.add(this);
-        const crowded = Fx.live.size > 3;
+        const crowded = this.peers.indexOf(this.dicemesh) > 2;
         this.crowded = crowded;
         const u = 100 * this.computeScale();
         this.u = u;
@@ -354,13 +352,11 @@ export class PlayAnimationVenomPool extends DiceSFX {
             this.ended = true;
             for (const system of this.systems) system.endEmit();
         }
-        //the board stops updating ended systems once no particle is left, so they would never dispose themselves
-        if (this.ended && this.systems.every(system => !system.emitter.parent || system.particleNum === 0)) this.destroy();
+        if (this.ended && this.systems.every(system => !system.emitter.parent)) this.destroy();
     }
 
     destroy() {
         if (this.destroyed) return;
-        PlayAnimationVenomPool.live.delete(this);
         for (const system of this.systems ?? []) system.dispose();
         if (this.mesh) {
             this.box.scene.remove(this.mesh);

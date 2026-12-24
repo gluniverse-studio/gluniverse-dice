@@ -459,16 +459,18 @@ export class Dice3D {
         const canvasVisibility = {
             show: () => this._beforeShow(),
             hide: () => this._afterShow(),
+            keepFor: delay => this._keepDiceUntil = Math.max(this._keepDiceUntil, Date.now() + delay),
             hideNow: () => this._hideCanvas(),
             showInPlace: () => this._showCanvas(),
             keep: () => this._keepCanvas()
         };
+        this._keepDiceUntil = 0;
         this._startup = new Promise(resolve => this._startupEnded = resolve);
         this._qualityOverride = null;
         this.pendingThrows = new PendingThrowManager();
         this.queue = new AnimationQueue({ canvasVisibility, pendingThrows: this.pendingThrows });
         //this queue is used by users hiding dices to properly delay chat message from others rolls
-        this.heldRolls = new AnimationQueue({ canvasVisibility: { show() {}, hide() {} }, isEnabled: () => !DsnSettings.isPausedByCombat() });
+        this.heldRolls = new AnimationQueue({ canvasVisibility: { show() {}, hide() {}, keepFor() {} }, isEnabled: () => !DsnSettings.isPausedByCombat() });
         this.persistent = new PersistentDice({ pendingThrows: this.pendingThrows, canvasVisibility, queue: this.queue });
         this.pipeline = new ThrowPipeline({ queue: this.queue, heldRolls: this.heldRolls, pendingThrows: this.pendingThrows });
         this.tabletopObjects = new TabletopObjects({ canvasVisibility });
@@ -1426,7 +1428,7 @@ export class Dice3D {
                             }
                         }
                     }
-                }, DsnSettings.CONFIG().timeBeforeHide);
+                }, Math.max(DsnSettings.CONFIG().timeBeforeHide, this._keepDiceUntil - Date.now()));
             }
         }
     }

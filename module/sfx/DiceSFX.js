@@ -27,6 +27,7 @@ export class DiceSFX {
         this.box = box;
         this.moment = "result";
         this.hit = null;
+        this.peers = [dicemesh];
         this.destroyed = false;
         this.enableGC = false;
         this.renderReady = false;

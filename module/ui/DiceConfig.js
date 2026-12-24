@@ -308,6 +308,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                 "2": "DICESONICE.2xSpeed",
                 "3": "DICESONICE.3xSpeed"
             }),
+            speedForced: game.settings.get("dice-so-nice", "globalAnimationSpeed") !== "0",
             textureList: Utils.prepareTextureList("DICESONICE.TextureTheme"),
             materialList: Utils.prepareMaterialList("DICESONICE.MaterialTheme"),
             fontList: Utils.prepareFontList("DICESONICE.FontTheme"),

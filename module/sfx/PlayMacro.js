@@ -28,7 +28,7 @@ export class PlayMacro extends DiceSFX {
         const box = this.box;
         const dicemesh = this.dicemesh;
         const playSFX = (sfxId) => {
-            DiceSFXManager.playSFX({ specialEffect: sfxId, options: {}, moment: this.moment }, box, dicemesh, this.hit);
+            DiceSFXManager.playSFX({ specialEffect: sfxId, options: {}, moment: this.moment }, box, dicemesh, this.hit, this.peers);
         };
 
         try {
