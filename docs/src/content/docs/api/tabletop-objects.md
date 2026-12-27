@@ -164,12 +164,14 @@ Dice So Nice doesn't move your object, but you can do it with the click, your ow
 
 ```javascript
 tower.on(TabletopObject.OBJECT_EVENT_TYPE.CLICK, () => {
+    //the dice tray can be in its own browser window
+    const view = game.dice3d.getTray()?.window ?? window;
     const move = (event) => {
         const place = game.dice3d.getAreaPosition({ x: event.clientX, y: event.clientY });
         if (place) tower.setPosition(place);
     };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', () => window.removeEventListener('pointermove', move), { once: true });
+    view.addEventListener('pointermove', move);
+    view.addEventListener('pointerup', () => view.removeEventListener('pointermove', move), { once: true });
 });
 ```
 

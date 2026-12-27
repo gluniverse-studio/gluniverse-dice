@@ -26,8 +26,6 @@ Dice So Nice! is also available on [The Forge](https://forge-vtt.com/bazaar#pack
 
 # Documentation
 
-<!-- TODO: replace with actual GitLab Pages URLs once the static site is deployed -->
-
 - **[User Guide](https://riccisi.gitlab.io/foundryvtt-dice-so-nice/guide/getting-started/)** — Settings, customization, special effects, and everything you need to get the most out of your 3D dice.
 - **[Developer & API Docs](https://riccisi.gitlab.io/foundryvtt-dice-so-nice/api/integration/)** — API reference, custom presets, dice systems, hooks, and integration guide for module and system developers.
 
@@ -60,6 +58,7 @@ A huge thank you to everyone who has contributed code, models, translations, and
 - **[Simone](https://gitlab.com/riccisi)** — Creator of the project. Entire v1, co-developed v2 and many features.
 - **[Aioros](https://gitlab.com/Aioros)** — AppV2 migration, manual throws, d4 custom label support, and many bug fixes.
 - **[Steve Barnett](https://gitlab.com/mooped)** — d14, d16, d24, and d30 geometries. Developer on the [DCC system](https://www.foundryvtt-hub.com/package/dcc/).
+- **RoiLeaf** - Original idea and first version of the Dice Board.
 
 [View all contributors](https://gitlab.com/riccisi/foundryvtt-dice-so-nice/-/graphs/master)
 
@@ -80,7 +79,7 @@ v2 of "Dice So Nice" was based on Anton's fork from MajorVictory, with his direc
 
 d10 geometry created by Greewi who did all the maths for our custom "Pentagonal Trapezohedron". You can find his homebrewed (French) TTRPG Feerie/Solaires here: https://feerie.net
 
-Built on [Three.js](https://threejs.org/), [cannon-es](https://pmndrs.github.io/cannon-es/), and [Proton](https://github.com/drawcall/three.proton).
+Built on [Three.js](https://threejs.org/), [cannon-es](https://pmndrs.github.io/cannon-es/), and [three.quarks](https://github.com/Alchemist0823/three.quarks).
 
 ## Theme and model credits
 
