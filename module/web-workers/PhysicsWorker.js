@@ -2,6 +2,7 @@ import { World, Material, NaiveBroadphase, ContactMaterial, Body, Plane, Vec3, S
 import { Vector3 } from 'three';
 import { LEGACY_TO_METERS, BARRIERS_SCALE } from '../engine/SceneConstants.js';
 import RegisterPromise from 'webworker-promise/lib/register';
+import { sharedReplay } from './sharedReplay.js'; //GLUniverse Dice: shared tumbles
 
 //cannon-es only behaves well at legacy scale (~1000x meters), so the worker
 //runs internally at legacy scale. callers speak meters, conversion at I/O boundary.
@@ -36,6 +37,7 @@ class PhysicsWorker {
             .operation('playStep', this.playStep.bind(this))
             .operation('simulateThrow', this.simulateThrow.bind(this))
             .operation('simulateUnseen', this.simulateUnseen.bind(this))
+            .operation('simulateShared', this.simulateShared.bind(this)) //GLUniverse Dice: shared tumbles
 
             .operation('updateBarriers', this.updateBarriers.bind(this))
             .operation('setWallSegments', this.setWallSegments.bind(this))
@@ -854,6 +856,11 @@ class PhysicsWorker {
             tracked = this._simulate(primaryDiceRefs, minIterations, nbIterationsBetweenRolls, framerate);
         }
         return tracked;
+    }
+
+    //GLUniverse Dice: shared tumbles
+    simulateShared(request) {
+        return sharedReplay(this, () => Object.assign(Object.create(PhysicsWorker.prototype), { shapeList: new Map(), shapeDefs: new Map(), host: this.host }), request);
     }
 
     simulateUnseen({ shapes, specs, nbIterationsBetweenRolls, framerate }) {

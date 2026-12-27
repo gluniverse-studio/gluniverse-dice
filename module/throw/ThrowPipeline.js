@@ -567,6 +567,7 @@ export class ThrowPipeline {
                 let actor = ChatMessage.getSpeakerActor(speaker);
 
                 if (synchronize) {
+                    data.launchSeed ??= foundry.utils.randomID(); //GLUniverse Dice: shared tumbles
                     users = users && users.length > 0 ? (users[0]?.id ? users.map(user => user.id) : users) : users;
                     game.socket.emit("module.dice-so-nice", { type: "show", data: data, user: user.id, users: users, speaker: speaker });
                 }

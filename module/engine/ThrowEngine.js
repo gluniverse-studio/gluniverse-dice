@@ -10,6 +10,7 @@ import { DiceNotation } from '../DiceNotation.js';
 import { LEGACY_TO_METERS } from './SceneConstants.js';
 import { RollArea } from './RollArea.js';
 import { ThrowLaunch } from '../throw/ThrowLaunch.js';
+import { simulateThrow } from '../glu/SharedThrow.js'; //GLUniverse Dice: shared tumbles
 import {
 	Color,
 	Euler,
@@ -711,7 +712,7 @@ export class ThrowEngine {
 
 		this.rolling = true;
 
-		const simResult = await this.physicsWorker.exec('simulateThrow', {
+		const simResult = await simulateThrow(this, throws, { //GLUniverse Dice: shared tumbles
 			minIterations: minIterations,
 			nbIterationsBetweenRolls: this.nbIterationsBetweenRolls,
 			framerate: this.framerate,

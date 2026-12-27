@@ -19,6 +19,9 @@ conflict). Foundry v14 only. Updates arrive through Foundry's normal update chec
 
 ## What it adds to Dice So Nice
 
+- **Everybody sees the same tumble.** Dice So Nice shows the same result on every screen, but each
+  screen tumbles its dice its own way. Here a roll tumbles and lands the same way for every player
+  whose window has room for it.
 <!-- adds -->
 [FORK.md](./FORK.md) says what changed and how, [ROADMAP.md](./ROADMAP.md) what is planned, and
 [CREDITS.md](./CREDITS.md) lists the bundled assets and their credits. Licence: AGPL-3.0, like

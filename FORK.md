@@ -14,6 +14,7 @@ Changes from Dice So Nice, newest last:
 |---|---|
 | 2026-11-07 | Forked from Dice So Nice 6.4.5. Package renamed to `gluniverse-dice` / "GLUniverse Dice", declared as conflicting with `dice-so-nice`. The `dice-so-nice` identity stays reachable (see [Identity](#identity)). |
 | 2026-12-27 | Rebuilt on Dice So Nice 7.0.1. Everything the 6.4.5 fork added was taken out, and only the features below came back, written anew for 7. See [Taken out in 7.0.1-glu.1](#taken-out-in-701-glu1). |
+| 2026-12-27 | Shared tumbles: every client that shows a throw sees the dice tumble and land the same way. See [Shared tumbles](#shared-tumbles). |
 <!-- changes -->
 
 The AGPL requires the corresponding source to be offered to everyone who receives the module. The
@@ -55,10 +56,13 @@ works unchanged. To keep following upstream cheap:
 | `package.json`, `package-lock.json` | name, version, URLs, scripts; dependency `@rollup/plugin-replace` | Package metadata. |
 | `README.md` | Fork section at the top | AGPL notice. Everything upstream wrote is kept. |
 | `.gitignore` | `tests/.build/`; `.github` narrowed to `.github/*` with `!.github/workflows/` | Test bundles; our release workflow is tracked. |
+| `module/engine/ThrowEngine.js` | One import; in `simulate`, the `simulateThrow` call to the worker goes through `simulateThrow(this, throws, …)` | Shared tumbles: the worker is asked for the shared one first. |
+| `module/web-workers/PhysicsWorker.js` | One import; operation `simulateShared` and its method, which calls `sharedReplay` | The worker side of shared tumbles. |
+| `module/throw/ThrowPipeline.js` | In `show`, a synchronized roll without a launch seed gets one before it is sent | Rolls shown through the API (`showForRoll`, `show`) have no message to take the seed from. |
 <!-- files -->
 
 Files that are entirely ours: `FORK.md`, `ROADMAP.md`, `CREDITS.md`, `DEVELOPMENT.md`, `AGENTS.md`,
-`CLAUDE.md`, `module/glu/*`, `tools/*`, `tests/*`, `docs/mocks/*`, `.github/workflows/release.yml`<!-- ours -->.
+`CLAUDE.md`, `module/glu/*`, `tools/*`, `tests/*`, `docs/mocks/*`, `.github/workflows/release.yml`, `module/web-workers/sharedReplay.js`<!-- ours -->.
 
 ## Identity
 
@@ -104,6 +108,29 @@ The remaining residue: the tour selectors in `DiceTourMain.js` that target
 `[data-tab="dice-so-nice"]` in the settings window now see the tab id `gluniverse-dice`
 (SettingsConfig names a category by `module.id`). The guided tour's settings steps need a check in
 a running Foundry.
+
+## Shared tumbles
+
+`module/glu/SharedThrow.js` (main thread) and `module/web-workers/sharedReplay.js` (worker).
+
+Dice So Nice 7 gives each message a launch seed, so every client throws the dice in the same
+direction and strength, but the tumble differs: start poses are random and the board has the size of
+each screen. Here a seeded throw is simulated on a **reference table** that is the same for
+everybody (15 x 9.6 die sizes), alone in a clean world, with Dice So Nice's own launch code drawing
+from a generator seeded with the launch seed, the dice and their results. Only the finished replay
+is placed on the local board: scaled to the size of the dice there, centred in the roll area, and
+stretched by -8% to +15% along each axis to use the space. No new network message: the seed travels
+in the data Dice So Nice already sends.
+
+A client plays the throw with its own physics instead, as Dice So Nice does, when the shared one
+would look wrong there:
+
+- the roll area is too small for the table (dice set very large, a narrow window or a small tray);
+- a die already on the board, or a tabletop object, is in the way: dice never pass through each other;
+- the throw is of persistent dice, which start from where they lie, or has no seed.
+
+The result is Foundry's either way. The clients need the same version of this module and the same
+shape for each die type.
 
 <!-- features -->## Taken out in 7.0.1-glu.1
 
