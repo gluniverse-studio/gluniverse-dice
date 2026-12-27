@@ -3,7 +3,7 @@ title: TexturePacker/Spritesheet support
 description: How to use TexturePacker sprite sheets in Dice So Nice dice presets to improve loading time.
 ---
 
-Dice So Nice supports [TexturePacker](https://www.codeandweb.com/texturepacker) sprite sheets in Dice Presets to improve loading time.
+Dice So Nice supports [TexturePacker](https://www.codeandweb.com/texturepacker) sprite sheets in the [DicePresets](/foundryvtt-dice-so-nice/api/customization/#adding-a-custom-dicepreset-dice-faces) of a dice pack to improve loading time.
 
 Dice So Nice will load and cache a sprite sheet (there is no risk of loading it twice) and look for any referenced image name in the Dice Preset atlas before loading an image.
 

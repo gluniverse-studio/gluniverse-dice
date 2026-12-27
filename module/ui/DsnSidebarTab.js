@@ -1,4 +1,5 @@
 import { DiceConfig } from './DiceConfig.js';
+import { GMSettings } from './GMSettings.js';
 import { DsnSettings } from '../settings/DsnSettings.js';
 import { Utils } from '../Utils.js';
 import { COMPOUND_DICE } from '../DiceNotation.js';
@@ -26,6 +27,7 @@ export class DsnSidebarTab extends HandlebarsApplicationMixin(AbstractSidebarTab
             clearMine: DsnSidebarTab._onClearMine,
             clearAll: DsnSidebarTab._onClearAll,
             openConfig: DsnSidebarTab._onOpenConfig,
+            openGMSettings: DsnSidebarTab._onOpenGMSettings,
             loadSave: DsnSidebarTab._onLoadSave
         }
     };
@@ -50,6 +52,10 @@ export class DsnSidebarTab extends HandlebarsApplicationMixin(AbstractSidebarTab
             "dice-so-nice.persistentDiceChanged",
             () => this._onPersistentDiceChanged()
         );
+        for (const hook of ["createSetting", "updateSetting"])
+            Hooks.on(hook, setting => {
+                if (this.rendered && GMSettings.has(setting.key)) this.render(false);
+            });
     }
 
     _onPersistentDiceChanged() {
@@ -59,7 +65,7 @@ export class DsnSidebarTab extends HandlebarsApplicationMixin(AbstractSidebarTab
     async _prepareContext(options) {
         const context = await super._prepareContext(options);
 
-        const persistentDiceEnabled = !!game.settings.get("dice-so-nice", "persistentDice");
+        const persistentDiceEnabled = DsnSettings.persistentDiceAvailable();
         const box = game.dice3d?.box;
 
         let diceContext = null;
@@ -126,6 +132,7 @@ export class DsnSidebarTab extends HandlebarsApplicationMixin(AbstractSidebarTab
             ready: !!box,
             dice: diceContext,
             isGM: !!game.user?.isGM,
+            gmSettings: GMSettings.canUse() ? { changed: GMSettings.changedCount() } : null,
             showHelp: this._showHelp,
             visibilityAll: visibility === "all",
             visibilityMine: visibility === "mine",
@@ -241,6 +248,10 @@ export class DsnSidebarTab extends HandlebarsApplicationMixin(AbstractSidebarTab
         new DiceConfig().render(true);
     }
 
+    static _onOpenGMSettings() {
+        new GMSettings().render(true);
+    }
+
     static async _onLoadSave() {
         const select = this.element.querySelector("[data-action=selectSave]");
         if (!select?.value) return;
@@ -280,7 +291,7 @@ export class DsnSidebarTab extends HandlebarsApplicationMixin(AbstractSidebarTab
             const ids = box.persistentDiceList
                 .filter(m => m.userData.linkGroupId === linkGroupId)
                 .map(m => m.userData.persistentId);
-            await Promise.all(ids.map(id => game.dice3d.persistent.remove(id)));
+            await game.dice3d.persistent.remove(ids);
             return;
         }
 

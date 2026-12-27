@@ -2,10 +2,10 @@
     "id": "gluniverse-dice",
     "title": "GLUniverse Dice",
     "description": "3D dice for Foundry VTT. A modified version (soft fork) of Dice So Nice! by Simone and JDW, keeping its public API (game.dice3d, diceSoNice* hooks).",
-    "version": "6.4.5-glu.9",
+    "version": "7.0.1-glu.1",
     "compatibility": {
         "minimum": 14,
-        "verified": "14.370"
+        "verified": "14.371"
     },
     "authors": [
         {
@@ -37,11 +37,6 @@
             "lang": "en",
             "name": "English",
             "path": "./lang/en.json"
-        },
-        {
-            "lang": "en",
-            "name": "English",
-            "path": "./lang/glu-en.json"
         },
         {
             "lang": "it",
@@ -137,6 +132,11 @@
             "lang": "nl",
             "name": "Nederlands",
             "path": "./lang/nl.json"
+        },
+        {
+            "lang": "en",
+            "name": "English",
+            "path": "./lang/glu-en.json"
         }
     ],
     "relationships": {
@@ -160,7 +160,7 @@
         },
         {
             "type": "video",
-            "url": "https://www.youtube.com/watch?v=86lfgkMjGDs"
+            "url": "https://www.youtube.com/watch?v=d3H7gUu2AEs"
         },
         {
             "type": "screenshot",
@@ -173,7 +173,7 @@
     ],
     "url": "https://github.com/gluniverse-studio/gluniverse-dice",
     "manifest": "https://github.com/gluniverse-studio/gluniverse-dice/releases/latest/download/module.json",
-    "download": "https://github.com/gluniverse-studio/gluniverse-dice/releases/download/6.4.5-glu.9/module.zip",
+    "download": "https://github.com/gluniverse-studio/gluniverse-dice/releases/download/7.0.1-glu.1/module.zip",
     "bugs": "https://github.com/gluniverse-studio/gluniverse-dice/issues",
     "readme": "https://github.com/gluniverse-studio/gluniverse-dice/blob/main/README.md",
     "license": "LICENSE.md",

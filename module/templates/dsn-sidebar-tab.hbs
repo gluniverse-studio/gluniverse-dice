@@ -7,6 +7,13 @@
         <i class="fa-solid fa-dice-d20"></i>
         <span>{{localize "DICESONICE.sidebarTabOpenConfig"}}</span>
     </button>
+    {{#if gmSettings}}
+    <button type="button" data-action="openGMSettings" class="dsn-toolbox-clear-btn">
+        <i class="fa-solid fa-sliders"></i>
+        <span>{{localize "DICESONICE.GMSettingsMenu"}}</span>
+        {{#if gmSettings.changed}}<span class="dsn-sidebar-changed" data-tooltip="{{localize "DICESONICE.GMSettingsChanged" count=gmSettings.changed}}">{{gmSettings.changed}}</span>{{/if}}
+    </button>
+    {{/if}}
     <div class="dsn-toolbox-visibility-row">
         <label class="dsn-toolbox-label">{{localize "DICESONICE.visibility"}}</label>
         <select data-action="setVisibility" class="dsn-toolbox-select">

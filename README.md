@@ -1,7 +1,7 @@
 # GLUniverse Dice
 
 3D dice for Foundry VTT v14: a modified version (soft fork) of **Dice So Nice!** by Simone and
-JDW, forked from 6.4.5. It keeps Dice So Nice's public API (`game.dice3d`, the `diceSoNice*`
+JDW, based on version 7.0.1. It keeps Dice So Nice's public API (`game.dice3d`, the `diceSoNice*`
 hooks, colorsets, roles and the `dice-so-nice` settings), so systems and modules built for Dice
 So Nice work unchanged, and a world switching over keeps its dice settings.
 
@@ -19,25 +19,13 @@ conflict). Foundry v14 only. Updates arrive through Foundry's normal update chec
 
 ## What it adds to Dice So Nice
 
-- **Grab and roll.** An interactive roll waits in the roller's hand: the dice float spread out
-  next to the pointer, above the sheet the roll came from, slowly turning. Grab them and they
-  gather into a pile that jostles with your hand; flick to throw, click to throw, or shake.
-  Nobody else sees the dice, or the result, until they are thrown, and there is no extra chat
-  card. Which rolls wait is Dice So Nice's own interactive-throw rule.
-- **Burn away.** After the dice have been on the table for a world-set time (default 5 s), they
-  burn away in spreading, white-edged holes, the glowing result number with them.
-- **Result glow and impact sparks.** The result face lights up when the dice settle (it ignites,
-  flashes, cools and stays lit), in the die's own colour; hard hits throw sparks.
-- **Rapier physics (optional).** A second physics engine, chosen by a world setting, with dice
-  that roll rather than skid and settle a little sooner. cannon-es stays the default.
-- **Smoother motion.** Interpolated replay and live dice, real frame timing, idle frames skipped,
-  shaders compiled at load.
-- **Materials.** Gemstone, inner-galaxy and pearlescent materials, enhanced versions of the
-  built-in ones, and the Nice more Dice texture pack bundled (CC BY 4.0, LyncsCwtsh).
-- **For streams.** `game.dice3d.rollArea` sets, previews and applies a client's dice roll area
-  live, and lets a GM drive it on another user's client (a stream capture login).
-- **For systems.** Dice can be tagged and emphasised (`term.options.gluDice`, hook
-  `gluDiceSettle`), so a system can say which die matters; the glow follows.
+- **Everybody sees the same tumble.** Dice So Nice shows the same result on every screen, but each
+  screen tumbles its dice its own way. Here a roll tumbles and lands the same way for every player
+  whose window has room for it.
+- **The result lights up.** When a die stops, its number catches light, flares and cools to a steady
+  glow in the colour of the die. Each player can turn it off.
+- **The dice burn away.** After a time the GM sets for everybody (5 seconds by default), the dice
+  burn away in spreading holes with a white edge.
 
 [FORK.md](./FORK.md) says what changed and how, [ROADMAP.md](./ROADMAP.md) what is planned, and
 [CREDITS.md](./CREDITS.md) lists the bundled assets and their credits. Licence: AGPL-3.0, like
@@ -77,8 +65,6 @@ Dice So Nice! is also available on [The Forge](https://forge-vtt.com/bazaar#pack
 
 # Documentation
 
-<!-- TODO: replace with actual GitLab Pages URLs once the static site is deployed -->
-
 - **[User Guide](https://riccisi.gitlab.io/foundryvtt-dice-so-nice/guide/getting-started/)** — Settings, customization, special effects, and everything you need to get the most out of your 3D dice.
 - **[Developer & API Docs](https://riccisi.gitlab.io/foundryvtt-dice-so-nice/api/integration/)** — API reference, custom presets, dice systems, hooks, and integration guide for module and system developers.
 
@@ -111,6 +97,7 @@ A huge thank you to everyone who has contributed code, models, translations, and
 - **[Simone](https://gitlab.com/riccisi)** — Creator of the project. Entire v1, co-developed v2 and many features.
 - **[Aioros](https://gitlab.com/Aioros)** — AppV2 migration, manual throws, d4 custom label support, and many bug fixes.
 - **[Steve Barnett](https://gitlab.com/mooped)** — d14, d16, d24, and d30 geometries. Developer on the [DCC system](https://www.foundryvtt-hub.com/package/dcc/).
+- **RoiLeaf** - Original idea and first version of the Dice Board.
 
 [View all contributors](https://gitlab.com/riccisi/foundryvtt-dice-so-nice/-/graphs/master)
 
@@ -131,15 +118,29 @@ v2 of "Dice So Nice" was based on Anton's fork from MajorVictory, with his direc
 
 d10 geometry created by Greewi who did all the maths for our custom "Pentagonal Trapezohedron". You can find his homebrewed (French) TTRPG Feerie/Solaires here: https://feerie.net
 
-Built on [Three.js](https://threejs.org/), [cannon-es](https://pmndrs.github.io/cannon-es/), and [Proton](https://github.com/drawcall/three.proton). GLUniverse Dice adds an optional [Rapier](https://rapier.rs/) physics backend (Apache-2.0). It also bundles [Nice more Dice](https://github.com/LyncsCwtsh/fvtt-module-nice-more-dice) by LyncsCwtsh (textures and dice faces, CC BY 4.0); see [CREDITS.md](./CREDITS.md) for the sources inside it.
+Built on [Three.js](https://threejs.org/), [cannon-es](https://pmndrs.github.io/cannon-es/), and [three.quarks](https://github.com/Alchemist0823/three.quarks).
 
 ## Theme and model credits
 
 - **Spencer Thayer:** `Thylean Bronze` theme
-- **Foundry VTT:** For the FVTT Logo in the `Foundry VTT` preset.
+- **Foundry VTT:** For the FVTT Logo in the `Foundry VTT` preset and in the Dice Board designs.
 - **LyncsCwtsh:** For the `Spectrum` system.
-- **MajorVictory:** For all the other themes in this module!
-- Additional sound effects from https://www.zapsplat.com
+- **MajorVictory:** For a lot of the themes added in v2!
+- **Kenney:** For various textures and assets (CC0) on https://kenney.nl
+- The sounds below come from Freesound and were edited for the module. Licenses: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+  - **klankbeeld:** For the sound of the [`Abyss`](https://freesound.org/people/klankbeeld/sounds/260216/) rift opening (CC BY 4.0)
+  - **Moulaythami:** For the sound of [`Static Fork`](https://freesound.org/people/Moulaythami/sounds/576590/) (CC BY 4.0)
+  - **EminYILDIRIM:** For the sounds of [`Gold Strike`](https://freesound.org/people/EminYILDIRIM/sounds/541477/), [`Tidal Sigil`](https://freesound.org/people/EminYILDIRIM/sounds/572141/), [`Frost Bloom`](https://freesound.org/people/EminYILDIRIM/sounds/550267/), [`Sunbreak`](https://freesound.org/people/EminYILDIRIM/sounds/563662/), [`Arcane Rift`](https://freesound.org/people/EminYILDIRIM/sounds/541480/) and [`Supernova`](https://freesound.org/people/EminYILDIRIM/sounds/541480/) (CC BY 4.0)
+  - **LloydEvans09:** For the jump of [`Jump Drive`](https://freesound.org/people/LloydEvans09/sounds/185849/) (CC BY 4.0)
+  - **ZeltBolt:** For the sound of [`Zephyr`](https://freesound.org/people/ZeltBolt/sounds/833074/) (CC BY 4.0)
+  - **juskiddink:** For the sounds of [`White Glow`](https://freesound.org/people/juskiddink/sounds/62055/) and [`Supernova`](https://freesound.org/people/juskiddink/sounds/108640/) (CC BY 4.0)
+  - **duckduckpony:** For the wind of [`Magic Vortex`](https://freesound.org/people/duckduckpony/sounds/130509/) (CC BY 4.0)
+  - **Benboncan:** For the sound of [`Epic Fail`](https://freesound.org/people/Benboncan/sounds/73581/) (CC BY 4.0)
+  - **SilverIllusionist:** For the fire burst of [`Last Cinder`](https://freesound.org/people/SilverIllusionist/sounds/472688/), [`Cinder Draft`](https://freesound.org/people/SilverIllusionist/sounds/472688/), [`Burning Sigil`](https://freesound.org/people/SilverIllusionist/sounds/472688/) and [`Supernova`](https://freesound.org/people/SilverIllusionist/sounds/472688/) (CC BY 4.0)
+  - **CTCollab:** For the sounds of [`Cinder Draft`](https://freesound.org/people/CTCollab/sounds/223611/) and [`Burning Sigil`](https://freesound.org/people/CTCollab/sounds/223611/) (CC BY 3.0)
+- **Lorc** and **Delapouite:** For Dice Board designs (CC BY 3.0) on https://game-icons.net
+- **The Inter Project Authors:** For the `Inter Black` font (SIL Open Font License 1.1) on https://github.com/rsms/inter
+- **The Ma Shan Zheng Project Authors:** For the `Ma Shan Zheng` font (SIL Open Font License 1.1) on https://github.com/googlefonts/mashanzheng
 
 Many thanks to the people who continue to support us on Discord, to the amazing system and module developers who integrate our module, and to the artists who have let us integrate their textures in Dice So Nice!
 

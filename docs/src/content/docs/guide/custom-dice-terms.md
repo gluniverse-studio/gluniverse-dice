@@ -50,7 +50,7 @@ After saving a custom die, you can assign a **Default Appearance** from your [Di
 3. Select a die from your library, or click the book icon to open the [Dice Library](/foundryvtt-dice-so-nice/guide/dice-library/) and create a new one for this die type.
 4. Click **Save**.
 
-Players can override the default appearance with their own customization in the [Appearance](/foundryvtt-dice-so-nice/guide/appearance/) tab — the custom die type appears in the 3D preview alongside the standard dice.
+Players can override the default appearance with their own customization in the [Appearance](/foundryvtt-dice-so-nice/guide/appearance/) tab: the custom die type appears in the 3D preview with the standard dice, and they open it like any other die.
 
 :::note
 The Default Appearance dropdown is only available when editing an existing custom die, not when creating one for the first time. Save the die first, then edit it to set the appearance.

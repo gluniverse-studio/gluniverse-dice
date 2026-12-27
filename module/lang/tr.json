@@ -21,7 +21,7 @@
     "DICESONICE.SMAA": "SMAA (Yazılım)",
     "DICESONICE.soundsSurface": "Sesler için masa yüzeyi",
     "DICESONICE.migrateMessageNeedGM": "'Dice So Nice'ın v4'e taşınması gerekiyor. Lütfen bir OY hesabı ile bağlan.",
-    "DICESONICE.disabledDuringCombat": "Savaş sırasında devre dışı",
+    "DICESONICE.showDuringCombat": "Savaş sırasındaki zar atışları",
     "DICESONICE.onlyShowMyDice": "Sadece benim zarlarımı görünür yap",
     "DICESONICE.hideFX": "Özel Efekt Gizle",
     "DICESONICE.autoSize": "Otomatik Ölçeklendirme?",
@@ -70,7 +70,6 @@
     "DICESONICE.diceCanBeFlippedHint": "Bir zarın yuvarlanması bittiğinde, yeni eklenen yuvarlanan zarlarla çevrilebilir (Bu sonucu değiştirmez).",
     "DICESONICE.globalAnimationSpeed": "Genel animasyon hızı",
     "DICESONICE.globalAnimationSpeedHint": "Animasyon hızını kendi ayarlarını kullanmak yerine tüm oyuncular için ayarla",
-    "DICESONICE.disabledDuringCombatHint": "Bir savaş aktifken 3B zar atma animasyonlarını devre dışı bırak.",
-    "DICESONICE.disabledForInitiative": "Öncelik zarları için devre dışı",
-    "DICESONICE.disabledForInitiativeHint": "Savaş listesinden öncelik zarı atarken 3D zar atmayı devre dışı bırak."
+    "DICESONICE.showDuringCombatHint": "Devre dışıyken, bir savaş aktifken zar atışları 3B zar göstermez.",
+    "DICESONICE.showInitiativeRolls": "Öncelik zarları"
 }

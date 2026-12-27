@@ -1,16 +1,17 @@
 import "./glu/index.js"; //GLUniverse Dice: must stay the first import (FORK.md)
-import { holdInHand, interceptHeld } from './glu/hand/HandOfDice.js'; //GLUniverse Dice: M5
 import { Dice3D } from './Dice3D.js';
 import { DsnSettings } from './settings/DsnSettings.js';
 import { DiceConfig } from './ui/DiceConfig.js';
-import { RollableAreaConfig } from './ui/RollableAreaConfig.js';
 import { DiceRolesConfig } from './ui/DiceRolesConfig.js';
 import { CustomDiceTermConfig } from './ui/CustomDiceTermConfig.js';
+import { GMSettings } from './ui/GMSettings.js';
 import { DsnSidebarTab } from './ui/DsnSidebarTab.js';
 import { InitiativeMask } from './ui/InitiativeMask.js';
 import { CompanionLink } from './CompanionLink.js';
 import { RollRules } from './throw/RollRules.js';
+import { DiceFulfillment } from './throw/DiceFulfillment.js';
 import { Utils } from './Utils.js';
+import { DiceColors } from './engine/DiceColors.js';
 import { CustomDiceTerms } from './engine/CustomDiceTerms.js';
 import { DiceLibrary } from './engine/DiceLibrary.js';
 
@@ -27,13 +28,13 @@ Hooks.once('init', () => {
         restricted: false
     });
 
-    game.settings.registerMenu("dice-so-nice", "rollable-area", {
-        name: "DICESONICE.RollableAreaConfig",
-        label: "DICESONICE.RollableAreaConfigTitle",
-        hint: "DICESONICE.RollableAreaConfigHint",
-        icon: "fas fa-crop-alt",
-        type: RollableAreaConfig,
-        restricted: false
+    game.settings.registerMenu("dice-so-nice", "gm-settings", {
+        name: "DICESONICE.GMSettingsMenu",
+        label: "DICESONICE.GMSettingsMenu",
+        hint: "DICESONICE.GMSettingsMenuHint",
+        icon: "fas fa-sliders",
+        type: GMSettings,
+        restricted: true
     });
 
     game.settings.registerMenu("dice-so-nice", "dice-roles-config", {
@@ -63,6 +64,29 @@ Hooks.once('init', () => {
         config: false
     });
 
+    game.settings.register("dice-so-nice", "autoQuality", {
+        scope: "client",
+        default: {},
+        type: Object,
+        config: false
+    });
+
+    game.settings.register("dice-so-nice", "tableTray", {
+        scope: "world",
+        type: Object,
+        default: DsnSettings.DEFAULT_TABLE_TRAY,
+        config: false,
+        onChange: () => game.dice3d?._applyRollArea()
+    });
+
+    game.settings.register("dice-so-nice", "trayWindow", {
+        scope: "client",
+        type: Object,
+        default: DsnSettings.DEFAULT_TRAY_WINDOW,
+        config: false,
+        onChange: () => game.dice3d?._applyRollArea()
+    });
+
     game.settings.register("dice-so-nice", "formatVersion", {
         scope: "world",
         type: String,
@@ -73,8 +97,6 @@ Hooks.once('init', () => {
     // -- General --
 
     game.settings.register("dice-so-nice", "maxDiceNumber", {
-        name: "DICESONICE.maxDiceNumber",
-        hint: "DICESONICE.maxDiceNumberHint",
         scope: "world",
         type: Number,
         default: 20,
@@ -83,12 +105,10 @@ Hooks.once('init', () => {
             max: 100,
             step: 5
         },
-        config: true
+        config: false
     });
 
     game.settings.register("dice-so-nice", "globalAnimationSpeed", {
-        name: "DICESONICE.globalAnimationSpeed",
-        hint: "DICESONICE.globalAnimationSpeedHint",
         scope: "world",
         type: String,
         choices: Utils.localize({
@@ -98,156 +118,142 @@ Hooks.once('init', () => {
             "3": "DICESONICE.3xSpeed"
         }),
         default: "0",
-        config: true,
-        requiresReload: true
+        config: false,
+        onChange: () => game.dice3d?.box?.applyAnimationSpeed(DsnSettings.CONFIG().speed)
     });
 
     // -- Animation Behavior --
 
     game.settings.register("dice-so-nice", "enabledSimultaneousRolls", {
-        name: "DICESONICE.enabledSimultaneousRolls",
-        hint: "DICESONICE.enabledSimultaneousRollsHint",
         scope: "world",
         type: Boolean,
         default: true,
-        config: true,
-        requiresReload: true
+        config: false,
+        onChange: () => {
+            game.dice3d?.queue.applyTiming();
+            game.dice3d?.heldRolls.applyTiming();
+        }
     });
 
     game.settings.register("dice-so-nice", "enabledSimultaneousRollForMessage", {
-        name: "DICESONICE.enabledSimultaneousRollForMessage",
-        hint: "DICESONICE.enabledSimultaneousRollForMessageHint",
         scope: "world",
         type: Boolean,
         default: true,
-        config: true
+        config: false
     });
 
     game.settings.register("dice-so-nice", "diceCanBeFlipped", {
-        name: "DICESONICE.diceCanBeFlipped",
-        hint: "DICESONICE.diceCanBeFlippedHint",
         scope: "world",
         type: Boolean,
         default: true,
-        config: true
+        config: false
     });
 
     game.settings.register("dice-so-nice", "immediatelyDisplayChatMessages", {
-        name: "DICESONICE.immediatelyDisplayChatMessages",
-        hint: "DICESONICE.immediatelyDisplayChatMessagesHint",
         scope: "world",
         type: Boolean,
         default: false,
-        config: true
+        config: false
+    });
+
+    //in seconds
+    game.settings.register("dice-so-nice", "chatMessageDelay", {
+        scope: "world",
+        type: Number,
+        default: 0,
+        range: {
+            min: 0,
+            max: 10,
+            step: 0.5
+        },
+        config: false
     });
 
     // -- Which Rolls Show 3D Dice --
 
     game.settings.register("dice-so-nice", "disabledDuringCombat", {
-        name: "DICESONICE.disabledDuringCombat",
-        hint: "DICESONICE.disabledDuringCombatHint",
         scope: "world",
         type: Boolean,
         default: false,
-        config: true
+        config: false
     });
 
     game.settings.register("dice-so-nice", "disabledForInitiative", {
-        name: "DICESONICE.disabledForInitiative",
-        hint: "DICESONICE.disabledForInitiativeHint",
         scope: "world",
         type: Boolean,
         default: false,
-        config: true
+        config: false
     });
 
     game.settings.register("dice-so-nice", "disabledForManualRolls", {
-        name: "DICESONICE.disabledForManualRolls",
-        hint: "DICESONICE.disabledForManualRollsHint",
         scope: "world",
         type: Boolean,
         default: true,
-        config: true
+        config: false
     });
 
     game.settings.register("dice-so-nice", "hideNpcRolls", {
-        name: "DICESONICE.hideNpcRolls",
-        hint: "DICESONICE.hideNpcRollsHint",
         scope: "world",
         type: Boolean,
         default: false,
-        config: true
+        config: false
     });
 
     game.settings.register("dice-so-nice", "animateRollTable", {
-        name: "DICESONICE.animateRollTable",
-        hint: "DICESONICE.animateRollTableHint",
         scope: "world",
         type: Boolean,
         default: false,
-        config: true
+        config: false
     });
 
     game.settings.register("dice-so-nice", "animateInlineRoll", {
-        name: "DICESONICE.animateInlineRoll",
-        hint: "DICESONICE.animateInlineRollHint",
         scope: "world",
         type: Boolean,
         default: true,
-        config: true
+        config: false
     });
 
     // -- Privacy --
 
     game.settings.register("dice-so-nice", "hide3dDiceOnSecretRolls", {
-        name: "DICESONICE.hide3dDiceOnSecretRolls",
-        hint: "DICESONICE.hide3dDiceOnSecretRollsHint",
         scope: "world",
         type: Boolean,
         default: true,
-        config: true
+        config: false
     });
 
     game.settings.register("dice-so-nice", "showGhostDice", {
-        name: "DICESONICE.showGhostDice",
-        hint: "DICESONICE.showGhostDiceHint",
         scope: "world",
         type: String,
         choices: Utils.localize({
-            "0": "DICESONICE.ghostDiceDisabled",
-            "1": "DICESONICE.ghostDiceForAll",
-            "2": "DICESONICE.ghostDiceForRollAuthor",
-            "3": "DICESONICE.ghostDiceForPlayerRollsOnly"
+            "0": "DICESONICE.secretRollsNoDice",
+            "1": "DICESONICE.secretRollsGhost",
+            "2": "DICESONICE.secretRollsGhostAuthor",
+            "3": "DICESONICE.secretRollsGhostPlayers"
         }),
         default: "0",
-        config: true
+        config: false
     });
 
     // -- Interaction --
 
     game.settings.register("dice-so-nice", "allowInteractivity", {
-        name: "DICESONICE.allowInteractivity",
-        hint: "DICESONICE.allowInteractivityHint",
         scope: "world",
         type: Boolean,
         default: true,
-        config: true,
+        config: false,
         requiresReload: true
     });
 
     game.settings.register("dice-so-nice", "persistentDice", {
-        name: "DICESONICE.persistentDice",
-        hint: "DICESONICE.persistentDiceHint",
         scope: "world",
         type: Boolean,
         default: true,
-        config: true,
+        config: false,
         requiresReload: true
     });
 
     game.settings.register("dice-so-nice", "interactiveThrows", {
-        name: "DICESONICE.interactiveThrows",
-        hint: "DICESONICE.interactiveThrowsHint",
         scope: "world",
         type: String,
         choices: Utils.localize({
@@ -256,14 +262,21 @@ Hooks.once('init', () => {
             "2": "DICESONICE.interactiveThrowsAllowedOn"
         }),
         default: "1",
-        config: true
+        config: false
     });
+
+    game.settings.register("dice-so-nice", "physicsResults", {
+        scope: "world",
+        type: Boolean,
+        default: false,
+        config: false,
+        requiresReload: true
+    });
+    if (game.settings.get("dice-so-nice", "physicsResults")) DiceFulfillment.register();
 
     // -- Appearance --
 
     game.settings.register("dice-so-nice", "forceCharacterOwnerAppearance", {
-        name: "DICESONICE.forceCharacterOwnerAppearance",
-        hint: "DICESONICE.forceCharacterOwnerAppearanceHint",
         scope: "world",
         type: String,
         choices: Utils.localize({
@@ -272,30 +285,26 @@ Hooks.once('init', () => {
             "2": "DICESONICE.forceCharacterOwnerAppearanceAll"
         }),
         default: "2",
-        config: true
+        config: false
     });
 
     // -- UI --
 
     game.settings.register("dice-so-nice", "hideSidebarTab", {
-        name: "DICESONICE.hideSidebarTab",
-        hint: "DICESONICE.hideSidebarTabHint",
         scope: "world",
         type: Boolean,
         default: false,
-        config: true,
+        config: false,
         requiresReload: true
     });
 
     game.settings.register("dice-so-nice", "resetWelcomeMessage", {
-        name: "DICESONICE.resetWelcomeMessage",
-        hint: "DICESONICE.resetWelcomeMessageHint",
         scope: "world",
         type: Boolean,
         default: false,
-        config: true,
-        onChange: value => {
-            if (value) {
+        config: false,
+        onChange: (value, options, userId) => {
+            if (value && userId === game.user.id) {
                 game.users.forEach(user => {
                     user.setFlag("dice-so-nice", "welcomeMessageShown", false);
                 });
@@ -304,7 +313,7 @@ Hooks.once('init', () => {
         }
     });
 
-    // -- Internal (config: false) --
+    // -- Internal --
 
     //pre-6.3 damage type mapping, frozen: only read by the roles migration
     game.settings.register("dice-so-nice", "damageTypeMap", {
@@ -351,7 +360,7 @@ Hooks.once('init', () => {
         type: Array,
         default: [],
         onChange: () => {
-            game.dice3d?.box?.dicefactory?.disposeCachedMaterials();
+            game.dice3d?.box?.dicefactory?.disposeStaleWorldDice();
             DiceLibrary.preloadAssets(game.user.id);
         }
     });
@@ -387,6 +396,8 @@ Hooks.once('init', () => {
         editor: false,
         fonts: [{ urls: ["modules/dice-so-nice/fonts/foundryvtt.woff2"] }]
     };
+    for (const [family, file] of Object.entries(DiceColors.FONTS))
+        CONFIG.fontDefinitions[family] = { editor: false, fonts: [{ urls: [`modules/dice-so-nice/fonts/${file}`] }] };
 
     //delete key removes selected persistent dice
     if (game.settings.get("dice-so-nice", "persistentDice")) {
@@ -419,7 +430,7 @@ Hooks.once('init', () => {
     window.addEventListener("keydown", Utils.onDismissEphemeralKeydown);
 
     Hooks.on("getHeaderControlsActorSheetV2", (app, controls) => {
-        if (!app.document.isOwner) return;
+        if (!app.document.isOwner || DsnSettings.CONFIG().visibility === "none") return;
         controls.push({
             icon: "fas fa-dice-d20",
             label: "DICESONICE.configTitle",
@@ -448,9 +459,10 @@ const setupDiceSoNice = () => {
         logger.warn("Dice So Nice! is disabled in /stream view; chat cards will display without 3D dice animations.");
         return;
     }
-    Utils.migrateOldSettings().then((updated) => {
+    Utils.migrateOldSettings().then(async (updated) => {
         if (updated) {
             if (!game.settings.get("core", "noCanvas")){
+                await Utils.migrateRollableArea();
                 game.dice3d = new Dice3D();
                 game.dice3d.init();
             }
@@ -495,7 +507,7 @@ const shouldInterceptMessage = (chatMessage, options = {dsnCountAddedRoll: 0, ds
         const fulfillmentMethods = CONFIG.Dice.fulfillment?.methods ?? {};
         const rollsWithDice = chatMessage.rolls.slice(options.dsnIndexAddedRoll).filter(roll => roll.dice.length > 0);
         const allInteractive = rollsWithDice.length > 0 && rollsWithDice.every(roll =>
-            roll.dice.every(term => fulfillmentMethods[term.method]?.interactive === true)
+            roll.dice.every(term => term.method !== DiceFulfillment.METHOD && fulfillmentMethods[term.method]?.interactive === true)
         );
         if (allInteractive) willTrigger3DRoll = false;
     }
@@ -504,17 +516,7 @@ const shouldInterceptMessage = (chatMessage, options = {dsnCountAddedRoll: 0, ds
 
     Hooks.callAll("diceSoNiceMessagePreProcess", chatMessage.id, interception);
 
-    const afterPreProcess = interception.willTrigger3DRoll;
-    Hooks.callAll("diceSoNiceMessageProcessed", chatMessage.id, interception);
-
-    if (interception.willTrigger3DRoll !== afterPreProcess) {
-        foundry.utils.logCompatibilityWarning(
-            "A module mutated willTrigger3DRoll from the 'diceSoNiceMessageProcessed' hook. " +
-            "This hook is now for observation only. To change DsN's animation decision, " +
-            "listen to 'diceSoNiceMessagePreProcess' instead.",
-            {since: "6.0.0", until: "7.0.0"}
-        );
-    }
+    Hooks.callAll("diceSoNiceMessageProcessed", chatMessage.id, {...interception});
 
     return interception.willTrigger3DRoll;
 };
@@ -525,7 +527,6 @@ const shouldInterceptMessage = (chatMessage, options = {dsnCountAddedRoll: 0, ds
  */
 Hooks.on('preCreateChatMessage', (message) => {
     if (!game.dice3d?.pendingThrows?.shouldStampInteractive(message)) return;
-    if (holdInHand(message)) return; //GLUniverse Dice: M5 the roll waits in the roller's hand
     message.updateSource({ "flags.dice-so-nice.interactiveThrow": { state: "pending" } });
 });
 
@@ -584,7 +585,6 @@ Hooks.on('createChatMessage', (chatMessage) => {
     if (isInitiativeRoll && !game.settings.get("dice-so-nice", "immediatelyDisplayChatMessages"))
         InitiativeMask.flag(chatMessage);
 
-    if (interceptHeld(chatMessage, rolls)) return; //GLUniverse Dice: M5 held in a hand
     //interactive throw: the flag sends every client to the pending flow instead of the animation
     if (game.dice3d.pendingThrows?.shouldOpenPending(chatMessage)) {
         game.dice3d.pendingThrows.openPending(chatMessage, rolls);
@@ -706,7 +706,7 @@ Hooks.on("updateChatMessage", (message, updateData, options) => {
         message._dice3dAnimIdCounter = (message._dice3dAnimIdCounter || 0) + 1;
         message._dice3dCurrentAnimId = message._dice3dAnimIdCounter;
         game.dice3d.pipeline._hideNestedParts(message.id);
-        game.dice3d.pipeline.renderRolls(message, message.rolls.slice(options.dsnIndexAddedRoll));
+        game.dice3d.pipeline.renderRolls(message, message.rolls.slice(options.dsnIndexAddedRoll), options.dsnIndexAddedRoll);
     }
 });
 
@@ -716,7 +716,8 @@ Hooks.on("deleteChatMessage", (message) => {
     game.dice3d?.pendingThrows?.onMessageDeleted(message);
 });
 
-Hooks.on("userConnected", (user, connected) => {
+Hooks.on("userConnected", async (user, connected) => {
+    await game.dice3d?.persistent?.rebuilding;
     if (!game.dice3d?.box?.initialized) return;
     if (!connected) {
         game.dice3d.persistent.onUserDisconnected(user.id);
@@ -726,9 +727,13 @@ Hooks.on("userConnected", (user, connected) => {
     game.dice3d.persistent.onUserConnected(user.id);
 });
 
-document.addEventListener("visibilitychange", function () {
-    //if there was roll while the tab was hidden
-    if (!document.hidden) game.dice3d?.queue?.flushHidden();
+Hooks.on("updateUser", (user, changes) => {
+    const flags = changes.flags?.["dice-so-nice"] ?? {};
+    if (user.isSelf && ("color" in changes || ["appearance", "saved", "diceLibrary"].some(key => key in flags)))
+        game.dice3d?.box.prepareUserLook();
+    //the settings are saved by removing the flag then writing it whole: the roll area follows the second write only
+    if (user.isSelf && "settings" in flags && user.getFlag("dice-so-nice", "settings"))
+        game.dice3d?._applyRollArea();
 });
 
 //Chat Command integration
@@ -774,4 +779,14 @@ Hooks.on("collapseSidebar", (sidebar, collapsed) => {
             game.dice3d.resizePlayArea();
         }
     }, { once: true });
+});
+
+//on each change of darkness or colors, and on each step of a darkness animated by foundry
+Hooks.on("initializeCanvasEnvironment", () => game.dice3d?.box?.followSceneLight());
+//canvas.scene is still the old scene here, and a blank canvas fires nothing after
+Hooks.on("canvasTearDown", () => game.dice3d?.box?.followSceneLight(false));
+
+//needed for interface scale changes
+Hooks.on("clientSettingChanged", (key) => {
+    if (key === "core.uiConfig" && game.dice3d?.box) game.dice3d.resizePlayArea();
 });

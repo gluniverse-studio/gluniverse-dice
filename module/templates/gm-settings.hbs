@@ -1,0 +1,36 @@
+<div class="gm-settings-body">
+    {{#each rowsByTab as |group|}}
+    <div class="tab {{group.tab.cssClass}}" data-tab="{{group.tab.id}}" data-group="{{group.tab.group}}">
+        {{#each group.rows as |row|}}
+        <div class="form-group">
+            <label for="dsn-gm-{{row.id}}" {{#if row.tooltip}}data-tooltip="{{localize row.tooltip}}"{{/if}}>{{localize row.label}}</label>
+            <div class="form-fields">
+                {{#if row.choices}}
+                <select id="dsn-gm-{{row.id}}" name="{{row.id}}">
+                    {{#each row.choices as |choice|}}
+                    <option value="{{choice.key}}" {{#if choice.selected}}selected{{/if}}>{{localize choice.label}}</option>
+                    {{/each}}
+                </select>
+                {{else if row.range}}
+                <input type="range" id="dsn-gm-{{row.id}}" name="{{row.id}}" min="{{row.range.min}}" max="{{row.range.max}}" step="{{row.range.step}}" value="{{row.value}}">
+                <span class="range-value"></span>
+                {{else}}
+                <input type="checkbox" id="dsn-gm-{{row.id}}" name="{{row.id}}" {{checked row.value}}>
+                {{/if}}
+                <button type="button" class="gm-settings-reset icon fa-solid fa-rotate-left" data-action="resetRow" data-row="{{row.id}}" data-tooltip aria-label="{{localize "DICESONICE.Reset"}}"></button>
+            </div>
+            {{#if row.hint}}<p class="hint">{{localize row.hint}}</p>{{/if}}
+            {{#if row.canBeBlocked}}<p class="hint gm-settings-reason"><i class="fa-solid fa-lock"></i> <span></span></p>{{/if}}
+        </div>
+        {{/each}}
+        {{#if group.welcome}}
+        <div class="form-group">
+            <label data-tooltip="{{localize "DICESONICE.resetWelcomeMessageHint"}}">{{localize "DICESONICE.welcomeMessage"}}</label>
+            <div class="form-fields">
+                <button type="button" class="gm-settings-welcome" data-action="showWelcome">{{localize "DICESONICE.resetWelcomeMessage"}}</button>
+            </div>
+        </div>
+        {{/if}}
+    </div>
+    {{/each}}
+</div>

@@ -3,6 +3,7 @@ import { DiceSFX } from './DiceSFX.js';
 export class PlayConfettiStrength1 extends DiceSFX {
     static id = "PlayConfettiStrength1";
     static specialEffectName = "DICESONICE.PlayConfettiStrength1";
+    static picture = "modules/dice-so-nice/images/sfx/PlayConfettiStrength1.webp";
 
     /**@override play */
     async play(){

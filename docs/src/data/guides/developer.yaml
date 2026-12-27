@@ -80,6 +80,9 @@ chat:
       to: skip
     - label: I want players to throw the dice by hand
       to: interactive
+    - label: I want the dice to come from a place on the table
+      hint: a creature, a dice tower, the side of a token...
+      to: throw-launch
 
 no-chat:
   type: question
@@ -152,6 +155,12 @@ interactive:
   label: Interactive throws
   page: api/quick/rolls/interactive-throws
   related: [after-roll, skip]
+
+throw-launch:
+  type: guide
+  label: Where the dice come from
+  page: api/quick/rolls/throw-launch
+  related: [animate-roll-message, roll-order]
 
 animate-roll-message:
   type: guide
@@ -273,8 +282,25 @@ looks-code:
       to: dice-set
     - label: I want effects when a result comes up
       to: sfx
+    - label: I want effects while the dice roll
+      hint: a trail, sparks on hits
+      to: effects-in-flight
     - label: I want shaders and animated materials
       to: shaders
+    - label: I want to add a new material
+      hint: with its own settings, shaders and sounds
+      to: materials
+    - label: I want my own dice sounds, table surfaces or lighting
+      to: sounds-environments
+    - label: I want a picture of a die, to show it in my own window
+      hint: a theme picker, a dice bag...
+      to: die-picture
+    - label: I want my own 3D objects on the tabletop
+      hint: a mascot, a dice tower, things the dice bounce off
+      to: tabletop-objects
+    - label: I want my own floors, rims and models for the dice tray
+      hint: a surface, a rim material, a floor design, a 3D tray
+      to: dice-tray
 
 theme:
   type: guide
@@ -322,13 +348,49 @@ sfx:
   type: guide
   label: Special effects
   page: api/quick/looks/special-effects
-  related: [die-position, dice-set]
+  related: [die-position, dice-set, effects-in-flight]
+
+effects-in-flight:
+  type: guide
+  label: Effects while the dice roll
+  page: api/quick/looks/effects-in-flight
+  related: [sfx, dice-hits]
 
 shaders:
   type: guide
   label: Shaders
   page: api/quick/looks/shaders
-  related: [models, dice-set]
+  related: [models, dice-set, materials]
+
+materials:
+  type: guide
+  label: Materials
+  page: api/quick/looks/materials
+  related: [shaders, sounds-environments, theme]
+
+sounds-environments:
+  type: guide
+  label: Sounds and lighting
+  page: api/quick/looks/sounds-and-environments
+  related: [dice-set, materials]
+
+die-picture:
+  type: guide
+  label: A picture of a die
+  page: api/quick/looks/die-picture
+  related: [theme, dice-set]
+
+tabletop-objects:
+  type: guide
+  label: Tabletop objects
+  page: api/quick/looks/tabletop-objects
+  related: [models, sounds-environments, object-hits]
+
+dice-tray:
+  type: guide
+  label: The dice tray
+  page: api/quick/looks/dice-tray
+  related: [sounds-environments, materials, models]
 
 # react to dice so nice
 
@@ -343,12 +405,19 @@ react:
       to: before-roll
     - label: I want to run code once the dice have landed
       to: after-roll
-    - label: I want to react when a die spawns, lands or is clicked
+    - label: I want to react when a die spawns, finishes rolling, is clicked or leaves
       to: dice-events
+    - label: I want to react when a die hits something
+      to: dice-hits
+    - label: I want to know when a die hits my object
+      to: object-hits
     - label: I want to follow an interactive throw
       to: interactive-hooks
     - label: I want to get the position of a die on screen
       to: die-position
+    - label: I want to change the display quality
+      hint: for a slow computer, a recording...
+      to: quality
     - label: I want to read what Dice So Nice! has loaded
       to: helpers
 
@@ -374,7 +443,20 @@ dice-events:
   type: guide
   label: Dice events
   page: api/quick/react/dice-events
-  related: [models, sfx]
+  related: [models, sfx, dice-hits]
+
+dice-hits:
+  type: guide
+  label: Dice hits
+  page: api/quick/react/dice-hits
+  related: [dice-events, effects-in-flight]
+
+object-hits:
+  type: guide
+  label: Hits on an object
+  page: api/quick/looks/tabletop-objects
+  anchor: hits
+  related: [tabletop-objects, dice-hits]
 
 interactive-hooks:
   type: guide
@@ -388,6 +470,12 @@ die-position:
   label: Die position
   page: api/quick/react/die-position
   related: [sfx, dice-events]
+
+quality:
+  type: guide
+  label: Display quality
+  page: api/quick/react/quality
+  related: [after-roll, ready]
 
 helpers:
   type: guide

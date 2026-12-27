@@ -1,58 +1,72 @@
 ---
 title: Dice Editor
-description: Create and manage custom dice with per-face labels, images, and properties using the Dice Editor.
+description: Create custom dice with per-face labels, images, icons, inks and colors using the Dice Editor.
 ---
 
-The Dice Editor lets you create fully custom dice with per-face labels, images, icons, and property overrides. Custom dice are stored in your personal Dice Library and can be shared with other players.
+The Dice Editor lets you create fully custom dice with per-face labels, images, icons, inks, colors and textures. Custom dice are stored in your personal [Dice Library](/foundryvtt-dice-so-nice/guide/dice-library/) and the other players see them when you roll.
 
 ![Dice Editor](../../../assets/dice-editor.webp)
 
 ## Accessing the Editor
 
-1. Open the [Dice Library](/foundryvtt-dice-so-nice/guide/dice-library/) from the Appearance tab (click a die type in the 3D preview first).
-2. From the Library, click **Create** to start a new die, or **Edit** to modify an existing one.
-
-## Creating a Die
-
-1. Enter a **Die Name** to identify it in your library.
-3. Choose a **Die Type** (d4, d6, d8, d10, d12, d20, etc.).
-4. Set the **Global Properties** that apply to all faces: theme (colorset), colors, texture, material, and font. When a texture is selected, a **Blend Mode** dropdown lets you change how the texture combines with the dice color. Each texture has a default blend mode. The **Hue Shift** mode recolors the texture based on the dice color picker (hue controls the color shift, saturation and lightness adjust intensity).
-5. Customize individual faces as needed (see below).
-6. Click **Save** to add the die to your library.
+1. Open the [Dice Library](/foundryvtt-dice-so-nice/guide/dice-library/) from the Appearance tab: click a die in the 3D preview, then the book button next to **Library Custom Die**.
+2. From the Library, click **Create New** to start a new die, or **Edit** to modify an existing one.
 
 ## The 3D Preview
 
-The editor includes a live 3D preview of your die:
+- **Drag** to turn the die.
+- **Click** a face to select it.
+- **Ctrl+click** to select several faces.
 
-- **Right-drag** to orbit the camera around the die.
-- **Click** a face to select it for editing.
-- **Ctrl+click** to select multiple faces at once.
-
-The preview updates in real time as you change properties.
+On a d4, each value is printed on three faces, so a click selects a value instead of a face.
 
 ## Editing Faces
 
-When no face is selected, the editor shows **Global Properties** that apply to every face. Once you click a face on the 3D preview, the panel switches to **Per-Face Properties** for that face.
+When no face is selected, the fields apply to **All faces**. Once you select one or more faces, the fields only change these faces. A field you did not change on a face shows **Inherit** and follows **All faces**.
 
-### Per-Face Options
+A field with its own value on a face has a small dot next to its name. Hover the name and click the **×** to remove it.
 
-- **Label Text** - Type custom text for the face. Supports any Unicode character.
-- **Label Image** - Upload or select an image file to use as the face label.
-- **Font Size** - Scale the font size for this face.
-- **Image Size** - Scale the image on this face.
-- **Flip Vertical** - Flip the label image vertically.
-- **Vertical Position** - Adjust the vertical placement of the image on the face.
-- **Glow** - Add a glow effect to the face label.
+![The 20 selected, with its own ink and color](../../../assets/dice-editor-face.webp)
 
-Per-face properties override the global settings for that specific face. To undo per-face changes, click **Reset Selected Faces** to revert them to the global defaults.
+## The Fields
 
-## The Glyph Picker
+- **Die Name** - The name of the die in your library.
+- **Label** - The text of the selected faces. It can also be an [icon, an emoji](#icons-and-emoji) or a [picture](#pictures).
+- **Size** - The size of the numbers, or of the picture.
+- **Font** - Any font added via Foundry's Font Manager is available here.
+- **Ink** - The ink of the numbers, see [Inks](#inks).
+- **Label Color**, **Outline** and **Dice Color** - They have the same buttons as in the [Appearance tab](/foundryvtt-dice-so-nice/guide/appearance/#color-pickers).
+- **Texture** - A texture of the list, or an image of your own with the file button. Large images can slow things down.
+- **Blend Mode** - How the texture combines with the dice color. Each texture has a default blend mode. **Hue Shift** recolors the texture with the dice color.
+- **Material** and **Edge Color** - For the whole die only.
 
-When editing label text, you can use the glyph picker to insert icons and emojis. This gives you access to a library of symbols without needing to find Unicode characters manually. Click the glyph picker icon next to the label text field to browse available glyphs.
+The stamp buttons next to **Font** and **Texture** turn the relief of the numbers and of the texture on or off.
 
-## Dice Library
+On a d4, **Dice Color**, **Texture** and **Blend Mode** are for the whole die only.
 
-All custom dice you create are stored in your personal [Dice Library](/foundryvtt-dice-so-nice/guide/dice-library/). Once saved, a custom die appears as a **Library Custom Die** option in the appearance settings dropdown for its die type. See the [Dice Library](/foundryvtt-dice-so-nice/guide/dice-library/) page for details on managing your collection.
+## Icons and Emoji
+
+The button next to **Label** opens a list of icons and emoji. The **Filter** box finds them by name: "skull", "sun", "dragon". You can also paste any emoji in **Label**.
+
+![The list of icons and emoji](../../../assets/dice-editor-glyphs.webp)
+
+## Pictures
+
+The picture button next to **Label** puts an image on the selected faces. You can then flip it, resize it with **Size** and move it with **Vertical Position**.
+
+## Inks
+
+The inks are the same as in the [Appearance tab](/foundryvtt-dice-so-nice/guide/appearance/#all-dice), but you can also set them per face. For example, select **Glowing** on a single face to make only its number glow.
+
+A picture keeps its own look with any ink. Only **Glowing** changes it.
+
+A die can have up to three inks besides the one of its material.
+
+## Saving
+
+Click **Save** to add the die to your library. It then appears in the **Library Custom Die** list of its die type, in the Appearance tab. **Undo** takes back your last change.
+
+Once saved, **Copy Die ID** in the menu of the title bar gives you the ID of the die, for macros and modules.
 
 ## Import and Export
 

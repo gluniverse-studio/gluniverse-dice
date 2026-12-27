@@ -1,7 +1,6 @@
 import { DsnSettings } from '../settings/DsnSettings.js';
 import { DiceNotation } from '../DiceNotation.js';
 import { InitiativeMask } from '../ui/InitiativeMask.js';
-import { tagRoll, groupSeed } from '../glu/SharedRoll.js'; //GLUniverse Dice
 import { CompanionLink } from '../CompanionLink.js';
 import { HideRules } from '../HideRules.js';
 import { RollRules } from './RollRules.js';
@@ -11,8 +10,9 @@ export class ThrowPipeline {
 
     static LEGACY_MESSAGE_MODES = { publicroll: "public", gmroll: "gm", blindroll: "blind", selfroll: "self" };
 
-    constructor({ queue, pendingThrows }) {
+    constructor({ queue, heldRolls, pendingThrows }) {
         this.queue = queue;
+        this.heldRolls = heldRolls;
         this.pendingThrows = pendingThrows;
         this.box = null;
         this.factory = null;
@@ -93,6 +93,8 @@ export class ThrowPipeline {
         const ParentheticalTerm = foundry.dice.terms.ParentheticalTerm;
         const PoolTerm = foundry.dice.terms.PoolTerm;
         const FunctionTerm = foundry.dice.terms.FunctionTerm;
+        if (roll instanceof PoolTerm)
+            for (const sub of roll.rolls ?? []) this._walkRollScopes(sub, cb);
         for (const term of roll.terms ?? []) {
             if ((term instanceof PoolTerm || term instanceof FunctionTerm) && term.rolls) {
                 for (const sub of term.rolls) this._walkRollScopes(sub, cb);
@@ -122,10 +124,10 @@ export class ThrowPipeline {
             if (scope.options?.type || scope.options?.flavor) {
                 for (const die of scope.dice ?? []) {
                     if (!die.options) die.options = {};
-                    if (!die.options.type && scope.options.type)
-                        die.options.type = scope.options.type;
-                    if (!die.options.flavor && scope.options.flavor)
-                        die.options.flavor = scope.options.flavor;
+                    if (!die.options.type && !die.options.dsnRollType && scope.options.type)
+                        die.options.dsnRollType = scope.options.type;
+                    if (!die.options.flavor && !die.options.dsnRollFlavor && scope.options.flavor)
+                        die.options.dsnRollFlavor = scope.options.flavor;
                 }
             }
         });
@@ -180,14 +182,16 @@ export class ThrowPipeline {
         if (window.ui.sidebar.popouts.chat) {
             messageElementPopout = window.ui.sidebar.popouts.chat.element.querySelector(`.message[data-message-id="${chatMessage.id}"]`);
         }
+        const notificationElement = document.querySelector(`#chat-notifications .message[data-message-id="${chatMessage.id}"]`);
 
         if (!stillPending) {
             // Guard the fallback with _shouldShowNotifications() to avoid double-firing the notification pip (#538).
-            const notificationElement = document.querySelector(`#chat-notifications .message[data-message-id="${chatMessage.id}"]`);
             if (notificationElement) {
                 notificationElement.classList.remove("dsn-hide");
                 notificationElement._lifeSpan = 0;
-            } else if (ui.chat._shouldShowNotifications()) {
+            } else if (game.messages.has(chatMessage.id) && ui.chat._shouldShowNotifications()) {
+                //Foundry already played it when the message was created, and notify() would play it again
+                delete chatMessage.sound;
                 ui.chat.notify(chatMessage, { newMessage: true, existing: ui.chat.element.querySelector(`[data-message-id="${chatMessage.id}"]`) });
             }
         }
@@ -220,8 +224,8 @@ export class ThrowPipeline {
                 });
             }
 
-            if (messageElementPopout) {
-                messageElementPopout.querySelectorAll(revealSelector).forEach(el => {
+            for (const element of [messageElementPopout, notificationElement]) {
+                element?.querySelectorAll(revealSelector).forEach(el => {
                     el.classList.remove("dsn-hide");
                     el.removeAttribute("data-dsn-anim-id");
                 });
@@ -318,8 +322,9 @@ export class ThrowPipeline {
      * Please use the showForRoll method instead.
      * @param {ChatMessage} chatMessage
      * @param {Array<Roll>} rolls
+     * @param {number} rollIndex index of the first of these rolls in the message
      */
-    renderRolls(chatMessage, rolls) {
+    renderRolls(chatMessage, rolls, rollIndex = 0) {
         const animId = chatMessage._dice3dCurrentAnimId;
         const showMessage = () => this._revealMessage(chatMessage, animId);
 
@@ -327,8 +332,20 @@ export class ThrowPipeline {
             setTimeout(showMessage, 2500, chatMessage);
         } else {
             const resolveOwner = RollRules.shouldResolveOwner(chatMessage.getFlag("core", "initiativeRoll"));
-            this.animateRolls(rolls, { author: chatMessage.author, speaker: chatMessage.speaker, messageId: chatMessage.id, resolveOwner }).then(() => showMessage());
+            this.animateRolls(rolls, { author: chatMessage.author, speaker: chatMessage.speaker, messageId: chatMessage.id, resolveOwner, holdIfHidden: chatMessage.author !== game.user, ...this._messageLaunch(chatMessage, rollIndex) })
+                .then(results => this.waitMessageDelay(results))
+                .then(() => showMessage());
         }
+    }
+
+    async waitMessageDelay(results) {
+        const delay = DsnSettings.chatMessageDelay();
+        if (delay && results.some(shown => shown)) await new Promise(resolve => setTimeout(resolve, delay));
+    }
+
+    //the seed is the same on every client, so the fields the launch flag omits get the same random values everywhere
+    _messageLaunch(chatMessage, seedSuffix) {
+        return { launch: chatMessage.getFlag("dice-so-nice", "launch") ?? null, launchSeed: `${chatMessage.id}:${seedSuffix}` };
     }
 
     //queue the dice of some rolls in rollOrder buckets, resolves with the result of each bucket
@@ -366,8 +383,7 @@ export class ThrowPipeline {
 
             const owner = RollRules.diceOwner(author, speaker, actorId || rollList[0].dice?.[0]?.options?.dsnActorId, resolveOwner);
             const groupRollTotal = groupRolls.reduce((sum, r) => sum + (r.total ?? 0), 0);
-            const gluSeed = groupSeed(messageId || options.gluSeed, actorId); //GLUniverse Dice
-            promises.push(this._showRollList(rollList, owner.user, owner.speaker, messageId, { ...options, gluSeed, originalRollTotal: groupRollTotal }));
+            promises.push(this._showRollList(rollList, owner.user, owner.speaker, messageId, { ...options, originalRollTotal: groupRollTotal }));
         }
         return Promise.all(promises).then(results => results.flat());
     }
@@ -375,11 +391,8 @@ export class ThrowPipeline {
     //one bucket after the other, for rollOrder
     async _showRollList(rollList, user, speaker, messageId, options) {
         const results = [];
-        for (const [index, roll] of rollList.entries()) {
-            const seed = options.gluSeed || messageId; //GLUniverse Dice: distinct dependent throws
-            results.push(await this.showForRoll(roll, user, false, null, false, messageId, speaker,
-                seed ? { ...options, gluSeed: seed + '/' + index } : options));
-        }
+        for (const roll of rollList)
+            results.push(await this.showForRoll(roll, user, false, null, false, messageId, speaker, options));
         return results;
     }
 
@@ -405,9 +418,13 @@ export class ThrowPipeline {
         return local.then(results => results.some(result => result !== false), () => false);
     }
 
-    //the roll and the four message fields that animateRoll sends to every client
+    //the roll, the four message fields and the launch that animateRoll sends to every client
     _animateRollData(roll, messageData, messageMode) {
-        if (!(roll instanceof foundry.dice.Roll)) {
+        if (roll instanceof foundry.dice.terms.PoolTerm) {
+            //foundry never marks a PoolTerm created manually (new PoolTerm, then rolls.push) as evaluated
+            const pool = roll._evaluated ? roll : foundry.dice.terms.PoolTerm.fromRolls(roll.rolls);
+            roll = CONFIG.Dice.rolls[0].fromTerms([pool], roll.options);
+        } else if (!(roll instanceof foundry.dice.Roll)) {
             const dice = roll?.dice;
             if (!dice?.length || !dice.every(die => die instanceof foundry.dice.terms.DiceTerm)) return null;
             roll = this._rollFromDice(dice);
@@ -430,12 +447,13 @@ export class ThrowPipeline {
             message.applyMode(game.settings.get("core", "messageMode"));
 
         const { author, speaker, whisper, blind } = message.toObject();
-        return { roll: rollData, author, speaker, whisper, blind, gluSeed: foundry.utils.randomID() }; //GLUniverse Dice
+        const launch = foundry.utils.getProperty(source, "flags.dice-so-nice.launch");
+        return { roll: rollData, author, speaker, whisper, blind, launch: launch ? foundry.utils.deepClone(launch) : null, launchSeed: foundry.utils.randomID() };
     }
 
     //what this client shows for a roll sent by animateRoll, with the same rules as a chat roll
     //returns false when it shows nothing, else a promise with the result of each bucket
-    showAnimateRoll({ roll: rollData, author, speaker, whisper, blind, gluSeed }) { //GLUniverse Dice
+    showAnimateRoll({ roll: rollData, author, speaker, whisper, blind, launch, launchSeed }) {
         let roll, message;
         try {
             roll = foundry.dice.Roll.fromData(rollData);
@@ -462,7 +480,9 @@ export class ThrowPipeline {
             speaker: owner.speaker,
             ghost: !!context.roll.ghost,
             secret: !!context.roll.secret,
-            skipRollStartHook: true, gluSeed //GLUniverse Dice
+            skipRollStartHook: true,
+            launch,
+            launchSeed
         });
     }
 
@@ -487,8 +507,12 @@ export class ThrowPipeline {
         this._stampRole(context.roll);
         this._stampAppearance(context.roll);
 
-        if (RollRules.isHiddenNpc(speaker) || RollRules.isHiddenUser(user)) {
+        if (RollRules.isHiddenNpc(speaker)) {
             return Promise.resolve(false);
+        }
+
+        if (RollRules.isHiddenUser(user)) {
+            return options.holdIfHidden ? this._holdRoll(context.roll, user, speaker) : Promise.resolve(false);
         }
 
         let chatMessage = game.messages.get(messageID);
@@ -507,12 +531,28 @@ export class ThrowPipeline {
         //We allow the hook to modify the roll to be shown without altering the original roll reference
         //This is useful for example to show a different roll than the one made by the user without relying on the manual showForRoll method
         let hookedRoll = context.dsnRoll || context.roll;
+        if (options.holdIfHidden && !context.blind && DsnSettings.CONFIG().visibility === "none") {
+            return this._holdRoll(hookedRoll, user, speaker);
+        }
+
         let actor = ChatMessage.getSpeakerActor(speaker);
         let notation = new DiceNotation(hookedRoll, DsnSettings.ALL_CONFIG(user, actor), user);
         notation.rollTotal = options.originalRollTotal ?? hookedRoll.total ?? null;
         notation.messageId = messageID;
-        tagRoll(notation, options.gluSeed || messageID); //GLUniverse Dice
+        notation.launch = options.launch ?? null;
+        notation.launchSeed = options.launchSeed ?? null;
         return this.show(notation, context.user, synchronize, context.users, context.blind, speaker);
+    }
+
+    //we hide the rolls from other players even if the user hide the roll
+    //otherwise that player can read the result in the chat and spoil the fun
+    _holdRoll(roll, user, speaker) {
+        if (this.box.view.document.hidden || game.settings.get("dice-so-nice", "immediatelyDisplayChatMessages") || !DsnSettings.CONFIG().delayHiddenRolls) {
+            return Promise.resolve(false);
+        }
+        const actor = ChatMessage.getSpeakerActor(speaker);
+        const notation = new DiceNotation(roll, DsnSettings.ALL_CONFIG(user, actor), user);
+        return this.heldRolls.enqueue(notation, DsnSettings.ALL_CUSTOMIZATION(user, this.factory, actor));
     }
 
     //the documented entry point, see Dice3D.show
@@ -527,13 +567,13 @@ export class ThrowPipeline {
                 let actor = ChatMessage.getSpeakerActor(speaker);
 
                 if (synchronize) {
-                    tagRoll(data, foundry.utils.randomID()); //GLUniverse Dice
+                    data.launchSeed ??= foundry.utils.randomID(); //GLUniverse Dice: shared tumbles
                     users = users && users.length > 0 ? (users[0]?.id ? users.map(user => user.id) : users) : users;
                     game.socket.emit("module.dice-so-nice", { type: "show", data: data, user: user.id, users: users, speaker: speaker });
                 }
 
                 if (!blind) {
-                    if (window.document.hidden) {
+                    if (this.box.view.document.hidden) {
                         if (DsnSettings.CONFIG().skipAnimationOnInactiveTab) {
                             resolve(false);
                         } else {

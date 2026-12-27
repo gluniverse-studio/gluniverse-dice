@@ -1,5 +1,6 @@
-import { emissive } from "three/tsl";
 import { AssetsLoader } from "../AssetsLoader.js";
+import { DiceMaterial } from "../DiceMaterial.js";
+import { DiceLabelInk } from "../DiceLabelInk.js";
 
 export const TEXTURELIST = {
 	'none': {
@@ -405,7 +406,7 @@ export const COLORSETS = {
 		background: '#131417',
 		outline: 'black',
 		texture: 'cloudy',
-		emissiveLabels: true
+		labelInk: 'glowing'
 	},
 	'lightning': {
 		name: 'lightning',
@@ -763,6 +764,54 @@ export const COLORSETS = {
 		texture: 'none',
 		material: 'frosted'
 	},
+	'pocket_galaxy': {
+		name: 'pocket_galaxy',
+		description: 'DICESONICE.ColorPocketGalaxy',
+		category: 'DICESONICE.AcquiredTaste',
+		foreground: '#f4f0ff',
+		background: '#0c0818',
+		outline: '#0c0818',
+		edge: '#0c0818',
+		texture: 'none',
+		material: 'pocket_galaxy'
+	},
+	'gilded_portoro': {
+		name: 'gilded_portoro',
+		description: 'DICESONICE.ColorGildedPortoro',
+		category: 'DICESONICE.AcquiredTaste',
+		foreground: '#f1cf7a',
+		background: '#100f0d',
+		outline: '#0b0a09',
+		edge: '#100f0d',
+		texture: 'none',
+		material: 'portoro',
+		labelInk: 'metal'
+	},
+	'starwell': {
+		name: 'starwell',
+		description: 'DICESONICE.ColorStarwell',
+		category: 'DICESONICE.AcquiredTaste',
+		foreground: '#c9c1b2',
+		background: '#d9d4ca',
+		outline: 'none',
+		edge: '#c7c0b3',
+		texture: 'none',
+		material: 'pristine',
+		labelInk: 'starwell',
+		font: 'Inter Black',
+		fontScale: { d3: 1.5, d4: 0.9, d5: 1.15, d6: 1.5, d7: 0.8, d8: 1.25, d10: 1.15, d12: 1.25, d14: 0.6, d16: 0.6, d20: 0.9, d100: 0.75 }
+	},
+	'watchers_eye': {
+		name: 'watchers_eye',
+		description: 'DICESONICE.ColorWatchersEye',
+		category: 'DICESONICE.AcquiredTaste',
+		foreground: '#e9dcc0',
+		background: '#5a2a4a',
+		outline: '#140810',
+		edge: '#5a2a4a',
+		texture: 'none',
+		material: 'watcher'
+	},
 	'royal_velvet': {
 		name: 'royal_velvet',
 		description: 'DICESONICE.ColorRoyalVelvet',
@@ -773,6 +822,52 @@ export const COLORSETS = {
 		edge: '#6b1a6e',
 		texture: 'none',
 		material: 'velvet'
+	},
+	'black_opal': {
+		name: 'black_opal',
+		description: 'DICESONICE.ColorBlackOpal',
+		category: 'DICESONICE.AcquiredTaste',
+		foreground: '#f2efe6',
+		background: '#14181f',
+		outline: '#000000',
+		edge: '#14181f',
+		texture: 'none',
+		material: 'opal'
+	},
+	'pocket_nebula': {
+		name: 'pocket_nebula',
+		description: 'DICESONICE.ColorPocketNebula',
+		category: 'DICESONICE.AcquiredTaste',
+		foreground: '#f4ecff',
+		background: '#1c1440',
+		outline: '#05030c',
+		edge: '#1c1440',
+		texture: 'none',
+		material: 'pocket_nebula'
+	},
+	'druzy_amethyst': {
+		name: 'druzy_amethyst',
+		description: 'DICESONICE.ColorDruzyAmethyst',
+		category: 'DICESONICE.AcquiredTaste',
+		foreground: '#f4f0ff',
+		background: '#9a5fd6',
+		outline: '#1e0b33',
+		outlineWidth: 2,
+		edge: '#9a5fd6',
+		texture: 'none',
+		material: 'druzy',
+		labelInk: 'metal'
+	},
+	'netrunner': {
+		name: 'netrunner',
+		description: 'DICESONICE.ColorNetrunner',
+		category: 'DICESONICE.AcquiredTaste',
+		foreground: '#ffffff',
+		background: '#1ef0dc',
+		outline: '#002a28',
+		edge: '#1ef0dc',
+		texture: 'none',
+		material: 'hologram'
 	},
 	'custom': {
 		name: 'custom',
@@ -832,15 +927,17 @@ export class DiceColors {
 		}
 		
 		const loader = new AssetsLoader();
-		loader.load(textureList).then((resources) => {
+		//load each file on its own: one missing file used to stop Dice So Nice at startup
+		return Promise.all(textureList.map(file => loader.load(file).catch(() => ({})))).then((results) => {
+			const resources = Object.assign({}, ...results);
 			// Now we can set the textures and bump textures in the diceTextures and diceBumps object
 			for (const [key, value] of itemprops) {
 
 				if(value.atlas) {
 					if(value.source && value.source !== '')
-						DiceColors.diceTextures[key] = resources[value.atlas][value.source];
+						DiceColors.diceTextures[key] = resources[value.atlas]?.[value.source];
 					if(value.bump && value.bump !== '')
-						DiceColors.diceBumps[key] = resources[value.atlas][value.bump];
+						DiceColors.diceBumps[key] = resources[value.atlas]?.[value.bump];
 				} else {
 					if(value.source && value.source !== '') {
 						DiceColors.diceTextures[key] = resources[value.source];
@@ -946,14 +1043,14 @@ export class DiceColors {
 		return '#' + toHex(r) + toHex(g) + toHex(b);
 	}
 
+	//r, g, b from 0 to 255
+	static luminance(r, g, b) {
+		const linearize = (c) => c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+		return 0.2126 * linearize(r / 255) + 0.7152 * linearize(g / 255) + 0.0722 * linearize(b / 255);
+	}
+
 	static wcagContrastRatio(hex1, hex2) {
-		const luminance = (hex) => {
-			const r = parseInt(hex.slice(1, 3), 16) / 255;
-			const g = parseInt(hex.slice(3, 5), 16) / 255;
-			const b = parseInt(hex.slice(5, 7), 16) / 255;
-			const linearize = (c) => c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
-			return 0.2126 * linearize(r) + 0.7152 * linearize(g) + 0.0722 * linearize(b);
-		};
+		const luminance = (hex) => DiceColors.luminance(parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16));
 		const l1 = luminance(hex1);
 		const l2 = luminance(hex2);
 		const lighter = Math.max(l1, l2);
@@ -997,6 +1094,11 @@ export class DiceColors {
 		return { background, foreground: bestForeground, outline };
 	}
 	
+	static randomDiceColor() {
+		const between = (min, max) => Math.round(min + Math.random() * (max - min));
+		return DiceColors.toHex(`hsl(${between(0, 359)} ${between(45, 95)}% ${between(25, 65)}%)`);
+	}
+
 	static initColorSets(entries = null) {
 		let sets;
 		if(entries)
@@ -1047,6 +1149,71 @@ export class DiceColors {
 	static getColorSet(colorsetname) {
 		let colorset = COLORSETS[colorsetname] || COLORSETS['custom'];
 		return {...colorset};
+	}
+
+	static themeInk(colorset) {
+		return colorset.labelInk ?? (colorset.emissiveLabels ? "glowing" : null);
+	}
+
+	//Foundry only lists the fonts of its text editor. These files have no accented letters, so we offer them for the dice only
+	static FONTS = { "Inter Black": "inter-black.woff2", "Ma Shan Zheng": "ma-shan-zheng.woff2" };
+
+	static fontChoices() {
+		const choices = foundry.applications.settings.menus.FontConfig.getAvailableFontChoices();
+		for (const family of Object.keys(DiceColors.FONTS))
+			choices[family] ??= family;
+		return choices;
+	}
+
+	//the ink the numbers of a material already look like. A die without an ink has this one
+	static MATERIAL_INKS = { metal: "metal" };
+
+	static materialInk(material) {
+		return DiceColors.MATERIAL_INKS[material] ?? "paint";
+	}
+
+	static getCustomCopy(colorsetname) {
+		const colorset = COLORSETS[colorsetname];
+		if (!colorset || colorsetname == "custom" || colorset.textureComposite
+			|| ![undefined, "source-over"].includes(colorset.labelComposite) || ![undefined, "source-over"].includes(colorset.backgroundComposite)
+			|| !foundry.utils.equals(colorset.fontScale ?? DICE_SCALE, DICE_SCALE))
+			return null;
+		const copy = {};
+		const colors = { labelColor: colorset.foreground, diceColor: colorset.background, outlineColor: colorset.outline, edgeColor: colorset.edge };
+		for (const [field, color] of Object.entries(colors)) {
+			//a color picker only shows #rrggbb: a css name is converted, "" and "none" are kept
+			copy[field] = (!color || color == "none") ? (color ?? "") : DiceColors.toHex(color);
+			if (copy[field] === null) return null;
+		}
+		const textures = [colorset.texture].flat();
+		const texture = textures[0]?.name ?? "";
+		if (textures.length > 1 || (texture && texture != "none" && (!TEXTURELIST[texture] || texture.startsWith("custom:")))) return null;
+		copy.texture = texture == "none" ? "" : texture;
+		const materials = [colorset.material].flat();
+		const material = materials[0] == "custom" ? "" : (materials[0] ?? "");
+		if (materials.length > 1 || (material && !DiceMaterial.materials.has(material))) return null;
+		copy.material = material;
+		//initColorSets gives Arial to every theme without a font
+		const font = ["custom", "Arial"].includes(colorset.font) ? "" : (colorset.font ?? "");
+		if (font && !(font in DiceColors.fontChoices())) return null;
+		copy.font = font;
+		const ink = DiceColors.themeInk(colorset) ?? "";
+		if (ink && !DiceLabelInk.inks.has(ink)) return null;
+		copy.labelInk = ink;
+		copy.outlineWidth = colorset.outlineWidth ?? 1;
+		return copy;
+	}
+
+	//null when the color is not opaque or not valid: an invalid fillStyle keeps the previous value
+	static toHex(color) {
+		const context = DiceColors._colorContext ??= new OffscreenCanvas(1, 1).getContext("2d");
+		const read = start => {
+			context.fillStyle = start;
+			context.fillStyle = color;
+			return context.fillStyle;
+		};
+		const hex = read("#000000");
+		return hex == read("#ffffff") && /^#[0-9a-f]{6}$/.test(hex) ? hex : null;
 	}
 
 	static setColorCustom(foreground = '#FFFFFF', background = '#000000', outline = '#FFFFFF', edge = '#FFFFFF'){

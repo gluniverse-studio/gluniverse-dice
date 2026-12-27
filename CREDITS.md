@@ -5,7 +5,7 @@ with contributions from Aioros, Steve Barnett, Greewi (d10 geometry) and many ot
 [upstream contributors](https://gitlab.com/riccisi/foundryvtt-dice-so-nice/-/graphs/master) and
 the credits in [README.md](./README.md), which this fork keeps unchanged.
 
-All bundled assets ship **as they are in Dice So Nice 6.4.5**. Nothing is removed, replaced or
+All bundled assets ship **as they are in Dice So Nice 7.0.1**. Nothing is removed, replaced or
 gated. Dice So Nice's README says the textures and themes come from artists who gave **Dice So
 Nice** permission to include them, and that extra sounds come from zapsplat.com. That permission
 was given to DSN. Whether it extends to a fork is being confirmed with the owners: **the
@@ -31,30 +31,9 @@ headers. Where it says *likely*, it is an inference to confirm with the owner.
 | `module/textures/cubemap/{p,n}{x,y,z}.webp` | webp | legacy environment cube map | not credited | permission pending (user handling) |
 | `module/textures/noise-thin-film.webp` | webp | iridescence noise lookup | added with `libs/ThinFilmFresnelMap.js` (MIT, David Lenaerts); the texture's own origin is not recorded | permission pending (user handling) |
 | `module/images/moretheme.webp` | webp | "more themes" button art | DSN UI | permission pending (user handling) |
-| `module/sfx/textures/{glassimpact_color,glow_point_red_gold,magic01,sparks_core}.webp` | webp | particle sprites for special effects | not credited (added with the SFX system, 2021) | permission pending (user handling) |
+| `module/sfx/textures/` | webp | particle sprites for special effects | README credits **Kenney** (CC0) "for various textures and assets"; not credited per file | permission pending for the rest (user handling) |
+| `module/textures/tray/` | webp | surfaces of the dice trays (since Dice So Nice 7) | not credited per file; Dice Board designs: **Lorc**, **Delapouite** (CC BY 3.0) | permission pending (user handling) |
 | `src/textures/texturepacker_projects/` | not shipped | TexturePacker project files | DSN build sources | DSN project file (AGPL with the code) |
-
-## Bundled third-party add-on: Nice more Dice (M3)
-
-`module/textures/glu/nice-more-dice/` (959 webp, 13 MB) and `module/glu/vendor/niceMoreDice.js`
-are **Nice more Dice 1.4.2 by LyncsCwtsh**
-([repository](https://github.com/LyncsCwtsh/fvtt-module-nice-more-dice), commit `9f01afd`,
-also on [itch.io](https://lyncscwtsh.itch.io/nice-more-dice)), bundled at the maintainer's
-request. Its licence is **Creative Commons Attribution 4.0 International**; the LICENSE, README
-and "Used Assets Credits.txt" are copied next to the assets unchanged. Every texture, system and
-preset keeps its original id and its ⁂-marked name. The script is the original, wrapped in a
-function, with paths pointing at our copy. It is skipped when the real `nice-more-dice` module
-is active.
-
-The author's credits file names the sources inside the art:
-
-| Source | Used in | Licence | Status |
-|---|---|---|---|
-| game-icons.net (lorc, delapouite, sbed, darkzaitzev, caro-asercion, starseeker, carl-olsen, skoll) | Gears texture; Flamestalker, GM Dice, Maze, Grifter, Halloween sets | CC BY 3.0, credited in the credits file | OK with attribution |
-| Unsplash (Bruno Ramos, Max Kleinen, Pawel Czerwinski, Ray Mallick, Alex Perez, Susan Wilkinson, Daniel Olah, NASA, Neven Krcmarek, Solen Feyissa, New York Public Library, Yu Kato, Raimond Klavins, Gioele Fazzeri) | Bark, BwBlood, Lavash, Orbs, Rainbow, Redwave, Cosmic, Roman marble textures; Planetary and Roman Superiority sets | Unsplash License (free use, no attribution required; no selling unmodified copies, no compiling into a competing service) | OK as modified art |
-| brusheezy.com brushes | Claws texture | varies per brush pack | permission pending (user handling) |
-| obsidiandawn.com brushes | Paws texture | obsidiandawn terms (free use, credit requested) | permission pending (user handling) |
-| Celtic Border Brushes by Nathies-stock (DeviantArt) | Celtic Lynx set | stock artist's own terms | permission pending (user handling) |
 
 ## Sounds
 
@@ -62,7 +41,7 @@ The author's credits file names the sources inside the art:
 |---|---|---|---|
 | `module/sounds/dicehit.mp3` + `.json` (sources in `src/sounds/dicehit/`) | dice-on-dice hit sprite (per material) | not credited per file; README: "Additional sound effects from zapsplat.com". Zapsplat's standard licence allows use in projects but not redistribution of the raw files, and an open repository redistributes them | permission pending (user handling) |
 | `module/sounds/surfaces.mp3` + `.json` (sources in `src/sounds/surfaces/`) | dice-on-surface sprite (felt, wood, metal, …) | as above (zapsplat likely) | permission pending (user handling) |
-| `module/sfx/sounds/{bright,darkness,doublespiral,epic_fail,epic_win,hit_glass,sparkles,vortex}.mp3` | special-effect sounds | as above (zapsplat likely) | permission pending (user handling) |
+| `module/sfx/sounds/*.mp3` | special-effect sounds | Freesound authors, named per effect under "Theme and model credits" in README.md | CC BY 4.0 / CC BY 3.0, credited there; anything not named there: permission pending (user handling) |
 | `module/sfx/sounds/thormund.mp3` | "Thormund TTE" effect sound | not credited | permission pending (user handling) |
 
 ## Models
@@ -86,8 +65,7 @@ release**, so the package page does not present itself as Dice So Nice.
 |---|---|---|
 | three.js | MIT | npm, bundled; `dist/libs/three*.min.js` |
 | cannon-es (JiDW fork) | MIT | npm (GitHub), bundled into the cannon worker |
-| @dimforge/rapier3d-compat 0.21.0 | Apache-2.0 | npm, bundled into `dist/workers/rapier-physics-worker.js` |
-| three.proton 0.2.0 | MIT (ajiemath / drawcall) | `module/libs/three.proton.js` |
+| dice-so-nice-quarks 0.18 (JiDW fork of three.quarks) | MIT (Alchemist0823) | npm (GitHub), bundled; `dist/libs/` |
 | ThinFilmFresnelMap | MIT (David Lenaerts) | `module/libs/ThinFilmFresnelMap.js` |
 | Draco decoder | Apache-2.0 (Google, via three.js) | `dist/libs/draco_*` |
 | slim-select | MIT | npm, bundled + CSS |

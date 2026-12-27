@@ -8,11 +8,11 @@ Persistent Dice lets you place 3D dice directly on the virtual tabletop. Unlike 
 
 ## How It Works
 
-Persistent dice use Foundry VTT's built-in random number generator (RNG) to determine results, not physics. When you throw a persistent die, Foundry generates the result and the die animation is adjusted to land on that number. This ensures fair, deterministic results while keeping the physics-based animation looking natural.
+By default, persistent dice use Foundry VTT's built-in random number generator (RNG) to determine results, not physics. When you throw a persistent die, Foundry generates the result and the die animation is adjusted to land on that number. This ensures fair, deterministic results while keeping the physics-based animation looking natural.
 
 ## Adding Dice
 
-Persistent dice must first be enabled by the GM in the module settings (**Enable persistent dice on tabletop**).
+Persistent dice are on by default. The GM can turn them off in the [GM Settings](/foundryvtt-dice-so-nice/guide/getting-started/#gm-settings). **Rolled dice can be grabbed** must be enabled too.
 
 Use the **Persistent Dice** section of the [Dice So Nice! sidebar tab](/foundryvtt-dice-so-nice/guide/getting-started/#sidebar-tab) to add dice to the tabletop:
 
@@ -57,5 +57,5 @@ The **Dice visibility** setting of the sidebar tab also applies to persistent di
 - Dice use the placing player's appearance settings.
 - When a player picks up a die, it is **locked** for other players - only one person can interact with a die at a time.
 - Check **Protect my persistent dice** in the sidebar tab to prevent other players from grabbing or throwing your dice. The GM can always grab them.
-- Positions are synchronized across different screen resolutions using relative coordinates.
+- Positions and throws follow each player's own screen, or their [dice board](/foundryvtt-dice-so-nice/guide/dice-board/) when it is on: a die placed in a corner, or thrown towards it, does the same on screens of any size.
 

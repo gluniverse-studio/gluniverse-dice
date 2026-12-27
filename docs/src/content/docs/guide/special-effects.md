@@ -3,27 +3,61 @@ title: Special Effects
 description: Add animations, sounds, and macros triggered by specific dice results.
 ---
 
-Special Effects (SFX) let you attach reactions to dice rolls. When a die lands on a result that matches your trigger condition, Dice So Nice plays an animation, a sound, or runs a macro.
+Special Effects (SFX) let you attach reactions to your dice. When a die matches your trigger condition, Dice So Nice plays an animation, a sound, or runs a macro.
 
-With **Macro** effects you can go further: run any Foundry macro when a trigger fires. The macro receives the full roll context, so you can build game-system-specific logic like critical hit detection, post chat messages, or chain multiple visual effects. Combined with **Advanced mode** formulas, you can target precise conditions like "3 or more dice exploded" or "the kept die on an advantage roll shows 20".
+Open the **3D Dice Settings** dialog and go to the **Special Effects** tab. There are two ways to add effects:
 
-## Setting Up an Effect
+- [Effects packs](#effects-packs) - Sets of effects that go together. This is the fastest way to start.
+- [My special effects](#my-special-effects) - Your own list, where you select each die, result and effect.
 
-Open the **3D Dice Settings** dialog and go to the **Special Effects** tab.
+You can use both. When multiple effects match the same die, they are all played.
 
-![Special Effects tab](../../../assets/special-effects-tab.webp)
+![Special Effects tab, with an effects pack and a list of special effects](../../../assets/special-effects-tab.webp)
 
-Each SFX row has a **trigger condition** (which dice and results to match) and an **effect** (what happens). Click **+** to add a new row. The gear icon opens per-effect options when available.
+The **Show other players' special effects** checkbox controls whether SFX from other players, and the special effects of their dice materials, play on your screen.
 
-The **Show other players' special effects** checkbox controls whether SFX from other players play on your screen.
+With Foundry's **Photosensitivity Mode** on, animations, confetti and effects added by modules don't play on your screen. Sounds and macros still play.
 
-Your game system or a dice module may add default rows. Edit or delete them like any other row.
+## Effects Packs
 
-## Basic Triggers
+Click **Add a pack** and pick one, then click **Save**. You can add more than one pack.
 
-By default, each SFX row uses Basic mode: pick a dice type and one or more results from dropdown menus.
+![The list of effects packs](../../../assets/special-effects-packs.webp)
 
-The result dropdown includes numeric face values and modifier-based triggers:
+Click a pack to customize it:
+
+- Uncheck an effect to disable it.
+- Click the dice of an effect to select the dice types and the [roles](/foundryvtt-dice-so-nice/guide/preferences/#dice-roles) it plays on.
+- **Options** - Mute the sounds of the pack. The GM can also enable the pack for all players.
+- **Try** - Roll some dice with this pack only.
+- **Reset** - Remove your changes.
+
+Game systems and modules can add their own packs, and some of them are enabled by default. Remove the ones you don't want.
+
+Some dice materials also have their own special effects. When your dice use one, it is displayed below the packs. Click it to open the settings of the material, where you can disable its effects.
+
+## My Special Effects
+
+Click **+** to add an effect, or click an existing one to change it.
+
+- **Dice** - The dice types that can trigger the effect. You can limit it to some [dice roles](/foundryvtt-dice-so-nice/guide/preferences/#dice-roles), like a damage type or a special die of your game system. Some systems and modules also add their own triggers, for example on the total of a specific roll.
+- **On result** - The results that trigger the effect.
+- **When** - [When the effect is played](#moments). Most effects are made for a specific moment, so you can only select it for a custom sound or a macro.
+- **Special effect** - The effect to play.
+
+![The list of special effects](../../../assets/special-effects-list.webp)
+
+**Options** opens the settings of the effect, like the file of a custom sound. This is also where the GM can enable the effect for all players.
+
+**Try** rolls a die with the effect, so you can see it before you save.
+
+Your game system or a dice module may add default effects to your list. Edit or delete them like any other.
+
+### Results
+
+**Any result** matches every result. **Highest face** and **Lowest face** work with any dice type: 20 on a d20, 6 on a d6. To pick specific faces, select only one dice type.
+
+You can also use the modifiers of the roll:
 
 | Trigger | Matches |
 |---------|---------|
@@ -36,13 +70,20 @@ The result dropdown includes numeric face values and modifier-based triggers:
 | **Exploded** | Dice that triggered an explosion |
 | **Rerolled** | Dice that were rerolled |
 
-Selecting multiple values works as OR: the effect triggers if any of the selected conditions match. Use Advanced mode if you need to combine conditions.
+Selecting multiple values works as OR: the effect triggers if any of the selected conditions match. Use a [formula](#advanced-triggers-formulas) if you need to combine conditions.
+
+### Moments
+
+- **On throw** - As soon as the die appears, while it rolls.
+- **On hit** - Each time the die hits another die, the table, the edge of the roll area or an object a module put on the tabletop.
+- **On landing** - When the die finishes rolling.
+- **On disappear** - When the dice are hidden after the roll.
+
+On a big roll, the dice hit things many times, so pick a short sound for **On hit**.
 
 ## Advanced Triggers (Formulas)
 
-Click the toggle button on any SFX row to switch to Advanced mode. This replaces the dropdowns with a formula input.
-
-If the formula is invalid, a red error icon appears inside the input - hover over it for details.
+Click **Use a formula** to replace **Dice** and **On result** with a formula. If the formula is invalid, a red error icon appears inside the input. Hover over it for details.
 
 ### Per-die Matching
 
@@ -173,6 +214,8 @@ Executes a Foundry macro when the trigger fires. The macro receives a context ob
 | `dsnDie` | The triggering die (`type`, `result`, `options`) |
 | `dicemesh` | The Three.js mesh of the triggering die |
 | `playSFX(sfxId)` | Trigger another visual effect on the same die |
+| `moment` | When the effect plays: `"throw"` (**On throw**), `"collide"` (**On hit**), `"result"` (**On landing**) or `"disappear"` (**On disappear**) |
+| `hit` | For **On hit**: what the die hit (`kind` is `"dice"`, `"table"`, `"wall"` or `"object"`, `other` is the other die or the object a module put on the tabletop), the contact point (`position`) and how hard the hit was (`strength`, from 0 to 1) |
 
 #### Example: Critical Hit Celebration
 
@@ -220,56 +263,11 @@ if (pos) {
 
 #### playSFX IDs
 
-`PlayAnimationBright`, `PlayAnimationDark`, `PlayAnimationOutline`, `PlayAnimationImpact`, `PlayAnimationThormund`, `PlayAnimationParticleSpiral`, `PlayAnimationParticleSparkles`, `PlayAnimationParticleVortex`, `PlayConfettiStrength1`, `PlayConfettiStrength2`, `PlayConfettiStrength3`, `PlaySoundEpicWin`, `PlaySoundEpicFail`.
+`playSFX` takes the ID of a special effect, like `PlayAnimationBright` for *White Glow*. To list all the IDs available in your world, including the ones added by modules, type `game.dice3d.getSFXModes()` in the console (F12).
 
-### Animations
+### Custom Sound
 
-| Effect | Description |
-|--------|-------------|
-| **Bright** | A flash of bright light radiating from the die |
-| **Dark** | A dark aura emanating from the die |
-| **Impact** | A shockwave ripple expanding from the die |
-| **Outline** | A glowing outline effect around the die |
-| **Sparkles** | Sparkles of light radiating from the die |
-| **Spiral** | A spinning spiral pattern around the die |
-| **Vortex** | A swirling vortex of particles |
-| **Thormund** | A custom character animation |
-
-<details>
-<summary>Animation previews</summary>
-
-**Bright**
-![Bright effect](../../../assets/wiki/bright.gif)
-
-**Impact**
-![Impact effect](../../../assets/wiki/impact.gif)
-
-**Dark**
-![Dark effect](../../../assets/wiki/dark.gif)
-
-**Sparkles**
-![Sparkles effect](../../../assets/wiki/sparkles.gif)
-
-**Spiral**
-![Spiral effect](../../../assets/wiki/spiral.gif)
-
-**Vortex**
-![Vortex effect](../../../assets/wiki/vortex.gif)
-
-**Thormund**
-<video controls width="320">
-  <source src="/foundryvtt-dice-so-nice/wiki/thormund.mp4" type="video/mp4">
-</video>
-
-</details>
-
-### Sounds
-
-| Effect | Description |
-|--------|-------------|
-| **Epic Win** | Built-in victory sound |
-| **Epic Fail** | Built-in failure sound |
-| **Custom** | A custom audio file or Foundry playlist (random track each trigger) |
+**Sound: Custom file** plays an audio file or a Foundry playlist (random track each trigger).
 
 ### Confetti
 

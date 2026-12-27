@@ -6,7 +6,7 @@ description: Register a DiceSystem, give dice roles a default look, limit it to 
 Register systems from the [`diceSoNiceReady` hook](/foundryvtt-dice-so-nice/api/hooks/). The faces of each die type are added to a system with [DicePresets](/foundryvtt-dice-so-nice/api/customization/#adding-a-custom-dicepreset-dice-faces).
 
 ## Adding a custom model system (aka dice face preset)
-A system (or "Dice Presets" for players) allows you to store a list of custom dice model and customize it with settings, animations or custom shaders.
+A system (or "Dice Pack" for players) allows you to store a list of custom dice model and customize it with settings, animations or custom shaders.
 ```javascript
 import { DiceSystem } from '../dice-so-nice/api.js';
 /**
@@ -61,7 +61,7 @@ Hooks.once('diceSoNiceReady', (dice3d) => {
 });
 ```
 
-The second argument is optional. Its `global` slot and die type slots (`d4`, `d20`...) accept `colorset`, `texture`, `material`, `font`, `labelColor`, `diceColor`, `outlineColor`, `edgeColor` and `systemSettings`. Every slot you give uses your system.
+The second argument is optional. Its `global` slot and die type slots (`d4`, `d20`...) accept `colorset`, `texture`, `material`, `materialSettings`, `font`, `labelInk`, `labelInkSettings`, `labelColor`, `diceColor`, `outlineColor`, `outlineWidth`, `edgeColor`, `textureRelief`, `labelRelief` and `systemSettings`. `textureRelief` and `labelRelief` are `false` for a flat texture or flat numbers. Every slot you give uses your system.
 
 :::note
 When two packages set the same field of the same role, the last one wins.
@@ -73,7 +73,7 @@ The `basic` look is only a starting point: players who already saved their dice 
 
 To set a role's look without a system of your own, like a colorset from a theme module, use [`addRole`](/foundryvtt-dice-so-nice/api/roles/#registering-a-role): `dice3d.addRole({ id: 'basic', defaults: { global: { colorset: 'my-colorful-theme' } } }, { package: 'my-module' })`.
 
-To also give new players a special effect, see [Default special effects](/foundryvtt-dice-so-nice/api/sfx/#default-special-effects).
+To also give players special effects, see [Adding a pack of special effects](/foundryvtt-dice-so-nice/api/sfx/#adding-a-pack-of-special-effects).
 
 ## Limiting a system to some roles
 
@@ -101,6 +101,78 @@ Hooks.once('diceSoNiceReady', (dice3d) => {
 ```
 
 These lists only change what players can pick.
+
+## Animated shaders and impact sounds
+
+If the [shaders](/foundryvtt-dice-so-nice/api/shaders/#uniforms) of your system are animated, call `setAnimated()`. Without it, Dice So Nice stops rendering when the dice are at rest and your animation freezes.
+
+You can also change the sounds of your dice with `setImpactSounds(id)`. The id is the one of a [set of impact sounds](/foundryvtt-dice-so-nice/api/sounds-surfaces-environments/#impact-sounds), either a default one or one you registered.
+
+```javascript
+import { DiceSystem } from '../dice-so-nice/api.js';
+
+Hooks.once('diceSoNiceReady', (dice3d) => {
+    const pack = new DiceSystem('my-dice', 'My Dice', 'default', 'My Dice Pack');
+    pack.setAnimated();
+    // use the default metal sounds
+    pack.setImpactSounds('metal');
+    dice3d.addSystem(pack);
+    // then add the presets of the system with dice3d.addDicePreset
+});
+```
+
+## The mesh of your dice
+
+Each dice shape (d6, d20...) has several meshes. Choose the one your dice are drawn on with `setMesh(name)`:
+
+- `legacy`: the original mesh of each shape in Dice So Nice until v6.5.0. Default.
+- `chamfered`: same shape as legacy, but better memory management and with edge blending. Recommended over legacy.
+- `rounded`: rounded edges and corners.
+
+```javascript
+pack.setMesh('rounded');
+```
+
+## A picture for the Dice Pack list
+
+Players pick your system in the Dice Pack list of their dice settings. Give it a picture with `setPicture(path)`: players see your dice there at once, even before your 3D models are loaded.
+
+```javascript
+import { DiceSystem } from '../dice-so-nice/api.js';
+
+Hooks.once('diceSoNiceReady', (dice3d) => {
+    const pack = new DiceSystem('my-dice', 'My Dice', 'default', 'My Dice Pack');
+    pack.setPicture('modules/my-dice/images/picture.webp');
+    dice3d.addSystem(pack);
+    // then add the presets of the system with dice3d.addDicePreset
+});
+```
+
+To make the picture, type `game.dice3d.downloadPackPictures('my-dice')` in the console of a world with your pack: it downloads `my-dice.zip`, with `picture.webp` and a picture of each die of your pack, 128 px with a transparent background.
+
+## Effects that come with your dice
+
+A look can bring its own effects, like its own effect on a natural 20. Ship it as a dice system: the system [listens to the events](/foundryvtt-dice-so-nice/api/events/#the-dice-of-your-dice-system) of its own dice and starts what you want. Players get the effect when they pick your dice, without adding a special effect line. It plays on every screen that shows these dice, whatever the special effects settings of the player.
+
+In this example, a natural 20 on one of your d20 shakes the dice, with the CSS of [Shaking the dice](/foundryvtt-dice-so-nice/api/sfx/#shaking-the-dice), and plays a sound:
+
+```javascript
+import { DiceSystem } from '../dice-so-nice/api.js';
+
+Hooks.once('diceSoNiceReady', (dice3d) => {
+    const pack = new DiceSystem('my-dice', 'My Dice', 'default', 'My Dice Pack');
+    dice3d.addSystem(pack);
+    // then add the presets of the system with dice3d.addDicePreset
+
+    pack.on(DiceSystem.DICE_EVENT_TYPE.RESULT, ({ type, result }) => {
+        if (type !== 'd20' || result !== 20) return;
+        const layer = game.dice3d.canvas;
+        layer.classList.add('my-module-shake');
+        layer.addEventListener('animationend', () => layer.classList.remove('my-module-shake'), { once: true });
+        foundry.audio.AudioHelper.play({ src: 'modules/my-module/sounds/crit.ogg' });
+    });
+});
+```
 
 ## Preloading Presets
 

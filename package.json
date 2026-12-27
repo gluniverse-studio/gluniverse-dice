@@ -1,15 +1,14 @@
 {
   "name": "gluniverse-dice",
   "type": "module",
-  "version": "6.4.5-glu.9",
+  "version": "7.0.1-glu.1",
   "description": "GLUniverse Dice: a modified version of Dice So Nice! (3D dice for Foundry VTT).",
   "main": "index.js",
   "scripts": {
     "build": "rollup -c",
     "build:prod": "NODE_ENV=production rollup -c",
     "watch": "rollup -c -w",
-    "test": "node --test tests/*.test.mjs",
-    "bench": "node tools/physics-bench/bench.mjs"
+    "test": "node --test tests/*.test.mjs"
   },
   "repository": {
     "type": "git",
@@ -22,20 +21,20 @@
   },
   "homepage": "https://github.com/gluniverse-studio/gluniverse-dice#readme",
   "dependencies": {
-    "@dimforge/rapier3d-compat": "0.21.0",
     "@rollup/plugin-commonjs": "^28.0.6",
     "@rollup/plugin-node-resolve": "^16.0.1",
     "@rollup/plugin-replace": "6.0.2",
     "@rollup/plugin-terser": "^1.0.0",
     "cannon-es": "github:JiDW/cannon-es#master",
     "cannon-es-debugger": "^1.0.0",
+    "dice-so-nice-quarks": "github:JiDW/dice-so-nice-quarks#v0.18.0-dsn.1",
     "rollup": "^4.47.1",
     "rollup-plugin-copy": "^3.5.0",
     "rollup-plugin-delete": "^3.0.1",
     "rollup-plugin-web-worker-loader": "github:JiDW/rollup-plugin-web-worker-loader#master",
     "slim-select": "^3.4.3",
     "stats-gl": "^3.6.0",
-    "three": "^0.184.0",
+    "three": "^0.188.0",
     "webworker-promise": "^0.5.1"
   }
 }
