@@ -136,6 +136,13 @@ test('the throws of a batch start one after the other and keep their own tumble'
     assert.deepEqual(at(late, 5), at(track, 0));
 });
 
+test('two throws of the same dice in one message do not fall on each other', async () => {
+    const a = await board();
+    const made = await a.roll([roll('twice:0', ['d6', 3]), roll('twice:0', ['d6', 3])]);
+    const [first, second] = quaternionsOf(made);
+    assert.notDeepEqual([...first.slice(0, 4)], [...second.slice(15 * 4, 15 * 4 + 4)]);
+});
+
 test('a die lying where the shared tumble goes sends the throw to the local physics', async () => {
     const a = await board();
     const first = await a.roll([roll('same:0', ['d20', 20])]);

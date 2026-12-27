@@ -49,7 +49,7 @@ function seedOf(group) {
 }
 
 /** The preset and the start on the reference table of each die of a throw, or null when a die has no preset. */
-export function sharedVectors(throwEngine, group) {
+export function sharedVectors(throwEngine, group, seed = seedOf(group)) {
     const presets = group.dice.map(die => throwEngine.dicefactory.resolvePreset(die.type, die.resolvedAppearance));
     if (presets.some(preset => !preset)) return null;
     const engine = Object.create(throwEngine, {
@@ -60,7 +60,7 @@ export function sharedVectors(throwEngine, group) {
     const copy = { dice: group.dice.map(({ type, role }, i) => ({ type, role, preset: presets[i] })) };
     //Dice So Nice's own throw, drawn from the seed: nothing in it is asynchronous, so nobody else draws these numbers
     const random = Math.random;
-    Math.random = seededRandom(seedOf(group));
+    Math.random = seededRandom(seed);
     try {
         engine._vectors(copy, group.resolvedLaunch, die => die.preset);
     } finally {
@@ -102,9 +102,13 @@ function sharedRequest(throwEngine, throws, args) {
     const placement = sharedPlacement(scene._areaOutline(), throwEngine.dicefactory.baseScale, !scene.areaOutline);
     if (!placement) return null;
     const meshes = new Map(throwEngine.diceList.map(mesh => [mesh.notation, mesh]));
-    const groups = [];
+    const groups = [], seeds = new Set();
     for (const group of throws) {
-        const shared = sharedVectors(throwEngine, group);
+        //twice the same dice in one message: they are always thrown together, so their order is the same for everybody
+        let seed = seedOf(group);
+        while (seeds.has(seed)) seed += "+";
+        seeds.add(seed);
+        const shared = sharedVectors(throwEngine, group, seed);
         if (!shared) return null;
         const specs = [];
         let offset = 0;
