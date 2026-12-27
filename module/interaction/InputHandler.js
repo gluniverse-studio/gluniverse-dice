@@ -5,7 +5,7 @@ import {
 	Vector2,
 	Vector3
 } from 'three';
-import { LEGACY_TO_METERS, GRAB_LIFT_EPHEMERAL, GRAB_LIFT_PERSISTENT } from '../engine/SceneConstants.js';
+import { LEGACY_TO_METERS, GRAB_LIFT_EPHEMERAL, GRAB_LIFT_PERSISTENT, THROW_LOFT_Y } from '../engine/SceneConstants.js';
 
 //drag planes at each lift height (avoids per-frame allocations)
 const DRAG_PLANE_PERSISTENT = new Plane(new Vector3(0, 1, 0), -GRAB_LIFT_PERSISTENT);
@@ -18,7 +18,6 @@ const REMOTE_SNAP_THRESHOLD = 0.1 * LEGACY_TO_METERS;
 
 const THROW_VELOCITY_THRESHOLD = 800 * LEGACY_TO_METERS;
 const MIN_THROW_VELOCITY = 1200 * LEGACY_TO_METERS;
-const THROW_LOFT_Y = 2333 * LEGACY_TO_METERS;
 
 export class InputHandler {
 
@@ -46,10 +45,12 @@ export class InputHandler {
 			shakeCount: 0,
 			spinAccum: 0,
 			//tentative grab armed by Ctrl+pointerdown, promoted to drag past threshold
-			pendingGrab: null
+			pendingGrab: null,
+			objectDown: false
 		};
 
 		this.hoveredDie = null;
+		this.hoveredObject = null;
 
 		//reusable scratch objects for pre-roll rotation (avoid per-frame allocations)
 		this._preRollEuler = new Euler(0, 0, 0, 'XYZ');
@@ -62,6 +63,8 @@ export class InputHandler {
 		this.onPersistentEvent = null;
 		this.onSelectionChanged = null;
 		this.onDiceClicked = null;
+		this.onObjectClicked = null;
+		this.pickObject = null;
 	}
 
 	clearPendingThrowDice() {
@@ -111,7 +114,14 @@ export class InputHandler {
 		if ((this._isVisible && !anyReplayActive && !this.mouse.constraintDown) || canInteractPersistent) {
 			this.diceScene.raycaster.setFromCamera(this.mouse.pos, this.diceScene.camera);
 			const intersects = this.diceScene.raycaster.intersectObjects([...this.throwEngine.diceList, ...this.throwEngine.deadDiceList, ...persistentDiceList], true);
-			if (intersects.length) {
+			const picked = this.pickObject?.(this.diceScene.raycaster);
+			//the raycaster also hits the persistent dice hidden by the persistent dice view
+			const visibleDie = picked && intersects.find(hit => this.findRootObject(hit.object)?.parent?.visible !== false);
+			if (picked && !(visibleDie?.distance < picked.distance)) {
+				this.hoveredObject = picked;
+				this.hoveredDie = null;
+			}
+			else if (intersects.length) {
 				this.hoveredDie = intersects[0];
 			}
 			else
@@ -170,6 +180,7 @@ export class InputHandler {
 						const target = off
 							? { x: pos.x + off.x, y: pos.y, z: pos.z + off.z }
 							: { x: pos.x, y: pos.y, z: pos.z };
+						if (this.diceScene.areaOutline) Object.assign(target, this.diceScene.clampDie(d, target.x, target.z));
 						positions[d.id] = target;
 						//direct mesh write only during replay when playStep is suppressed
 						if (d.parent && this.throwEngine.rolling) d.parent.position.set(target.x, target.y, target.z);
@@ -188,7 +199,7 @@ export class InputHandler {
 								const cz = container ? container.position.z : positions[d.id].z;
 								movePositions.push({
 									persistentId: d.userData.persistentId,
-									...this.toPositionPct(cx, cz)
+									...this.diceScene.worldToArea(cx, cz)
 								});
 							}
 							this.onPersistentEvent("move", {
@@ -198,7 +209,9 @@ export class InputHandler {
 					}
 				} else {
 					//ephemeral die - single constraint
-					await this.physicsWorker.exec("updateConstraint", { positions: { [this.mouse.constrainedEphemeralId]: pos } });
+					const held = this.mouse.constrainedEphemeral;
+					const target = this.diceScene.areaOutline ? { ...this.diceScene.clampDie(held, pos.x, pos.z), y: pos.y } : pos;
+					await this.physicsWorker.exec("updateConstraint", { positions: { [held.id]: target } });
 				}
 
 				//ring buffer for velocity calculation (time-gated to ~25Hz
@@ -267,8 +280,20 @@ export class InputHandler {
 	async onMouseDown(event, ndc) {
 		this.mouse.pos.x = ndc.x;
 		this.mouse.pos.y = ndc.y;
+		//the release of a press on an object is lost when a throw starts before it
+		this.mouse.objectDown = false;
 		this.hoveredDie = null;
+		this.hoveredObject = null;
 		this.findHoveredDie();
+
+		//the right and middle buttons go to the game canvas: a right drag that starts over the object pans the scene
+		if (this.hoveredObject && event.button === 0) {
+			event.stopPropagation();
+			event.preventDefault();
+			this.mouse.objectDown = true;
+			this.onObjectClicked?.(this.hoveredObject.object, this.hoveredObject.point);
+			return true;
+		}
 
 		let entity = this.hoveredDie;
 		if (!entity) {
@@ -332,7 +357,7 @@ export class InputHandler {
 					//ephemeral die pickup
 					await this.physicsWorker.exec("addConstraint", { id: root.id, pos });
 					this.mouse.constraint = true;
-					this.mouse.constrainedEphemeralId = root.id;
+					this.mouse.constrainedEphemeral = root;
 				}
 
 				if (this.onDiceClicked) this.onDiceClicked(root, pos);
@@ -350,6 +375,11 @@ export class InputHandler {
 	}
 
 	async onMouseUp(event) {
+		if (this.mouse.objectDown) {
+			this.mouse.objectDown = false;
+			return true;
+		}
+
 		//tentative grab that never promoted - commit selection toggle on release
 		if (this.mouse.pendingGrab && !this.mouse.constraintDown) {
 			const pending = this.mouse.pendingGrab;
@@ -361,6 +391,7 @@ export class InputHandler {
 		if (this.mouse.constraintDown) {
 			this.mouse.constraintDown = false;
 			this.mouse.constraint = false;
+			this.mouse.constrainedEphemeral = null;
 
 			//snapshot before awaiting to prevent concurrent mousedown from overwriting state
 			const heldDice = this.mouse.heldPersistentDice.slice();
@@ -518,6 +549,7 @@ export class InputHandler {
 
 		const anchorPos = { x: cursorDesk.x, y: cursorDesk.y, z: cursorDesk.z };
 
+		this.persistentDiceManager.matchHandHits();
 		const grabTime = Date.now();
 		for (const die of heldDice) {
 			//offset from cursor so the group keeps its spatial arrangement
@@ -616,21 +648,6 @@ export class InputHandler {
 		}
 
 		return { x: vx, y: THROW_LOFT_Y, z: vz };
-	}
-
-	//world (x, z) → normalized [0,1] percentage
-	toPositionPct(worldX, worldZ) {
-		return {
-			x: (worldX / this.diceScene.display.innerWidth) + 0.5,
-			y: -(worldZ / this.diceScene.display.innerHeight) + 0.5
-		};
-	}
-
-	fromPositionPct(pct) {
-		return {
-			x: (pct.x - 0.5) * this.diceScene.display.innerWidth,
-			z: -(pct.y - 0.5) * this.diceScene.display.innerHeight
-		};
 	}
 
 	//visibility flag read from DiceBox (set by DiceBox after construction)

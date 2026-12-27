@@ -1,7 +1,7 @@
 {
   "name": "foundryvtt-dice-so-nice",
   "type": "module",
-  "version": "6.4.6",
+  "version": "7.0.0",
   "description": "Adds the ability to show a nice 3D dice simulation when a roll is made.",
   "main": "index.js",
   "scripts": {
@@ -23,13 +23,14 @@
     "@rollup/plugin-terser": "^1.0.0",
     "cannon-es": "github:JiDW/cannon-es#master",
     "cannon-es-debugger": "^1.0.0",
+    "dice-so-nice-quarks": "github:JiDW/dice-so-nice-quarks#v0.18.0-dsn.1",
     "rollup": "^4.47.1",
     "rollup-plugin-copy": "^3.5.0",
     "rollup-plugin-delete": "^3.0.1",
     "rollup-plugin-web-worker-loader": "github:JiDW/rollup-plugin-web-worker-loader#master",
     "slim-select": "^3.4.3",
     "stats-gl": "^3.6.0",
-    "three": "^0.184.0",
+    "three": "^0.188.0",
     "webworker-promise": "^0.5.1"
   }
 }

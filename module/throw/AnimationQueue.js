@@ -21,18 +21,37 @@ export class AnimationQueue {
 
     attach(box) {
         this.box = box;
+        box.animationQueue = this;
     }
 
     get length() {
         return this.queue.length;
     }
 
+    get arriving() {
+        return !this.nextAnimation._isProcessing && this.nextAnimation._items.length > 0;
+    }
+
     idle() {
         return this._currentAnimation;
     }
 
+    async settled() {
+        while (true) {
+            const animation = this._currentAnimation;
+            await animation;
+            await new Promise(resolve => setTimeout(resolve, this.nextAnimation._items.length ? 50 : 0));
+            if (animation === this._currentAnimation && !this.nextAnimation._items.length) return;
+        }
+    }
+
+    hold(promise) {
+        this._currentAnimation = this._currentAnimation.then(() => promise);
+    }
+
     enqueue(notation, dsnConfig) {
         notation.dsnConfig = dsnConfig;
+        this.box?.prepareLooks(notation);
         return new Promise((resolve, reject) => {
             this.nextAnimation.addItem({
                 params: notation,
@@ -94,6 +113,14 @@ export class AnimationQueue {
         if (binds.length) this.pendingThrows?.noteBindsLanded(binds);
     }
 
+    static batchDelay() {
+        return game.settings.get("dice-so-nice", "enabledSimultaneousRolls") ? 400 : 0;
+    }
+
+    applyTiming() {
+        this.nextAnimation.delay = AnimationQueue.batchDelay();
+    }
+
     //each animation in the queue is executed one at a time in sequence
     async _processQueue() {
         if (this.queue.length === 0) return;
@@ -107,9 +134,7 @@ export class AnimationQueue {
     }
 
     async _nextAnimationHandler() {
-        const timing = game.settings.get("dice-so-nice", "enabledSimultaneousRolls") ? 400 : 0;
-
-        this.nextAnimation = new Accumulator(timing, async (items) => {
+        this.nextAnimation = new Accumulator(AnimationQueue.batchDelay(), async (items) => {
             const overloaded = this.queue.length >= 10;
             if (!this.isEnabled() || (overloaded && !items.some(i => i.type === "persistent"))) {
                 this._settleDroppedBinds(items);
@@ -133,25 +158,33 @@ export class AnimationQueue {
             if (persistentItems.length > 0) {
                 const allHeldDice = [];
                 const mergedForcedByMesh = new Map();
-                let roll = null, primaries = null, sfxList = [], queuedAt = Infinity;
+                let roll = null, primaries = null, sfxList = null, quietDice = null, queuedAt = Infinity;
+                const decisions = [];
                 for (const item of persistentItems) {
                     const p = item.params;
+                    if (p.decide) decisions.push(p.decide);
                     allHeldDice.push(...p.heldDice);
                     for (const [mesh, val] of p.forcedByMesh) {
                         mergedForcedByMesh.set(mesh, val);
                     }
                     if (!roll && p.roll) { roll = p.roll; primaries = p.primaries; }
-                    if (p.sfxList) sfxList.push(...p.sfxList);
+                    //an empty list from a remote throw stays empty: the local lines are only for local throws
+                    if (p.sfxList) (sfxList ??= []).push(...p.sfxList);
+                    if (p.quiet) for (const dicemesh of p.heldDice) (quietDice ??= new Set()).add(dicemesh);
                     if (p.queuedAt) queuedAt = Math.min(queuedAt, p.queuedAt);
                 }
                 mergedPersistentData = {
                     heldDice: allHeldDice,
-                    velocity: persistentItems[0].params.velocity,
+                    launches: persistentItems.map(item => ({ heldDice: item.params.heldDice, launch: item.params.launch })),
                     forcedByMesh: mergedForcedByMesh,
                     roll,
                     primaries,
-                    sfxList: sfxList.length > 0 ? sfxList : undefined,
+                    sfxList: sfxList ?? undefined,
+                    quietDice: quietDice ?? undefined,
                     queuedAt: Number.isFinite(queuedAt) ? queuedAt : Date.now()
+                };
+                if (decisions.length) mergedPersistentData.decide = async record => {
+                    for (const decide of decisions) await decide(record, mergedForcedByMesh);
                 };
             }
 
@@ -169,6 +202,7 @@ export class AnimationQueue {
                 remainingAnimations--;
                 if (remainingAnimations === 0) {
                     items.forEach(item => item.resolve(true));
+                    if (ephemeralItems.some(item => item.params.messageId)) this.canvasVisibility.keepFor(DsnSettings.chatMessageDelay());
                     this.canvasVisibility.hide();
                 }
             };

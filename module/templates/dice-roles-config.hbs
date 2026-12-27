@@ -75,9 +75,11 @@
                             <button type="button" data-action="editRow" data-key="{{row.key}}" data-tooltip="{{localize 'DICESONICE.DiceRolesSettings'}}" aria-label="{{localize 'DICESONICE.DiceRolesSettings'}}">
                                 <i class="fa-solid fa-gear"></i>
                             </button>
+                            {{#unless @root.appearanceHidden}}
                             <button type="button" data-action="editAppearance" data-key="{{row.key}}" data-role="{{row.id}}" data-tooltip="{{localize 'DICESONICE.DiceRolesAppearance'}}" aria-label="{{localize 'DICESONICE.DiceRolesAppearance'}}" {{#if row.appearanceDisabled}}disabled{{/if}}>
                                 <i class="fa-solid fa-palette"></i>
                             </button>
+                            {{/unless}}
                             <button type="button" data-action="resetRow" data-key="{{row.key}}" data-tooltip="{{localize 'DICESONICE.DiceRolesReset'}}" aria-label="{{localize 'DICESONICE.DiceRolesReset'}}" {{#if row.resetDisabled}}disabled{{/if}}>
                                 <i class="fa-solid fa-rotate-left"></i>
                             </button>

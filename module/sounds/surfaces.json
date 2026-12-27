@@ -4,153 +4,233 @@
   ],
   "spritemap": {
     "surface_felt1": {
-      "start": 0,
-      "end": 0.37498866213151927,
+      "start": 0.0,
+      "end": 0.37499,
       "loop": false
     },
     "surface_felt2": {
-      "start": 2,
-      "end": 2.3749886621315195,
+      "start": 0.52499,
+      "end": 0.89998,
       "loop": false
     },
     "surface_felt3": {
-      "start": 4,
-      "end": 4.3749886621315195,
+      "start": 1.04998,
+      "end": 1.42497,
       "loop": false
     },
     "surface_felt4": {
-      "start": 6,
-      "end": 6.3749886621315195,
+      "start": 1.57497,
+      "end": 1.94995,
       "loop": false
     },
     "surface_felt5": {
-      "start": 8,
-      "end": 8.37498866213152,
+      "start": 2.09995,
+      "end": 2.47494,
       "loop": false
     },
     "surface_felt6": {
-      "start": 10,
-      "end": 10.37498866213152,
-      "loop": false
-    },
-    "surface_felt7": {
-      "start": 12,
-      "end": 12.37498866213152,
+      "start": 2.62494,
+      "end": 2.99993,
       "loop": false
     },
     "surface_metal1": {
-      "start": 14,
-      "end": 14.37498866213152,
+      "start": 3.14993,
+      "end": 3.34395,
       "loop": false
     },
     "surface_metal2": {
-      "start": 16,
-      "end": 16.374988662131518,
+      "start": 3.49395,
+      "end": 3.70395,
       "loop": false
     },
     "surface_metal3": {
-      "start": 18,
-      "end": 18.374988662131518,
+      "start": 3.85395,
+      "end": 4.12497,
       "loop": false
     },
     "surface_metal4": {
-      "start": 20,
-      "end": 20.374988662131518,
+      "start": 4.27497,
+      "end": 4.47698,
       "loop": false
     },
     "surface_metal5": {
-      "start": 22,
-      "end": 22.374988662131518,
+      "start": 4.62698,
+      "end": 4.84599,
       "loop": false
     },
     "surface_metal6": {
-      "start": 24,
-      "end": 24.374988662131518,
+      "start": 4.99599,
+      "end": 5.21399,
       "loop": false
     },
     "surface_metal7": {
-      "start": 26,
-      "end": 26.374988662131518,
+      "start": 5.36399,
+      "end": 5.57701,
       "loop": false
     },
     "surface_metal8": {
-      "start": 28,
-      "end": 28.374988662131518,
+      "start": 5.72701,
+      "end": 5.94002,
       "loop": false
     },
     "surface_metal9": {
-      "start": 30,
-      "end": 30.374988662131518,
+      "start": 6.09002,
+      "end": 6.30104,
+      "loop": false
+    },
+    "surface_metal10": {
+      "start": 6.45104,
+      "end": 6.68306,
+      "loop": false
+    },
+    "surface_metal11": {
+      "start": 6.83306,
+      "end": 7.04007,
+      "loop": false
+    },
+    "surface_metal12": {
+      "start": 7.19007,
+      "end": 7.39605,
+      "loop": false
+    },
+    "surface_metal13": {
+      "start": 7.54605,
+      "end": 7.74306,
+      "loop": false
+    },
+    "surface_metal14": {
+      "start": 7.89306,
+      "end": 8.09807,
+      "loop": false
+    },
+    "surface_metal15": {
+      "start": 8.24807,
+      "end": 8.44807,
+      "loop": false
+    },
+    "surface_metal16": {
+      "start": 8.59807,
+      "end": 8.82109,
+      "loop": false
+    },
+    "surface_metal17": {
+      "start": 8.97109,
+      "end": 9.2581,
+      "loop": false
+    },
+    "surface_metal18": {
+      "start": 9.4081,
+      "end": 9.61912,
+      "loop": false
+    },
+    "surface_metal19": {
+      "start": 9.76912,
+      "end": 9.99413,
+      "loop": false
+    },
+    "surface_marble1": {
+      "start": 10.14413,
+      "end": 10.2612,
+      "loop": false
+    },
+    "surface_marble2": {
+      "start": 10.4112,
+      "end": 10.51918,
+      "loop": false
+    },
+    "surface_marble3": {
+      "start": 10.66918,
+      "end": 10.87553,
+      "loop": false
+    },
+    "surface_marble4": {
+      "start": 11.02553,
+      "end": 11.15755,
+      "loop": false
+    },
+    "surface_marble5": {
+      "start": 11.30755,
+      "end": 11.37912,
+      "loop": false
+    },
+    "surface_marble6": {
+      "start": 11.52912,
+      "end": 11.63014,
+      "loop": false
+    },
+    "surface_marble7": {
+      "start": 11.78014,
+      "end": 11.8595,
       "loop": false
     },
     "surface_wood_table1": {
-      "start": 32,
-      "end": 32.37498866213152,
+      "start": 12.0095,
+      "end": 12.38449,
       "loop": false
     },
     "surface_wood_table2": {
-      "start": 34,
-      "end": 34.37498866213152,
+      "start": 12.53449,
+      "end": 12.90948,
       "loop": false
     },
     "surface_wood_table3": {
-      "start": 36,
-      "end": 36.37498866213152,
+      "start": 13.05948,
+      "end": 13.43447,
       "loop": false
     },
     "surface_wood_table4": {
-      "start": 38,
-      "end": 38.37498866213152,
+      "start": 13.58447,
+      "end": 13.95946,
       "loop": false
     },
     "surface_wood_table5": {
-      "start": 40,
-      "end": 40.37498866213152,
+      "start": 14.10946,
+      "end": 14.48444,
       "loop": false
     },
     "surface_wood_table6": {
-      "start": 42,
-      "end": 42.37498866213152,
+      "start": 14.63444,
+      "end": 15.00943,
       "loop": false
     },
     "surface_wood_table7": {
-      "start": 44,
-      "end": 44.37498866213152,
+      "start": 15.15943,
+      "end": 15.53442,
       "loop": false
     },
     "surface_wood_tray1": {
-      "start": 46,
-      "end": 46.37498866213152,
+      "start": 15.68442,
+      "end": 16.05941,
       "loop": false
     },
     "surface_wood_tray2": {
-      "start": 48,
-      "end": 48.37498866213152,
+      "start": 16.20941,
+      "end": 16.5844,
       "loop": false
     },
     "surface_wood_tray3": {
-      "start": 50,
-      "end": 50.37498866213152,
+      "start": 16.7344,
+      "end": 17.10939,
       "loop": false
     },
     "surface_wood_tray4": {
-      "start": 52,
-      "end": 52.37498866213152,
+      "start": 17.25939,
+      "end": 17.63438,
       "loop": false
     },
     "surface_wood_tray5": {
-      "start": 54,
-      "end": 54.37498866213152,
+      "start": 17.78438,
+      "end": 18.15937,
       "loop": false
     },
     "surface_wood_tray6": {
-      "start": 56,
-      "end": 56.37498866213152,
+      "start": 18.30937,
+      "end": 18.68435,
       "loop": false
     },
     "surface_wood_tray7": {
-      "start": 58,
-      "end": 58.37498866213152,
+      "start": 18.83435,
+      "end": 19.20934,
       "loop": false
     }
   }

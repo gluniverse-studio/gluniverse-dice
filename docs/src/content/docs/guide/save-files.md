@@ -23,7 +23,9 @@ The Profiles & Data tab lets you manage your dice configuration. You can save mu
 
 These options are only available to the Game Master:
 
-- **Push my config to players** - Push your current dice configuration to every other player, including disconnected ones. You can choose which parts to push: basic dice appearance, special effects, and/or preferences & display settings. Role appearances are not pushed: set them world-wide from the [Dice Roles table](/foundryvtt-dice-so-nice/guide/preferences/#dice-roles-table-gm-only) instead.
+- **Push my config to players** - Push your current dice configuration to every other player, including disconnected ones. You can choose which parts to push: basic dice appearance, special effects, and/or preferences & display settings. Role appearances are not pushed: set them world-wide from the [Dice Roles table](/foundryvtt-dice-so-nice/guide/preferences/#dice-roles-table-gm-only) instead. Your dice board is not pushed either: set the [default board for players](/foundryvtt-dice-so-nice/guide/dice-board/) instead.
+
+To set the dice of one player, pick that player under **Players** in **Dice of**, at the top of the left column of the settings window. Only the Appearance tab stays: you set the appearance of their dice and of their roles, not their special effects or preferences. **Save** makes it that player's own appearance: their next roll shows it, on every screen. If you and the player both save their appearance, the last **Save** overrides the other.
 
 ## Reset
 

@@ -1,6 +1,7 @@
 import { DiceColors } from './DiceColors.js';
 import { AssetsLoader } from '../AssetsLoader.js';
 import { CustomDiceTerms } from './CustomDiceTerms.js';
+import { DiceLabelInk } from '../DiceLabelInk.js';
 
 /**
  * Manages CRUD on the user's custom dice library (stored in dice-so-nice/diceLibrary flag).
@@ -53,6 +54,7 @@ export class DiceLibrary {
 
     async add(dieData) {
         const die = foundry.utils.deepClone(dieData);
+        DiceLibrary.glowToInk(die);
         die.id = foundry.utils.randomID();
         die.createdAt = Date.now();
         die.updatedAt = Date.now();
@@ -65,6 +67,7 @@ export class DiceLibrary {
         const index = this._dice.findIndex(d => d.id === id);
         if (index === -1) return null;
         foundry.utils.mergeObject(this._dice[index], dieData);
+        DiceLibrary.glowToInk(this._dice[index]);
         this._dice[index].updatedAt = Date.now();
         await this.save();
         return this._dice[index];
@@ -115,6 +118,7 @@ export class DiceLibrary {
         let skipped = 0;
         for (const dieData of diceArray) {
             const die = foundry.utils.deepClone(dieData);
+            DiceLibrary.glowToInk(die);
             if (die.id && existingIds.has(die.id)) {
                 skipped++;
                 continue;
@@ -127,6 +131,37 @@ export class DiceLibrary {
         }
         if (imported > 0) await this.save();
         return { imported, skipped };
+    }
+
+    //derive material from texture (e.g. bronze => metal)
+    static materialOf(base) {
+        if (base?.material && base.material !== "auto") return base.material;
+        const texture = DiceColors.getTexture(base?.texture || "none");
+        return (Array.isArray(texture) ? texture[0] : texture)?.material || "plastic";
+    }
+
+    //the glow a face saved as a flag before 6.5 becomes its ink, and the face keeps the glow it had
+    static glowToInk(die) {
+        const base = die?.baseAppearance ?? {};
+        const dieGlows = !!base.emissive || !!DiceLabelInk.inks.get(base.labelInk)?.glow;
+        let changed = false;
+        for (const face of Object.values(die?.faces ?? {})) {
+            if (!face || typeof face !== "object" || !("emissive" in face)) continue;
+            //an ink this client does not have does not glow
+            const own = face.labelInk ? DiceLabelInk.inks.get(face.labelInk) ?? DiceLabelInk.inks.get("paint") : null;
+            const glowed = face.emissive === true;
+            //a face out of the glow keeps the numbers of its material
+            if (face.emissive !== null && glowed !== (own ? own.glow : dieGlows)) face.labelInk = glowed ? "glowing" : DiceColors.materialInk(DiceLibrary.materialOf(base));
+            delete face.emissive;
+            changed = true;
+        }
+        return changed;
+    }
+
+    static glowToInkAll(dice) {
+        let changed = false;
+        for (const die of Array.isArray(dice) ? dice : []) changed = DiceLibrary.glowToInk(die) || changed;
+        return changed;
     }
 
     //merge baseAppearance with per-face overrides, null = inherit from base
@@ -177,6 +212,7 @@ export class DiceLibrary {
         if (!DiceLibrary._assertGM()) return null;
         const dice = foundry.utils.deepClone(DiceLibrary.getWorldLibrary());
         const die = foundry.utils.deepClone(dieData);
+        DiceLibrary.glowToInk(die);
         const index = die.id ? dice.findIndex(d => d.id === die.id) : -1;
         die.updatedAt = Date.now();
         if (index === -1) {
@@ -217,29 +253,31 @@ export class DiceLibrary {
         return library.find(d => d.name.toLowerCase() === needle && d.dieType === dieType) || null;
     }
 
+    static collectDieAssets(die, urls, customTextures) {
+        if (die.baseAppearance?.texture?.startsWith("custom:")) {
+            const path = die.baseAppearance.texture.slice(7);
+            if (!customTextures.has(path)) {
+                customTextures.set(path, die.baseAppearance.textureComposite || "multiply");
+            }
+        }
+
+        if (!die.faces) return;
+        for (const faceData of Object.values(die.faces)) {
+            if (faceData?.labelImage) urls.add(faceData.labelImage);
+            if (faceData?.backgroundTexture?.startsWith("custom:")) {
+                const path = faceData.backgroundTexture.slice(7);
+                if (!customTextures.has(path)) {
+                    customTextures.set(path, faceData.backgroundTextureComposite || die.baseAppearance?.textureComposite || "multiply");
+                }
+            }
+        }
+    }
+
     //preload label images and custom textures for library dice in active appearances
     static async preloadAssets(userID = null, documentUuid = null) {
         const urls = new Set();
         const customTextures = new Map();
-        const collectFromDie = (die) => {
-            if (die.baseAppearance?.texture?.startsWith("custom:")) {
-                const path = die.baseAppearance.texture.slice(7);
-                if (!customTextures.has(path)) {
-                    customTextures.set(path, die.baseAppearance.textureComposite || "multiply");
-                }
-            }
-
-            if (!die.faces) return;
-            for (const faceData of Object.values(die.faces)) {
-                if (faceData?.labelImage) urls.add(faceData.labelImage);
-                if (faceData?.backgroundTexture?.startsWith("custom:")) {
-                    const path = faceData.backgroundTexture.slice(7);
-                    if (!customTextures.has(path)) {
-                        customTextures.set(path, faceData.backgroundTextureComposite || die.baseAppearance?.textureComposite || "multiply");
-                    }
-                }
-            }
-        };
+        const collectFromDie = (die) => DiceLibrary.collectDieAssets(die, urls, customTextures);
         const collectFromAppearance = (appearance, fallbackOwner = null) => {
             if (!appearance) return;
 
@@ -337,8 +375,8 @@ export class DiceLibrary {
     }
 
     //build optgroup data for the library die dropdown in DiceConfig
-    static buildLibraryDiceGroups(dieType, appearance, selectedOverride = null, { worldOnly = false } = {}) {
-        const myId = game.user.id;
+    static buildLibraryDiceGroups(dieType, appearance, selectedOverride = null, { worldOnly = false, user = game.user } = {}) {
+        const myId = user.id;
         const selectedId = selectedOverride ?? appearance?.libraryDieId ?? "";
         const selectedOwner = appearance?.libraryDieOwner ?? "";
         const selectedVal = (selectedOwner && selectedOwner !== myId) ? `${selectedOwner}:${selectedId}` : selectedId;
@@ -358,7 +396,8 @@ export class DiceLibrary {
         }
         if (worldOnly) return groups;
 
-        const myDice = game.dice3d.diceLibrary ? game.dice3d.diceLibrary.getAll().filter(d => d.dieType === dieType) : [];
+        const library = user === game.user ? game.dice3d.diceLibrary?.getAll() ?? [] : DiceLibrary.getLibraryForUser(user);
+        const myDice = library.filter(d => d.dieType === dieType);
         if (myDice.length > 0) {
             groups.push({
                 label: game.i18n.localize("DICESONICE.libraryMyDice"),

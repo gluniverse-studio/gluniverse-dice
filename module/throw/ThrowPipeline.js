@@ -93,6 +93,8 @@ export class ThrowPipeline {
         const ParentheticalTerm = foundry.dice.terms.ParentheticalTerm;
         const PoolTerm = foundry.dice.terms.PoolTerm;
         const FunctionTerm = foundry.dice.terms.FunctionTerm;
+        if (roll instanceof PoolTerm)
+            for (const sub of roll.rolls ?? []) this._walkRollScopes(sub, cb);
         for (const term of roll.terms ?? []) {
             if ((term instanceof PoolTerm || term instanceof FunctionTerm) && term.rolls) {
                 for (const sub of term.rolls) this._walkRollScopes(sub, cb);
@@ -180,14 +182,16 @@ export class ThrowPipeline {
         if (window.ui.sidebar.popouts.chat) {
             messageElementPopout = window.ui.sidebar.popouts.chat.element.querySelector(`.message[data-message-id="${chatMessage.id}"]`);
         }
+        const notificationElement = document.querySelector(`#chat-notifications .message[data-message-id="${chatMessage.id}"]`);
 
         if (!stillPending) {
             // Guard the fallback with _shouldShowNotifications() to avoid double-firing the notification pip (#538).
-            const notificationElement = document.querySelector(`#chat-notifications .message[data-message-id="${chatMessage.id}"]`);
             if (notificationElement) {
                 notificationElement.classList.remove("dsn-hide");
                 notificationElement._lifeSpan = 0;
-            } else if (ui.chat._shouldShowNotifications()) {
+            } else if (game.messages.has(chatMessage.id) && ui.chat._shouldShowNotifications()) {
+                //Foundry already played it when the message was created, and notify() would play it again
+                delete chatMessage.sound;
                 ui.chat.notify(chatMessage, { newMessage: true, existing: ui.chat.element.querySelector(`[data-message-id="${chatMessage.id}"]`) });
             }
         }
@@ -220,8 +224,8 @@ export class ThrowPipeline {
                 });
             }
 
-            if (messageElementPopout) {
-                messageElementPopout.querySelectorAll(revealSelector).forEach(el => {
+            for (const element of [messageElementPopout, notificationElement]) {
+                element?.querySelectorAll(revealSelector).forEach(el => {
                     el.classList.remove("dsn-hide");
                     el.removeAttribute("data-dsn-anim-id");
                 });
@@ -318,8 +322,9 @@ export class ThrowPipeline {
      * Please use the showForRoll method instead.
      * @param {ChatMessage} chatMessage
      * @param {Array<Roll>} rolls
+     * @param {number} rollIndex index of the first of these rolls in the message
      */
-    renderRolls(chatMessage, rolls) {
+    renderRolls(chatMessage, rolls, rollIndex = 0) {
         const animId = chatMessage._dice3dCurrentAnimId;
         const showMessage = () => this._revealMessage(chatMessage, animId);
 
@@ -327,8 +332,20 @@ export class ThrowPipeline {
             setTimeout(showMessage, 2500, chatMessage);
         } else {
             const resolveOwner = RollRules.shouldResolveOwner(chatMessage.getFlag("core", "initiativeRoll"));
-            this.animateRolls(rolls, { author: chatMessage.author, speaker: chatMessage.speaker, messageId: chatMessage.id, resolveOwner, holdIfHidden: chatMessage.author !== game.user }).then(() => showMessage());
+            this.animateRolls(rolls, { author: chatMessage.author, speaker: chatMessage.speaker, messageId: chatMessage.id, resolveOwner, holdIfHidden: chatMessage.author !== game.user, ...this._messageLaunch(chatMessage, rollIndex) })
+                .then(results => this.waitMessageDelay(results))
+                .then(() => showMessage());
         }
+    }
+
+    async waitMessageDelay(results) {
+        const delay = DsnSettings.chatMessageDelay();
+        if (delay && results.some(shown => shown)) await new Promise(resolve => setTimeout(resolve, delay));
+    }
+
+    //the seed is the same on every client, so the fields the launch flag omits get the same random values everywhere
+    _messageLaunch(chatMessage, seedSuffix) {
+        return { launch: chatMessage.getFlag("dice-so-nice", "launch") ?? null, launchSeed: `${chatMessage.id}:${seedSuffix}` };
     }
 
     //queue the dice of some rolls in rollOrder buckets, resolves with the result of each bucket
@@ -401,9 +418,13 @@ export class ThrowPipeline {
         return local.then(results => results.some(result => result !== false), () => false);
     }
 
-    //the roll and the four message fields that animateRoll sends to every client
+    //the roll, the four message fields and the launch that animateRoll sends to every client
     _animateRollData(roll, messageData, messageMode) {
-        if (!(roll instanceof foundry.dice.Roll)) {
+        if (roll instanceof foundry.dice.terms.PoolTerm) {
+            //foundry never marks a PoolTerm created manually (new PoolTerm, then rolls.push) as evaluated
+            const pool = roll._evaluated ? roll : foundry.dice.terms.PoolTerm.fromRolls(roll.rolls);
+            roll = CONFIG.Dice.rolls[0].fromTerms([pool], roll.options);
+        } else if (!(roll instanceof foundry.dice.Roll)) {
             const dice = roll?.dice;
             if (!dice?.length || !dice.every(die => die instanceof foundry.dice.terms.DiceTerm)) return null;
             roll = this._rollFromDice(dice);
@@ -426,12 +447,13 @@ export class ThrowPipeline {
             message.applyMode(game.settings.get("core", "messageMode"));
 
         const { author, speaker, whisper, blind } = message.toObject();
-        return { roll: rollData, author, speaker, whisper, blind };
+        const launch = foundry.utils.getProperty(source, "flags.dice-so-nice.launch");
+        return { roll: rollData, author, speaker, whisper, blind, launch: launch ? foundry.utils.deepClone(launch) : null, launchSeed: foundry.utils.randomID() };
     }
 
     //what this client shows for a roll sent by animateRoll, with the same rules as a chat roll
     //returns false when it shows nothing, else a promise with the result of each bucket
-    showAnimateRoll({ roll: rollData, author, speaker, whisper, blind }) {
+    showAnimateRoll({ roll: rollData, author, speaker, whisper, blind, launch, launchSeed }) {
         let roll, message;
         try {
             roll = foundry.dice.Roll.fromData(rollData);
@@ -458,7 +480,9 @@ export class ThrowPipeline {
             speaker: owner.speaker,
             ghost: !!context.roll.ghost,
             secret: !!context.roll.secret,
-            skipRollStartHook: true
+            skipRollStartHook: true,
+            launch,
+            launchSeed
         });
     }
 
@@ -515,13 +539,15 @@ export class ThrowPipeline {
         let notation = new DiceNotation(hookedRoll, DsnSettings.ALL_CONFIG(user, actor), user);
         notation.rollTotal = options.originalRollTotal ?? hookedRoll.total ?? null;
         notation.messageId = messageID;
+        notation.launch = options.launch ?? null;
+        notation.launchSeed = options.launchSeed ?? null;
         return this.show(notation, context.user, synchronize, context.users, context.blind, speaker);
     }
 
     //we hide the rolls from other players even if the user hide the roll
     //otherwise that player can read the result in the chat and spoil the fun
     _holdRoll(roll, user, speaker) {
-        if (window.document.hidden || game.settings.get("dice-so-nice", "immediatelyDisplayChatMessages")) {
+        if (this.box.view.document.hidden || game.settings.get("dice-so-nice", "immediatelyDisplayChatMessages") || !DsnSettings.CONFIG().delayHiddenRolls) {
             return Promise.resolve(false);
         }
         const actor = ChatMessage.getSpeakerActor(speaker);
@@ -546,7 +572,7 @@ export class ThrowPipeline {
                 }
 
                 if (!blind) {
-                    if (window.document.hidden) {
+                    if (this.box.view.document.hidden) {
                         if (DsnSettings.CONFIG().skipAnimationOnInactiveTab) {
                             resolve(false);
                         } else {

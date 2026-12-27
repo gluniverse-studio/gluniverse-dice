@@ -27,7 +27,8 @@ Hooks.on('diceSoNiceRollComplete', (messageId, companionIds) => {
 ## Next steps
 
 - With interactive throws, all of these wait for the last die thrown by the player.
-- When the GM turns on "Display chat message immediately", the messages show at once and `waitFor3DAnimationByMessageID` resolves right away.
+- `waitFor3DAnimationByMessageID` and `diceSoNiceRollComplete` wait for the chat message to be shown. If the GM set a **Delay after the roll is finished**, they wait for that delay too.
+- If the GM set **Show the chat message** to **Immediately**, `waitFor3DAnimationByMessageID` resolves right away.
 
 ## Full documentation
 

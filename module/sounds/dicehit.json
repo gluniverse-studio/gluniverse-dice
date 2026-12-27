@@ -4,228 +4,228 @@
   ],
   "spritemap": {
     "dicehit_coin1": {
-      "start": 0,
-      "end": 0.11464852607709751,
+      "start": 0.0,
+      "end": 0.11465,
       "loop": false
     },
     "dicehit_coin2": {
-      "start": 2,
-      "end": 2.1044897959183673,
+      "start": 0.26465,
+      "end": 0.36914,
       "loop": false
     },
     "dicehit_coin3": {
-      "start": 4,
-      "end": 4.104489795918368,
+      "start": 0.51914,
+      "end": 0.62363,
       "loop": false
     },
     "dicehit_coin4": {
-      "start": 6,
-      "end": 6.114648526077097,
+      "start": 0.77363,
+      "end": 0.88828,
       "loop": false
     },
     "dicehit_coin5": {
-      "start": 8,
-      "end": 8.104489795918367,
+      "start": 1.03828,
+      "end": 1.14277,
       "loop": false
     },
     "dicehit_coin6": {
-      "start": 10,
-      "end": 10.104489795918367,
+      "start": 1.29277,
+      "end": 1.39726,
       "loop": false
     },
     "dicehit_metal1": {
-      "start": 12,
-      "end": 12.055328798185942,
-      "loop": false
-    },
-    "dicehit_metal10": {
-      "start": 14,
-      "end": 14.056780045351474,
-      "loop": false
-    },
-    "dicehit_metal11": {
-      "start": 16,
-      "end": 16.040816326530614,
-      "loop": false
-    },
-    "dicehit_metal12": {
-      "start": 18,
-      "end": 18.019410430839002,
+      "start": 1.54726,
+      "end": 1.60259,
       "loop": false
     },
     "dicehit_metal2": {
-      "start": 20,
-      "end": 20.06621315192744,
+      "start": 1.75259,
+      "end": 1.8188,
       "loop": false
     },
     "dicehit_metal3": {
-      "start": 22,
-      "end": 22.047528344671203,
+      "start": 1.9688,
+      "end": 2.01633,
       "loop": false
     },
     "dicehit_metal4": {
-      "start": 24,
-      "end": 24.034285714285716,
+      "start": 2.16633,
+      "end": 2.20061,
       "loop": false
     },
     "dicehit_metal5": {
-      "start": 26,
-      "end": 26.008526077097507,
+      "start": 2.35061,
+      "end": 2.35914,
       "loop": false
     },
     "dicehit_metal6": {
-      "start": 28,
-      "end": 28.019591836734694,
+      "start": 2.50914,
+      "end": 2.52873,
       "loop": false
     },
     "dicehit_metal7": {
-      "start": 30,
-      "end": 30.027573696145126,
+      "start": 2.67873,
+      "end": 2.7063,
       "loop": false
     },
     "dicehit_metal8": {
-      "start": 32,
-      "end": 32.03265306122449,
+      "start": 2.8563,
+      "end": 2.88896,
       "loop": false
     },
     "dicehit_metal9": {
-      "start": 34,
-      "end": 34.014331065759634,
+      "start": 3.03896,
+      "end": 3.05329,
+      "loop": false
+    },
+    "dicehit_metal10": {
+      "start": 3.20329,
+      "end": 3.26007,
+      "loop": false
+    },
+    "dicehit_metal11": {
+      "start": 3.41007,
+      "end": 3.45088,
+      "loop": false
+    },
+    "dicehit_metal12": {
+      "start": 3.60088,
+      "end": 3.62029,
       "loop": false
     },
     "dicehit_plastic1": {
-      "start": 36,
-      "end": 36.03140589569161,
-      "loop": false
-    },
-    "dicehit_plastic10": {
-      "start": 38,
-      "end": 38.09575963718821,
-      "loop": false
-    },
-    "dicehit_plastic11": {
-      "start": 40,
-      "end": 40.107233560090705,
-      "loop": false
-    },
-    "dicehit_plastic12": {
-      "start": 42,
-      "end": 42.068888888888885,
-      "loop": false
-    },
-    "dicehit_plastic13": {
-      "start": 44,
-      "end": 44.049569160997734,
-      "loop": false
-    },
-    "dicehit_plastic14": {
-      "start": 46,
-      "end": 46.03766439909297,
-      "loop": false
-    },
-    "dicehit_plastic15": {
-      "start": 48,
-      "end": 48.027800453514736,
+      "start": 3.77029,
+      "end": 3.8017,
       "loop": false
     },
     "dicehit_plastic2": {
-      "start": 50,
-      "end": 50.02013605442177,
+      "start": 3.9517,
+      "end": 3.97184,
       "loop": false
     },
     "dicehit_plastic3": {
-      "start": 52,
-      "end": 52.02498866213152,
+      "start": 4.12184,
+      "end": 4.14683,
       "loop": false
     },
     "dicehit_plastic4": {
-      "start": 54,
-      "end": 54.02124716553288,
+      "start": 4.29683,
+      "end": 4.31807,
       "loop": false
     },
     "dicehit_plastic5": {
-      "start": 56,
-      "end": 56.0249433106576,
+      "start": 4.46807,
+      "end": 4.49302,
       "loop": false
     },
     "dicehit_plastic6": {
-      "start": 58,
-      "end": 58.019954648526074,
+      "start": 4.64302,
+      "end": 4.66297,
       "loop": false
     },
     "dicehit_plastic7": {
-      "start": 60,
-      "end": 60.0209977324263,
+      "start": 4.81297,
+      "end": 4.83397,
       "loop": false
     },
     "dicehit_plastic8": {
-      "start": 62,
-      "end": 62.144285714285715,
+      "start": 4.98397,
+      "end": 5.12825,
       "loop": false
     },
     "dicehit_plastic9": {
-      "start": 64,
-      "end": 64.12163265306123,
+      "start": 5.27825,
+      "end": 5.39989,
+      "loop": false
+    },
+    "dicehit_plastic10": {
+      "start": 5.54989,
+      "end": 5.64565,
+      "loop": false
+    },
+    "dicehit_plastic11": {
+      "start": 5.79565,
+      "end": 5.90288,
+      "loop": false
+    },
+    "dicehit_plastic12": {
+      "start": 6.05288,
+      "end": 6.12177,
+      "loop": false
+    },
+    "dicehit_plastic13": {
+      "start": 6.27177,
+      "end": 6.32134,
+      "loop": false
+    },
+    "dicehit_plastic14": {
+      "start": 6.47134,
+      "end": 6.509,
+      "loop": false
+    },
+    "dicehit_plastic15": {
+      "start": 6.659,
+      "end": 6.6868,
       "loop": false
     },
     "dicehit_wood1": {
-      "start": 66,
-      "end": 66.08326530612244,
-      "loop": false
-    },
-    "dicehit_wood10": {
-      "start": 68,
-      "end": 68.01269841269841,
-      "loop": false
-    },
-    "dicehit_wood11": {
-      "start": 70,
-      "end": 70.00471655328798,
-      "loop": false
-    },
-    "dicehit_wood12": {
-      "start": 72,
-      "end": 72.02285714285715,
+      "start": 6.8368,
+      "end": 6.92007,
       "loop": false
     },
     "dicehit_wood2": {
-      "start": 74,
-      "end": 74.04625850340136,
+      "start": 7.07007,
+      "end": 7.11633,
       "loop": false
     },
     "dicehit_wood3": {
-      "start": 76,
-      "end": 76.04607709750567,
+      "start": 7.26633,
+      "end": 7.3124,
       "loop": false
     },
     "dicehit_wood4": {
-      "start": 78,
-      "end": 78.02231292517007,
+      "start": 7.4624,
+      "end": 7.48472,
       "loop": false
     },
     "dicehit_wood5": {
-      "start": 80,
-      "end": 80.0172335600907,
+      "start": 7.63472,
+      "end": 7.65195,
       "loop": false
     },
     "dicehit_wood6": {
-      "start": 82,
-      "end": 82.06240362811792,
+      "start": 7.80195,
+      "end": 7.86435,
       "loop": false
     },
     "dicehit_wood7": {
-      "start": 84,
-      "end": 84.00761904761904,
+      "start": 8.01435,
+      "end": 8.02197,
       "loop": false
     },
     "dicehit_wood8": {
-      "start": 86,
-      "end": 86.02013605442177,
+      "start": 8.17197,
+      "end": 8.19211,
       "loop": false
     },
     "dicehit_wood9": {
-      "start": 88,
-      "end": 88.12734693877552,
+      "start": 8.34211,
+      "end": 8.46946,
+      "loop": false
+    },
+    "dicehit_wood10": {
+      "start": 8.61946,
+      "end": 8.63215,
+      "loop": false
+    },
+    "dicehit_wood11": {
+      "start": 8.78215,
+      "end": 8.78687,
+      "loop": false
+    },
+    "dicehit_wood12": {
+      "start": 8.93687,
+      "end": 8.95973,
       "loop": false
     }
   }

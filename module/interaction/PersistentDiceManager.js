@@ -1,13 +1,20 @@
-import { DiceSFXManager } from '../sfx/DiceSFXManager.js';
 import { SFXFormulaMatcher } from '../sfx/SFXFormulaMatcher.js';
+import { DiceMaterial } from '../DiceMaterial.js';
 import { DiceNotation, COMPOUND_DICE } from '../DiceNotation.js';
-import { LEGACY_TO_METERS, GRAB_LIFT_PERSISTENT } from '../engine/SceneConstants.js';
+import { DiceEvents } from '../engine/DiceEvents.js';
+import { LEGACY_TO_METERS, GRAB_LIFT_PERSISTENT, THROW_LOFT_Y } from '../engine/SceneConstants.js';
+import { ThrowLaunch } from '../throw/ThrowLaunch.js';
+import { DiceThrow } from '../throw/DiceThrow.js';
+import { DiceFulfillment } from '../throw/DiceFulfillment.js';
+import { DiceSFXManager } from '../sfx/DiceSFXManager.js';
 
 import {
 	Euler,
 	Group,
 	Quaternion
 } from 'three';
+
+const HAND_HIT_GAP = 250;
 
 //owns persistent dice CRUD, visibility modes, link group management,
 //selection state, multiplayer event emission, persistent throw execution and replay
@@ -21,6 +28,7 @@ export class PersistentDiceManager {
 		this.throwEngine = null;
 
 		this.persistentDiceList = [];
+		this.spawnInputs = new WeakMap();
 		this.selectedPersistentDiceIds = new Set();
 		this.persistentDiceVisibility = "all";
 
@@ -29,14 +37,15 @@ export class PersistentDiceManager {
 
 		//callback for persistent dice multiplayer sync (set by Dice3D via DiceBox)
 		this.onPersistentEvent = null;
-		//callback when selection changes (DiceBox updates outline passes)
+		//callback when selection changes (DiceBox updates the outlines)
 		this.onSelectionChanged = null;
-		//callback at end of replayRemoteThrow (DiceBox triggers updateRemoteOutlines)
+		//callback at end of replayRemoteThrow (DiceBox updates the outlines)
 		this.onRemoteThrowReplayed = null;
 		//callback to route persistent throws through the animation queue (set by Dice3D)
 		this.onQueueThrow = null;
 		//callback to resolve SFX list for a user (set by Dice3D via DiceBox)
 		this.sfxListForUser = null;
+		this.handHits = new Map();
 
 		//reusable scratch objects for remote pre-roll rotation (avoid per-frame allocations)
 		this._preRollEuler = new Euler(0, 0, 0, 'XYZ');
@@ -64,18 +73,13 @@ export class PersistentDiceManager {
 			return null;
 		}
 
+		const spawnAppearance = foundry.utils.deepClone(appearance);
 		const result = await this.throwEngine.createDiceMesh(type, appearance, diceLibrary, this._getPersistentTextureCache());
 		if (!result) return null;
 		const { dicemesh, diceobj, mass } = result;
+		this.spawnInputs.set(dicemesh, { appearance: spawnAppearance, diceLibrary });
 
-		let posX, posY;
-		if (position) {
-			posX = (position.x - 0.5) * this.diceScene.display.innerWidth;
-			posY = -(position.y - 0.5) * this.diceScene.display.innerHeight;
-		} else {
-			posX = (Math.random() - 0.5) * this.diceScene.display.innerWidth * 0.5;
-			posY = -(Math.random() - 0.5) * this.diceScene.display.innerHeight * 0.5;
-		}
+		const { x: posX, z: posY } = this.diceScene.areaToWorld(position);
 
 		//axis must be zero or normalized (cannon-es NaN otherwise)
 		const vectordata = {
@@ -86,6 +90,19 @@ export class PersistentDiceManager {
 			angle: { x: Math.random() * Math.PI * 2, y: Math.random() * Math.PI * 2, z: Math.random() * Math.PI * 2 },
 			axis: { x: 0, y: 0, z: 0, a: 0 }
 		};
+		if (opts.pose) {
+			vectordata.pos = { x: opts.pose.x, y: opts.pose.y, z: opts.pose.z };
+			vectordata.angle = { x: 0, y: 0, z: 0 };
+			vectordata.axis = ThrowLaunch.axisAngle(opts.pose.body);
+		}
+
+		let objectContainer = new Group();
+		if(dicemesh.userData.modelScale){
+			objectContainer.scale.setScalar(dicemesh.userData.modelScale);
+		}
+		objectContainer.add(dicemesh);
+		//a place given in parts of the roll area, like a corner, can be outside the outline of a round tray
+		if (this.diceScene.areaOutline) Object.assign(vectordata.pos, this.diceScene.clampDie(dicemesh, vectordata.pos.x, vectordata.pos.z));
 
 		dicemesh.notation = vectordata;
 		dicemesh.result = null;
@@ -109,7 +126,8 @@ export class PersistentDiceManager {
 			await this.physicsWorker.exec('createDice', {
 				id: dicemesh.id,
 				shape: diceobj.shape,
-				material: appearance.material,
+				diceSounds: dicemesh.userData.diceSounds,
+				tableSounds: dicemesh.userData.tableSounds,
 				vectordata: vectordata,
 				mass: mass,
 				startAtIteration: 0,
@@ -119,17 +137,14 @@ export class PersistentDiceManager {
 			await this.physicsWorker.exec('addDice', dicemesh.id);
 		} catch (error) {
 			console.error("[Dice So Nice] Failed to create physics body for persistent die", error);
-			dicemesh.geometry?.dispose();
-			dicemesh.material?.dispose();
 			return null;
 		}
 
-		let objectContainer = new Group();
-		if(dicemesh.userData.modelScale){
-			objectContainer.scale.setScalar(dicemesh.userData.modelScale);
-		}
-		objectContainer.add(dicemesh);
 		objectContainer.position.set(vectordata.pos.x, vectordata.pos.y, vectordata.pos.z);
+		if (opts.pose) {
+			objectContainer.quaternion.copy(opts.pose.body);
+			dicemesh.quaternion.copy(opts.pose.mesh);
+		}
 		this.diceScene.scene.add(objectContainer);
 
 		this.persistentDiceList.push(dicemesh);
@@ -143,6 +158,8 @@ export class PersistentDiceManager {
 			this.physicsWorker.exec('setCollisionResponse', { ids: [dicemesh.id], enabled: false });
 		}
 
+		DiceEvents.spawn(dicemesh);
+
 		return dicemesh;
 	}
 
@@ -153,22 +170,29 @@ export class PersistentDiceManager {
 		delete dicemesh.userData.pendingBind;
 	}
 
-	async removePersistentDie(persistentId, { keepMesh = false } = {}) {
-		const index = this.persistentDiceList.findIndex(d => d.userData.persistentId === persistentId);
-		if (index === -1) return;
-
-		const dicemesh = this.persistentDiceList[index];
-		this.persistentDiceList.splice(index, 1);
-		this._forwardPendingBind(dicemesh);
-		this._emitPersistentDiceChanged();
-
-		//drop from selection set
-		if (this.selectedPersistentDiceIds.delete(dicemesh.id)) {
-			if (this.onSelectionChanged) this.onSelectionChanged();
+	async removePersistentDice(persistentIds, { keepMesh = false } = {}) {
+		const leaving = this.persistentDiceList.filter(d => persistentIds.includes(d.userData.persistentId));
+		const disappearing = keepMesh ? null : this.throwEngine.playDisappear(leaving);
+		if (disappearing) await disappearing;
+		const removed = leaving.filter(d => this.persistentDiceList.includes(d));
+		if (!removed.length) return;
+		let deselected = false;
+		for (const dicemesh of removed) {
+			this.persistentDiceList.splice(this.persistentDiceList.indexOf(dicemesh), 1);
+			this.handHits.delete(dicemesh);
+			this._forwardPendingBind(dicemesh);
+			if (this.selectedPersistentDiceIds.delete(dicemesh.id)) deselected = true;
 		}
+		this._emitPersistentDiceChanged();
+		if (deselected) this.onSelectionChanged?.();
 
-		if (!keepMesh) this.diceScene.scene.remove(dicemesh.parent.type === "Scene" ? dicemesh : dicemesh.parent);
-		await this.physicsWorker.exec("removeDice", [dicemesh.id]);
+		if (!keepMesh) {
+			for (const dicemesh of removed) {
+				DiceEvents.despawn(dicemesh);
+				this.diceScene.scene.remove(dicemesh.parent.type === "Scene" ? dicemesh : dicemesh.parent);
+			}
+		}
+		await this.physicsWorker.exec("removeDice", removed.map(d => d.id));
 	}
 
 	//count persistent dice for a user, optionally filtered by type
@@ -260,8 +284,10 @@ export class PersistentDiceManager {
 		const removedIds = remove.map(d => d.id);
 		for (const dicemesh of remove) {
 			this._forwardPendingBind(dicemesh);
+			DiceEvents.despawn(dicemesh);
 			this.diceScene.scene.remove(dicemesh.parent.type === "Scene" ? dicemesh : dicemesh.parent);
 			this.selectedPersistentDiceIds.delete(dicemesh.id);
+			this.handHits.delete(dicemesh);
 			const idx = this.persistentDiceList.indexOf(dicemesh);
 			if (idx !== -1) this.persistentDiceList.splice(idx, 1);
 		}
@@ -280,7 +306,7 @@ export class PersistentDiceManager {
 	}
 
 	//delete selected persistent dice (respects ownership, expands link groups)
-	async removeSelectedPersistentDice() {
+	async removeSelectedPersistentDice(onRemoving = null) {
 		if (this.selectedPersistentDiceIds.size === 0) return 0;
 
 		const isGM = !!game.user?.isGM;
@@ -308,9 +334,8 @@ export class PersistentDiceManager {
 
 		if (allowedIds.size === 0) return allowedIds;
 
-		await Promise.all(
-			Array.from(allowedIds, id => this.removePersistentDie(id))
-		);
+		onRemoving?.(allowedIds);
+		await this.removePersistentDice([...allowedIds]);
 		return allowedIds;
 	}
 
@@ -352,6 +377,7 @@ export class PersistentDiceManager {
 	}
 
 	async addRemoteConstraints(meshes) {
+		this.matchHandHits();
 		for (const mesh of meshes) {
 			const container = mesh.parent;
 			const pos = container
@@ -384,7 +410,7 @@ export class PersistentDiceManager {
 		}
 
 		//remote move: lerp toward latest target then feed to constraint solver
-		const REMOTE_LERP_FACTOR = 0.2;
+		const follow = 1 - Math.pow(0.8, timeDiff / 0.025);
 		const constraintUpdates = {};
 		for (const dicemesh of this.persistentDiceList) {
 			const target = dicemesh.userData?.remoteMoveTarget;
@@ -397,8 +423,8 @@ export class PersistentDiceManager {
 				lerped.x = target.x;
 				lerped.z = target.z;
 			} else {
-				lerped.x += dx * REMOTE_LERP_FACTOR;
-				lerped.z += dz * REMOTE_LERP_FACTOR;
+				lerped.x += dx * follow;
+				lerped.z += dz * follow;
 			}
 			constraintUpdates[dicemesh.id] = { x: lerped.x, y: GRAB_LIFT_PERSISTENT, z: lerped.z };
 		}
@@ -458,22 +484,18 @@ export class PersistentDiceManager {
 		}
 
 		const persistentIds = heldDice.map(d => d.userData.persistentId);
-		const velocityPct = {
-			x: velocity.x / this.diceScene.display.innerWidth,
-			y: velocity.y / this.diceScene.display.innerHeight,
-			z: velocity.z || 0
-		};
+		const launch = ThrowLaunch.fromVelocity(velocity, this.diceScene.display);
 
 		const interactive = game.dice3d?.pendingThrows?.claimThrow(heldDice, primaries, secondariesByLinkGroup);
 		if (interactive) {
 			if (this.onPersistentEvent) {
 				this.onPersistentEvent("throw", {
-					data: { persistentIds: interactive.dice.map(d => d.userData.persistentId), velocityPct, results: interactive.results }
+					data: { persistentIds: interactive.dice.map(d => d.userData.persistentId), launch, results: interactive.results }
 				});
 			}
 			let queued;
 			if (this.onQueueThrow)
-				queued = this.onQueueThrow({ heldDice: interactive.dice, velocity, forcedByMesh: interactive.forcedByMesh, roll: null, primaries: primaries.filter(d => interactive.dice.includes(d)) });
+				queued = this.onQueueThrow({ heldDice: interactive.dice, launch, forcedByMesh: interactive.forcedByMesh, roll: null, primaries: primaries.filter(d => interactive.dice.includes(d)) });
 			else
 				console.warn("[Dice So Nice] throwPersistentDice: onQueueThrow not wired, throw dropped");
 			const rest = heldDice.filter(d => !interactive.dice.includes(d));
@@ -483,6 +505,11 @@ export class PersistentDiceManager {
 
 		//one Die term per primary, same order
 		const rollFormula = primaries.map(d => `1${d.notation.type}`).join("+");
+		if (game.settings.get("dice-so-nice", "physicsResults")) {
+			const roll = Roll.create(rollFormula);
+			if (roll.dice.some(term => DiceFulfillment.methodOf(term) === DiceFulfillment.METHOD))
+				return this._throwForFaces({ roll, rollFormula, heldDice, primaries, secondariesByLinkGroup, persistentIds, launch });
+		}
 		let roll;
 		try {
 			roll = Roll.create(rollFormula);
@@ -492,7 +519,56 @@ export class PersistentDiceManager {
 			return;
 		}
 
-		//extract per-primary results
+		const forcedByMesh = this._forcedByMesh(roll, primaries, secondariesByLinkGroup, rollFormula);
+		if (!forcedByMesh) return;
+
+		//2c. multiplayer sync: emit throw with forced results
+		this._emitThrow(forcedByMesh, persistentIds, launch, rollFormula);
+
+		//route to queue (Accumulator) for serialized execution
+		if (this.onQueueThrow) {
+			return this.onQueueThrow({ heldDice, launch, forcedByMesh, roll, primaries });
+		}
+
+		console.warn("[Dice So Nice] throwPersistentDice: onQueueThrow not wired, throw dropped");
+	}
+
+	_throwForFaces({ roll, rollFormula, heldDice, primaries, secondariesByLinkGroup, persistentIds, launch }) {
+		const throwData = { heldDice, launch, forcedByMesh: new Map(), roll, primaries };
+		throwData.decide = async (record, forcedByMesh) => {
+			DiceThrow.ofHand(roll, this._readFaces(roll, primaries, secondariesByLinkGroup, record));
+			await roll.evaluate();
+			const forced = this._forcedByMesh(roll, primaries, secondariesByLinkGroup, rollFormula);
+			for (const [mesh, result] of forced) forcedByMesh.set(mesh, result);
+			this._emitThrow(forced, persistentIds, launch, rollFormula);
+		};
+		if (!this.onQueueThrow) {
+			console.warn("[Dice So Nice] throwPersistentDice: onQueueThrow not wired, throw dropped");
+			return;
+		}
+		return this.onQueueThrow(throwData);
+	}
+
+	_readFaces(roll, primaries, secondariesByLinkGroup, record) {
+		const results = new Map();
+		record.read ??= new Map();
+		roll.dice.forEach((term, i) => {
+			const primary = primaries[i];
+			const places = primary.userData?.linkGroupId ? COMPOUND_DICE[parseInt(primary.notation.type.slice(1))] : null;
+			const meshes = [primary];
+			if (places) for (const secondary of secondariesByLinkGroup.get(primary.userData.linkGroupId) ?? []) meshes[secondary.userData.digitPlace] = secondary;
+			if ((places && meshes.length !== places.length) || meshes.includes(undefined) || !DiceThrow._readable(term, meshes)) {
+				results.set(term, null);
+				return;
+			}
+			const reads = meshes.map(mesh => this.dicefactory.get(mesh.notation.type).resultOf(record.faceValues[mesh.id]));
+			meshes.forEach((mesh, p) => record.read.set(mesh, places ? reads[p] % 10 : reads[p]));
+			results.set(term, [places ? DiceNotation.compoundResult(reads, places) : reads[0]]);
+		});
+		return results;
+	}
+
+	_forcedByMesh(roll, primaries, secondariesByLinkGroup, rollFormula) {
 		const perPrimaryResults = [];
 		for (const term of roll.dice) {
 			for (const r of term.results) perPrimaryResults.push(r.result);
@@ -501,7 +577,7 @@ export class PersistentDiceManager {
 			console.warn("[Dice So Nice] Persistent batch roll result count mismatch", {
 				expected: primaries.length, got: perPrimaryResults.length, formula: rollFormula
 			});
-			return;
+			return null;
 		}
 
 		const forcedByMesh = new Map();
@@ -517,34 +593,28 @@ export class PersistentDiceManager {
 				forcedByMesh.set(primary, rawResult);
 			}
 		}
+		return forcedByMesh;
+	}
 
-		//2c. multiplayer sync: emit throw with forced results
-		if (this.onPersistentEvent) {
-			const results = [];
-			for (const [mesh, forcedResult] of forcedByMesh) {
-				results.push({
-					persistentId: mesh.userData.persistentId,
-					forcedResult
-				});
-			}
-			this.onPersistentEvent("throw", {
-				data: { persistentIds, velocityPct, results, rollFormula }
+	_emitThrow(forcedByMesh, persistentIds, launch, rollFormula) {
+		if (!this.onPersistentEvent) return;
+		const results = [];
+		for (const [mesh, forcedResult] of forcedByMesh) {
+			results.push({
+				persistentId: mesh.userData.persistentId,
+				forcedResult
 			});
 		}
-
-		//route to queue (Accumulator) for serialized execution
-		if (this.onQueueThrow) {
-			return this.onQueueThrow({ heldDice, velocity, forcedByMesh, roll, primaries });
-		}
-
-		console.warn("[Dice So Nice] throwPersistentDice: onQueueThrow not wired, throw dropped");
+		this.onPersistentEvent("throw", {
+			data: { persistentIds, launch, results, rollFormula }
+		});
 	}
 
 	//replay a persistent throw from another client (no Roll, no chat)
-	async replayRemoteThrow(heldDice, velocity, forcedByMesh, sfxList = []) {
+	async replayRemoteThrow(heldDice, launch, forcedByMesh, sfxList = [], quiet = false) {
 		if (!heldDice || heldDice.length === 0) return;
 
-		const throwData = { heldDice, velocity, forcedByMesh, roll: null, primaries: heldDice, sfxList };
+		const throwData = { heldDice, launch, forcedByMesh, roll: null, primaries: heldDice, sfxList, quiet };
 
 		//route to queue for serialized execution
 		if (this.onQueueThrow) {
@@ -560,117 +630,122 @@ export class PersistentDiceManager {
 	}
 
 	//build impulse map for a persistent throw (shared velocity, random angular per die)
-	buildImpulseMap(heldDice, velocity) {
+	buildImpulseMap(heldDice, launch) {
 		const ANGULAR_SPEED_TUMBLE = 50;
 		const ANGULAR_SPEED_SPIN = 20;
+		const planar = ThrowLaunch.velocity(launch, this.diceScene.display, 1);
+		const velocity = { x: planar.x, y: THROW_LOFT_Y, z: planar.z };
 		const impulses = {};
 		for (const d of heldDice) {
+			const coin = d.shape == "d2";
 			impulses[d.id] = {
 				velocity: velocity,
 				angularVelocity: {
 					x: (Math.random() - 0.5) * ANGULAR_SPEED_TUMBLE,
-					y: (Math.random() - 0.5) * ANGULAR_SPEED_TUMBLE,
-					z: (Math.random() - 0.5) * ANGULAR_SPEED_SPIN
+					y: (Math.random() - 0.5) * (coin ? ANGULAR_SPEED_TUMBLE : ANGULAR_SPEED_SPIN),
+					z: (Math.random() - 0.5) * (coin ? ANGULAR_SPEED_SPIN : ANGULAR_SPEED_TUMBLE)
 				}
 			};
+			if (!coin) impulses[d.id].axis = ThrowLaunch.randomPose();
 		}
 		return impulses;
 	}
 
-	//apply SFX matching to thrown persistent dice
-	matchSFX(heldDice, sfxList, roll = null) {
-		if (!Array.isArray(sfxList) || sfxList.length === 0) return;
+	_anyResultLines(userId) {
+		return this.sfxListForUser(game.users.get(userId)).filter(line => line.mode !== "advanced" && line.onResult.includes("*"));
+	}
 
-		// handle advanced formula entries
-		const advancedEntries = sfxList.filter(sfx => sfx.mode === 'advanced' && sfx.formula);
-		if (advancedEntries.length > 0) {
-			const contextDice = heldDice.filter(dm => dm.forcedResult != null).map(dm => ({
-				type: dm.notation.type,
-				result: dm.forcedResult,
-				compositeResult: dm.notation.compositeResult || null,
-				compositeType: dm.notation.compositeType || null,
-				options: dm.options || {},
-				role: dm.notation.role || "basic",
-				termIndex: null,
-				termNumber: null,
-				termTotal: null,
-				termFaces: null,
-				termModifiers: null,
-				_mesh: dm
-			}));
-			// build term metadata so aggregate formulas (e.g. 2d6 >= 10) work on persistent dice
-			const typeGroups = new Map();
-			for (const d of contextDice) {
-				const key = d.compositeType || d.type;
-				if (!typeGroups.has(key)) typeGroups.set(key, []);
-				typeGroups.get(key).push(d);
-			}
-			let termIdx = 0;
-			for (const [typeKey, group] of typeGroups) {
-				const faces = parseInt(typeKey.slice(1));
-				const primaryDice = group.filter(d => !d.compositeType || d.type === typeKey);
-				const logicalCount = primaryDice.length || group.length;
-				const total = primaryDice.length > 0
-					? primaryDice.reduce((sum, d) => sum + (d.compositeResult ?? d.result), 0)
-					: group.reduce((sum, d) => sum + d.result, 0);
-				for (const d of group) {
-					d.termIndex = termIdx;
-					d.termFaces = faces;
-					d.termNumber = logicalCount;
-					d.termTotal = total;
-				}
-				termIdx++;
-			}
-			const rollTotal = roll?.total ?? null;
-			for (const sfx of advancedEntries) {
-				const matchedCtx = SFXFormulaMatcher.match(sfx.formula, { dice: contextDice, rollTotal });
-				const sfxClass = DiceSFXManager.SFX_MODE_CLASS?.[sfx.specialEffect];
-				const oncePerMesh = sfxClass?.PLAY_ONLY_ONCE_PER_MESH;
-				for (const ctx of matchedCtx) {
-					if (oncePerMesh && ctx.compositeType && ctx.type !== ctx.compositeType) continue;
-					const dm = ctx._mesh;
-					if (!dm.specialEffects) dm.specialEffects = [];
-					dm.specialEffects.push({ specialEffect: sfx.specialEffect, options: sfx.options || {} });
-				}
-			}
-		}
+	_matchAnyResult(dicemesh, lines) {
+		const die = { type: dicemesh.notation.type, options: dicemesh.options ?? {}, role: dicemesh.notation.role || "basic" };
+		return SFXFormulaMatcher.dedupe(SFXFormulaMatcher.matchLines(lines, [die], null).get(die) ?? []);
+	}
 
-		// handle basic entries (existing per-die logic)
-		const basicSfxList = sfxList.filter(sfx => !sfx.mode || sfx.mode !== 'advanced');
-		for (const dicemesh of heldDice) {
-			if (dicemesh.forcedResult == null) continue;
-			const matched = this._matchPersistentSFX(
-				basicSfxList, dicemesh.notation.type,
-				dicemesh.forcedResult, dicemesh.notation.compositeResult || null, dicemesh.notation.compositeType || null
-			);
-			if (matched.length > 0) {
-				if (!dicemesh.specialEffects) dicemesh.specialEffects = [];
-				dicemesh.specialEffects.push(...matched);
-			}
-		}
+	matchUnthrown(dicemesh) {
+		const effects = this._matchAnyResult(dicemesh, this._anyResultLines(dicemesh.userData.ownerUserId));
+		dicemesh.specialEffects = SFXFormulaMatcher.dedupe([...(dicemesh.specialEffects ?? []), ...effects]);
+	}
 
-		// dedup across basic and advanced entries
-		for (const dicemesh of heldDice) {
-			if (dicemesh.specialEffects) {
-				dicemesh.specialEffects = dicemesh.specialEffects.filter(
-					(v, i, a) => a.findIndex(x => x.specialEffect === v.specialEffect) === i
-				);
-			}
+	_playsInHand(line) {
+		const moments = DiceSFXManager.momentsOf(line);
+		return moments.includes("collide") && !moments.includes("throw") && line.specialEffect !== "PlayMacro";
+	}
+
+	matchHandHits() {
+		const linesOf = new Map();
+		this.handHits.clear();
+		for (const mesh of this.persistentDiceList) {
+			if (!mesh.parent?.visible) continue;
+			const owner = mesh.userData.ownerUserId;
+			if (!linesOf.has(owner)) linesOf.set(owner, this._anyResultLines(owner).filter(line => this._playsInHand(line)));
+			const effects = this._matchAnyResult(mesh, linesOf.get(owner));
+			if (effects.length) this.handHits.set(mesh, { effects, last: -Infinity });
 		}
 	}
 
-	//match SFX config entries against a persistent die's type and result
-	_matchPersistentSFX(sfxList, dieType, forcedResult, compositeResult = null, compositeType = null) {
-		if (!Array.isArray(sfxList) || sfxList.length === 0) return [];
-		const resultStr = String(forcedResult);
-		return sfxList.filter(sfx => {
-			if (compositeType && sfx.diceType === compositeType) {
-				const sfxClass = DiceSFXManager.SFX_MODE_CLASS?.[sfx.specialEffect];
-				if (sfxClass?.PLAY_ONLY_ONCE_PER_MESH && dieType !== sfx.diceType) return false;
-				return sfx.onResult.includes(String(compositeResult));
-			}
-			return sfx.diceType === dieType && sfx.onResult.includes(resultStr);
+	playHandHit(event) {
+		const now = performance.now();
+		this.throwEngine.playHitEffects(event, dicemesh => {
+			const entry = this.handHits.get(dicemesh);
+			if (!entry || now - entry.last < HAND_HIT_GAP) return null;
+			entry.last = now;
+			return entry.effects;
 		});
+	}
+
+	//apply SFX matching to thrown persistent dice
+	matchSFX(heldDice, sfxList, roll = null, quietDice = null) {
+		for (const dm of heldDice) {
+			if (dm.specialEffects) dm.specialEffects = dm.specialEffects.filter(sfx => sfx.moment !== "disappear");
+		}
+		const lines = Array.isArray(sfxList) && sfxList.length > 0;
+		const reacting = heldDice.some(dm => !quietDice?.has(dm) && DiceMaterial.reactingOn(dm));
+		if (!lines && !reacting) return;
+
+		const contextDice = heldDice.filter(dm => dm.forcedResult != null).map(dm => ({
+			type: dm.notation.type,
+			result: dm.forcedResult,
+			compositeResult: dm.notation.compositeResult || null,
+			compositeType: dm.notation.compositeType || null,
+			options: dm.options || {},
+			role: dm.notation.role || "basic",
+			termIndex: null,
+			termNumber: null,
+			termTotal: null,
+			termFaces: null,
+			termModifiers: null,
+			_mesh: dm
+		}));
+		// build term metadata so aggregate formulas (e.g. 2d6 >= 10) work on persistent dice
+		const typeGroups = new Map();
+		for (const d of contextDice) {
+			const key = d.compositeType || d.type;
+			if (!typeGroups.has(key)) typeGroups.set(key, []);
+			typeGroups.get(key).push(d);
+		}
+		let termIdx = 0;
+		for (const [typeKey, group] of typeGroups) {
+			const faces = parseInt(typeKey.slice(1));
+			const primaryDice = group.filter(d => !d.compositeType || d.type === typeKey);
+			const logicalCount = primaryDice.length || group.length;
+			const total = primaryDice.length > 0
+				? primaryDice.reduce((sum, d) => sum + (d.compositeResult ?? d.result), 0)
+				: group.reduce((sum, d) => sum + d.result, 0);
+			for (const d of group) {
+				d.termIndex = termIdx;
+				d.termFaces = faces;
+				d.termNumber = logicalCount;
+				d.termTotal = total;
+			}
+			termIdx++;
+		}
+
+		if (lines) {
+			DiceNotation.matchEffects(contextDice, sfxList, roll?.total ?? null);
+			for (const ctx of contextDice) {
+				if (ctx.specialEffects) ctx._mesh.specialEffects = SFXFormulaMatcher.dedupe([...(ctx._mesh.specialEffects ?? []), ...ctx.specialEffects]);
+			}
+		}
+		if (reacting) DiceNotation.matchReactions(contextDice.filter(ctx => !quietDice?.has(ctx._mesh)).map(ctx => [ctx, ctx._mesh]), contextDice, roll?.total ?? null);
 	}
 
 }

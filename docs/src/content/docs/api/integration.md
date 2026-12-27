@@ -40,7 +40,7 @@ If your chat message contains multiple rolls, you may wish to delay some of them
 Set a `rollOrder` option on a Roll or on individual DiceTerms. Rolls sharing the same `rollOrder` value animate simultaneously; different values animate sequentially in ascending order. Dice with no `rollOrder` animate in the first group.
 
 :::note
-Inline rolls have separate sequencing controlled by the world setting **"Enable simultaneous rolls for messages"**. When this setting is disabled, inline rolls auto-sequence in DOM order. Explicit `rollOrder` values always take priority over auto-sequencing.
+Inline rolls have separate sequencing controlled by the world setting **Same-message rolls are merged**. When this setting is disabled, inline rolls auto-sequence in DOM order. Explicit `rollOrder` values always take priority over auto-sequencing.
 :::
 
 #### Roll-level rollOrder
@@ -82,7 +82,7 @@ ChatMessage.create({ rolls: [attack, directDamage, aoeDamage] });
 
 ## Step 5: Per-roll appearance in multi-actor messages
 
-When the world setting **"Force roll appearance to owner"** is enabled (the default for new worlds), Dice So Nice! resolves which player's dice appearance to use for each roll in a message. The resolution priority is:
+When the world setting **Use character owner's dice appearance** is enabled (the default), Dice So Nice! resolves which player's dice appearance to use for each roll in a message. The resolution priority is:
 
 1. **`roll.data.actorId`** — If the Roll's `data` object contains an `actorId`, the actor is looked up via `game.actors.get(actorId)`. If found and the actor has a player owner, that player's dice appearance is used.
 2. **`chatMessage.speaker.actor`** — The message-level speaker actor. Same lookup as above.

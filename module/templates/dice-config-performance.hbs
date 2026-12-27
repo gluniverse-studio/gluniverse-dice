@@ -14,6 +14,7 @@
             <select data-imageQuality name="imageQuality">
                 {{selectOptions imageQualityList selected=imageQuality}}
             </select>
+            <p class="hint" data-auto-quality-hint {{#unless (eq imageQuality "auto")}}hidden{{/unless}}>{{autoQualityHint}}</p>
         </div>
 
         <hr/>
@@ -33,11 +34,6 @@
         <div class="form-group">
             <label>{{localize "DICESONICE.glow"}}</label>
             <input type="checkbox" data-glow name="glow" data-dtype="Boolean" {{checked glow}} />
-        </div>
-
-        <div class="form-group">
-            <label>{{localize "DICESONICE.persistentDiceOutlines"}}</label>
-            <input type="checkbox" data-persistentDiceOutlines name="persistentDiceOutlines" data-dtype="Boolean" {{checked persistentDiceOutlines}} />
         </div>
 
         <div class="form-group">

@@ -1,0 +1,47 @@
+<div class="dsn-sfx-pack" data-sfx-pack="{{id}}">
+    <div class="dsn-sfx-pack-row" data-sfx-pack-fold tabindex="0" role="button" aria-expanded="false">
+        <i class="fa-solid fa-chevron-down dsn-sfx-pack-chevron"></i>
+        <span class="dsn-picker-picture"></span>
+        <span class="dsn-sfx-pack-name"><i class="fa-solid fa-globe sfx-summary-global" data-sfx-pack-global data-tooltip="{{localize 'DICESONICE.sfxForAllPlayers'}}" aria-label="{{localize 'DICESONICE.sfxForAllPlayers'}}" hidden></i>{{name}}</span>
+        {{#if source}}<span class="dsn-sfx-pack-source">{{source}}</span>{{/if}}
+        <span class="dsn-sfx-pack-customized" data-sfx-pack-customized hidden>{{localize "DICESONICE.OwnLook"}}</span>
+        <span class="dsn-sfx-pack-controls" aria-hidden="true"><a class="sfx-control" data-sfx-pack-remove title="{{localize 'DICESONICE.sfxPackRemove'}}"><i class="fas fa-trash"></i></a></span>
+    </div>
+    <div class="dsn-sfx-pack-body">
+        <ol class="sfxs-list dsn-sfx-pack-lines">
+            {{#each lines}}
+            <li class="sfx dsn-sfx-pack-line" data-sfx-pack-line="{{@index}}">
+                <div class="sfx-col-dice">{{{dice}}}</div>
+                <div class="sfx-col-moment">{{moment}}</div>
+                <div class="sfx-col-effect">{{effect}}</div>
+                <div class="sfx-controls"><input type="checkbox" data-sfx-pack-tick aria-label="{{effect}}" {{checked on}} /></div>
+            </li>
+            {{/each}}
+        </ol>
+        <div class="sfx-editor-actions">
+            <button type="button" data-sfx-pack-options><i class="fas fa-cog"></i> {{localize "DICESONICE.Options"}}</button>
+            <button type="button" data-sfx-pack-try><i class="fas fa-play"></i> {{localize "DICESONICE.sfxTry"}}</button>
+            <span class="sfx-spacer"></span>
+            <button type="button" data-sfx-pack-reset data-tooltip="{{localize 'DICESONICE.sfxPackResetHint'}}" hidden><i class="fas fa-rotate-left"></i> {{localize "DICESONICE.sfxPackReset"}}</button>
+            <button type="button" data-sfx-pack-remove><i class="fas fa-trash"></i> {{localize "DICESONICE.sfxPackRemove"}}</button>
+        </div>
+    </div>
+    <div class="hidden sfx-hidden">
+        <div data-sfx-pack-fields>
+            {{#if isGM}}
+            <div class="form-group">
+                <label for="{{uid}}-global">{{localize "DICESONICE.sfxPackOptionsIsGlobal"}}</label>
+                <div class="form-fields">
+                    <input type="checkbox" id="{{uid}}-global" data-sfx-pack-option="isGlobal" {{checked isGlobal}} />
+                </div>
+            </div>
+            {{/if}}
+            <div class="form-group">
+                <label for="{{uid}}-mute">{{localize "DICESONICE.sfxOptionsMuteSound"}}</label>
+                <div class="form-fields">
+                    <input type="checkbox" id="{{uid}}-mute" data-sfx-pack-option="muteSound" {{checked muteSound}} />
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

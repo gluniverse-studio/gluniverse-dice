@@ -1,6 +1,6 @@
-import { DiceSFXManager } from './sfx/DiceSFXManager.js';
 import { SFXFormulaMatcher } from './sfx/SFXFormulaMatcher.js';
 import { DiceLibrary } from './engine/DiceLibrary.js';
+import { DiceMaterial } from './DiceMaterial.js';
 
 export const COMPOUND_DICE = {
 	100:   [{ type: 'd100',   divisor: 10   }, { type: 'd10',  divisor: 1    }],
@@ -13,15 +13,25 @@ export class DiceNotation {
 	static SUPPORTED_FACES = [2, 3, 4, 5, 6, 7, 8, 10, 12, 14, 16, 20, 24, 30, 100, 1000, 10000];
 
 	static applyCompoundResult(primary, secondaries, rawResult, places, setFace) {
-		setFace(primary, Math.floor(rawResult / places[0].divisor) % 10);
+		setFace(primary, DiceNotation.compoundDigit(rawResult, places[0]));
 		primary.notation.compositeResult = rawResult;
 		primary.notation.compositeType = primary.notation.type;
 		for (const sec of secondaries) {
 			const dp = sec.userData?.digitPlace;
-			if (dp != null && places[dp]) setFace(sec, Math.floor(rawResult / places[dp].divisor) % 10);
+			if (dp != null && places[dp]) setFace(sec, DiceNotation.compoundDigit(rawResult, places[dp]));
 			sec.notation.compositeResult = rawResult;
 			sec.notation.compositeType = primary.notation.type;
 		}
+	}
+
+	static compoundDigit(result, place) {
+		return Math.floor(result / place.divisor) % 10;
+	}
+
+	//a 0 on every die is the largest value, ex: 00 and 0 make 100
+	static compoundResult(digits, places) {
+		const result = places.reduce((sum, place, i) => sum + digits[i] % 10 * place.divisor, 0);
+		return result || places[0].divisor * 10;
 	}
 
 	static isRealReroll(r) {
@@ -38,6 +48,8 @@ export class DiceNotation {
 		this.user = user;
 		this.rollTotal = null;
 		this.messageId = null;
+		this.launch = null;
+		this.launchSeed = null;
 		
 		//First we need to prepare the data
 		rolls.dice.forEach(die => {
@@ -88,7 +100,7 @@ export class DiceNotation {
 			if(DiceNotation.SUPPORTED_FACES.includes(die.faces)) {
 				let options = {};
 				for(let i =0; i< die.results.length; i++){
-					if(++diceNumber >= maxDiceNumber)
+					if(++diceNumber > maxDiceNumber)
 						return true;
 					if(!die.results[i].hidden){
 						//save the user in the options
@@ -118,13 +130,35 @@ export class DiceNotation {
 			termIndex++;
 		});
 	}
+	static typesOf(fvttDie){
+		const places = COMPOUND_DICE[fvttDie.faces];
+		return places ? places.map((place, p) => DiceNotation._type(fvttDie, place, p === 0)) : [DiceNotation._type(fvttDie)];
+	}
+
+	static _type(fvttDie, digitPlace = null, isCompoundPrimary = false){
+		const Die = foundry.dice.terms.Die;
+		const denomination = fvttDie.constructor.DENOMINATION;
+		//a denomination listed by a role rolls as the regular die of its size
+		const plainDie = fvttDie instanceof Die && (denomination === Die.DENOMINATION || !!game.dice3d?.DiceFactory?.getDenominationRole(denomination));
+		if(digitPlace)
+			return isCompoundPrimary && !plainDie ? "d" + denomination : digitPlace.type;
+		if(plainDie)
+			return "d" + fvttDie.faces;
+		//a denomination can roll several sizes (swade 1dw8) but its preset only has the default size
+		if(fvttDie instanceof Die){
+			const preset = game.dice3d?.DiceFactory?.systems.get("standard")?.dice.get("d" + denomination);
+			if(!preset || preset.values.length !== fvttDie.faces)
+				return "d" + fvttDie.faces;
+		}
+		return "d" + denomination;
+	}
+
 	addDie({fvttDie, index, digitPlace = null, compositeType = null, isCompoundPrimary = false, options = {}, termIndex = null}){
 		let dsnDie = {};
 		let dieValue = fvttDie.results[index].result;
 
 		if(digitPlace) {
-			const rawDigit = Math.floor(dieValue / digitPlace.divisor);
-			const digit = rawDigit % 10;
+			const digit = DiceNotation.compoundDigit(dieValue, digitPlace);
 			dsnDie.resultLabel = fvttDie.getResultLabel({result: digit * digitPlace.divisor});
 			dieValue = digit;
 			dsnDie.compositeResult = fvttDie.results[index].result;
@@ -137,28 +171,8 @@ export class DiceNotation {
 		dsnDie.fvttResult = fvttDie.results[index];
 		dsnDie.resultIndex = index;
 
-		const Die = foundry.dice.terms.Die;
 		const denomination = fvttDie.constructor.DENOMINATION;
-		//a denomination listed by a role rolls as the regular die of its size
-		const plainDie = fvttDie instanceof Die && (denomination === Die.DENOMINATION || !!game.dice3d?.DiceFactory?.getDenominationRole(denomination));
-		if(digitPlace) {
-			if(isCompoundPrimary && !plainDie)
-				dsnDie.type = "d" + denomination;
-			else
-				dsnDie.type = digitPlace.type;
-		} else {
-			if(plainDie)
-				dsnDie.type = "d" + fvttDie.faces;
-			else {
-				dsnDie.type = "d" + denomination;
-				//a denomination can roll several sizes (swade 1dw8) but its preset only has the default size
-				if(fvttDie instanceof Die){
-					const preset = game.dice3d?.DiceFactory?.systems.get("standard")?.dice.get(dsnDie.type);
-					if(!preset || preset.values.length !== fvttDie.faces)
-						dsnDie.type = "d" + fvttDie.faces;
-				}
-			}
-		}
+		dsnDie.type = DiceNotation._type(fvttDie, digitPlace, isCompoundPrimary);
 
 		dsnDie.vectors = [];
 		dsnDie.options = foundry.utils.duplicate(fvttDie.options);
@@ -228,6 +242,8 @@ export class DiceNotation {
 				command.params.throws[i].dsnConfig = command.params.dsnConfig;
 				command.params.throws[i].rollTotal = command.params.rollTotal ?? null;
 				command.params.throws[i].messageId = command.params.messageId ?? null;
+				command.params.throws[i].launch = command.params.launch ?? null;
+				command.params.throws[i].launchSeed = command.params.launchSeed ?? null;
 				mergedRollCommands[i].push(command.params.throws[i]);
 			}
 		});
@@ -235,102 +251,35 @@ export class DiceNotation {
 		for(let i=0;i<mergedRollCommands.length;i++){
 			//Then we loop on throws
 			for(let j=0;j<mergedRollCommands[i].length;j++){
-
-				let sfxList = mergedRollCommands[i][j].dsnConfig.specialEffects;
-				const allDice = mergedRollCommands[i][j].dice;
-				const rollTotal = mergedRollCommands[i][j].rollTotal;
-				const messageId = mergedRollCommands[i][j].messageId;
-				const sfxEntries = Object.values(sfxList);
-
-				// advanced formula SFX: evaluate per-formula across all dice
-				for (const sfx of sfxEntries) {
-					if (sfx.mode !== 'advanced' || !sfx.formula) continue;
-					const matchedDice = SFXFormulaMatcher.match(sfx.formula, { dice: allDice, rollTotal });
-					const sfxClass = DiceSFXManager.SFX_MODE_CLASS?.[sfx.specialEffect];
-					const oncePerMesh = sfxClass?.PLAY_ONLY_ONCE_PER_MESH;
-					for (const die of matchedDice) {
-						if (oncePerMesh && die.compositeType && die.type !== die.compositeType) continue;
-						if (!die.specialEffects) die.specialEffects = [];
-						die.specialEffects.push({
-							specialEffect: sfx.specialEffect,
-							options: sfx.options || {},
-							_messageId: messageId
-						});
-					}
-				}
-
-				// basic SFX: evaluate per-die (existing logic)
-				for(let k=0;k<allDice.length;k++){
-					const dsnDie = allDice[k];
-					let specialEffects = sfxEntries.filter(sfx => {
-						if (sfx.mode === 'advanced') return false;
-
-						if(dsnDie.fvttResult?.discarded)
-							return false;
-
-						if(dsnDie.options.ghost)
-							return false;
-
-						let manualResultTrigger = false;
-						const mods = dsnDie.options?.modifiers;
-						if(sfx.onResult.includes("kh") && mods?.some(m => m.startsWith("kh") || m.startsWith("adv")))
-							manualResultTrigger = true;
-						if(sfx.onResult.includes("kl") && mods?.some(m => m.startsWith("kl") || m.startsWith("dis")))
-							manualResultTrigger = true;
-						if(sfx.onResult.includes("dh") && mods?.some(m => m.startsWith("dh")))
-							manualResultTrigger = true;
-						if(sfx.onResult.includes("dl") && mods?.some(m => m.startsWith("dl")))
-							manualResultTrigger = true;
-						if(sfx.onResult.includes("cs") && dsnDie.fvttResult?.success)
-							manualResultTrigger = true;
-						if(sfx.onResult.includes("cf") && dsnDie.fvttResult?.failure)
-							manualResultTrigger = true;
-						if(sfx.onResult.includes("x") && dsnDie.fvttResult?.exploded)
-							manualResultTrigger = true;
-						if(sfx.onResult.includes("r") && DiceNotation.isRealReroll(dsnDie.fvttResult))
-							manualResultTrigger = true;
-
-						if(manualResultTrigger)
-							return true;
-
-						if(dsnDie.compositeType && sfx.diceType === dsnDie.compositeType){
-							const sfxClass = DiceSFXManager.SFX_MODE_CLASS?.[sfx.specialEffect];
-							if(sfxClass?.PLAY_ONLY_ONCE_PER_MESH && dsnDie.type !== sfx.diceType) return false;
-							if(sfx.onResult.includes(dsnDie.compositeResult.toString()))
-								return true;
-						} else {
-							if(sfx.diceType == dsnDie.type && sfx.onResult.includes(dsnDie.result.toString()))
-								return true;
-						}
-
-						if(dsnDie.options.sfx && dsnDie.options.sfx.id == sfx.diceType && sfx.onResult.includes(dsnDie.options.sfx.result.toString()))
-							return true;
-
-						return false;
-					});
-					if(dsnDie.options.sfx && dsnDie.options.sfx.specialEffect)
-						specialEffects.push({
-							specialEffect:dsnDie.options.sfx.specialEffect,
-							options:dsnDie.options.sfx.options
-						});
-					if(specialEffects.length){
-						specialEffects = specialEffects.map(s => ({...s, _messageId: messageId}));
-						specialEffects = specialEffects.filter((v, i, a) => a.findIndex(x => x.specialEffect === v.specialEffect) === i);
-						if (!dsnDie.specialEffects) dsnDie.specialEffects = [];
-						dsnDie.specialEffects.push(...specialEffects);
-					}
-				}
-
-				// dedup across basic and advanced entries
-				for (const dsnDie of allDice) {
-					if (dsnDie.specialEffects) {
-						dsnDie.specialEffects = dsnDie.specialEffects.filter(
-							(v, i, a) => a.findIndex(x => x.specialEffect === v.specialEffect) === i
-						);
-					}
-				}
+				const throwData = mergedRollCommands[i][j];
+				DiceNotation.matchEffects(throwData.dice, Object.values(throwData.dsnConfig.specialEffects), throwData.rollTotal, { _messageId: throwData.messageId });
 			}
 		}
 		return mergedRollCommands;
+	}
+
+	static matchEffects(dice, lines, rollTotal, extra = null){
+		for (const [dsnDie, specialEffects] of SFXFormulaMatcher.matchLines(lines, dice, rollTotal)) {
+			if (!dsnDie.specialEffects) dsnDie.specialEffects = [];
+			dsnDie.specialEffects.push(...(extra ? specialEffects.map(s => ({...s, ...extra})) : specialEffects));
+			dsnDie.specialEffects = SFXFormulaMatcher.dedupe(dsnDie.specialEffects);
+		}
+	}
+
+	static matchReactions(pairs, dice, rollTotal, extra = null){
+		const meshesOf = new Map();
+		for (const [die, mesh] of pairs) {
+			const material = DiceMaterial.reactingOn(mesh);
+			if (!material) continue;
+			if (!meshesOf.has(material)) meshesOf.set(material, new Map());
+			meshesOf.get(material).set(die, mesh);
+		}
+		for (const [material, meshOf] of meshesOf) {
+			const lines = material.reactions.map(({ formula, specialEffect, moment, options }, reaction) => ({ mode: "advanced", formula, specialEffect: specialEffect.id, moment, options, material: material.id, reaction }));
+			for (const [die, entries] of SFXFormulaMatcher.matchLines(lines, dice, rollTotal)) {
+				const mesh = meshOf.get(die);
+				if (mesh) mesh.specialEffects = SFXFormulaMatcher.dedupe([...(mesh.specialEffects ?? []), ...(extra ? entries.map(entry => ({ ...entry, ...extra })) : entries)]);
+			}
+		}
 	}
 }

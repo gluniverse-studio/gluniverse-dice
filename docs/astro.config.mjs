@@ -12,6 +12,10 @@ export default defineConfig({
 	base: '/foundryvtt-dice-so-nice',
 	outDir: 'public',
 	publicDir: 'static',
+	//the destination is not given the base
+	redirects: {
+		'/guide/rollable-area': '/foundryvtt-dice-so-nice/guide/dice-board/',
+	},
 	vite: {
 		define: {
 			'import.meta.env.DSN_VERSION': JSON.stringify(manifest.version),
@@ -48,12 +52,13 @@ export default defineConfig({
 						{ label: 'Special Effects', slug: 'guide/special-effects' },
 						{ label: 'Display', slug: 'guide/performance' },
 						{ label: 'Profiles & Data', slug: 'guide/save-files' },
+						{ label: 'Dice Board', slug: 'guide/dice-board' },
 						{ label: 'Dice Library', slug: 'guide/dice-library' },
 						{ label: 'Dice Editor', slug: 'guide/dice-editor' },
 						{ label: 'Custom Dice Terms', slug: 'guide/custom-dice-terms' },
 						{ label: 'Persistent Dice', slug: 'guide/persistent-dice' },
 						{ label: 'Interactive Throws', slug: 'guide/interactive-throws' },
-						{ label: 'Rollable Area', slug: 'guide/rollable-area' },
+						{ label: 'Physics Roll Resolver', slug: 'guide/physics-roll-resolver' },
 						{ label: 'Macros', slug: 'guide/macros' },
 					],
 				},
@@ -79,12 +84,18 @@ export default defineConfig({
 								{ label: 'Roll API', slug: 'api/roll' },
 								{ label: 'Companion Messages', slug: 'api/companion-messages' },
 								{ label: 'Interactive Throws', slug: 'api/interactive-throws' },
+								{ label: 'Physics Roll Resolver', slug: 'api/physics-roll-resolver' },
 							],
 						},
 						{
 							label: 'Make dice look my way',
 							items: [
 								{ label: 'Colors & Themes', slug: 'api/customization' },
+								{ label: 'Materials', slug: 'api/materials' },
+								{ label: 'Number Inks', slug: 'api/inks' },
+								{ label: 'Sounds & Environments', slug: 'api/sounds-surfaces-environments' },
+								{ label: 'Tabletop Objects', slug: 'api/tabletop-objects' },
+								{ label: 'Dice Trays', slug: 'api/dice-tray' },
 								{ label: 'Dice Roles', slug: 'api/roles' },
 								{ label: 'Custom Terms', slug: 'api/terms' },
 								{ label: 'Custom 3D Models', slug: 'api/3d-models' },
@@ -105,6 +116,7 @@ export default defineConfig({
 							items: [
 								{ label: 'Hooks', slug: 'api/hooks' },
 								{ label: 'Events', slug: 'api/events' },
+								{ label: 'Display Quality', slug: 'api/quality' },
 							],
 						},
 						{

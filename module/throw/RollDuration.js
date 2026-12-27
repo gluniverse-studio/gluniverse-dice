@@ -12,6 +12,7 @@ export class RollDuration {
     static timerBox(factory) {
         return {
             ready: Promise.resolve(),
+            prepareLooks: () => {},
             startUnifiedBatch: async (throws, persistentData, callback) => {
                 setTimeout(callback, RollDuration.estimate(throws, factory));
             }

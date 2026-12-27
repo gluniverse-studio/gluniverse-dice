@@ -1,48 +1,19 @@
 import { Utils } from '../Utils.js';
 import { DiceLibrary } from '../engine/DiceLibrary.js';
 import { DiceSFXManager } from '../sfx/DiceSFXManager.js';
+import { SFXPacks } from '../sfx/SFXPacks.js';
+import { RollArea } from '../engine/RollArea.js';
+import { TrayFrame } from '../ui/TrayFrame.js';
 
 //resolves the effective dsn settings of a user: options, appearance, role scopes and special effects
 //reads game.dice3d lazily for the factory defaults and the box, so it works before the facade exists
 export class DsnSettings {
 
     static get DEFAULT_OPTIONS() {
-        const quality = {};
-        switch (game.settings.get("core", "performanceMode")) {
-            case 0:
-                quality.bumpMapping = false;
-                quality.shadowQuality = "low";
-                quality.glow = false;
-                quality.antialiasing = "none";
-                quality.useHighDPI = false;
-                quality.imageQuality = "low";
-                quality.persistentDiceOutlines = false;
-                quality.advancedGlass = false;
-                break;
-            case 1:
-                quality.bumpMapping = true;
-                quality.shadowQuality = "low";
-                quality.glow = false;
-                quality.antialiasing = "none";
-                quality.useHighDPI = false;
-                quality.imageQuality = "medium";
-                quality.persistentDiceOutlines = false;
-                quality.advancedGlass = false;
-                break;
-            case 2:
-            case 3:
-                quality.bumpMapping = true;
-                quality.shadowQuality = "high";
-                quality.glow = true;
-                quality.antialiasing = game.canvas.app.renderer.context.webGLVersion === 2 ? "msaa" : "smaa";
-                quality.useHighDPI = true;
-                quality.imageQuality = "high";
-                quality.persistentDiceOutlines = true;
-                quality.advancedGlass = true;
-                break;
-        }
+        const quality = DsnSettings.performanceQuality();
         return {
             visibility: "all",
+            delayHiddenRolls: true,
             protectPersistent: false,
             showExtraDice: game.dice3d && game.dice3d.hasOwnProperty("defaultShowExtraDice") ? game.dice3d.defaultShowExtraDice : false,
             hideAfterRoll: true,
@@ -51,18 +22,17 @@ export class DsnSettings {
             autoscale: true,
             scale: 75,
             speed: 1,
-            imageQuality: quality.imageQuality,
+            imageQuality: "auto",
             shadowQuality: quality.shadowQuality,
             bumpMapping: quality.bumpMapping,
             sounds: true,
-            soundsSurface: 'felt',
+            soundsSurface: null,
             soundsVolume: 0.5,
             canvasZIndex: 'auto',
             throwingForce: 'medium',
             useHighDPI: quality.useHighDPI,
             antialiasing: quality.antialiasing,
             glow: quality.glow,
-            persistentDiceOutlines: quality.persistentDiceOutlines,
             advancedGlass: quality.advancedGlass,
             ambiance: "foyer_1k",
             showOthersSFX: true,
@@ -70,11 +40,109 @@ export class DsnSettings {
             muteSoundSecretRolls: false,
             enableFlavorColorset: true,
             skipAnimationOnInactiveTab: false,
-            rollingArea: false,
+            trayAppearanceFrom: "table",
+            trayAppearance: { ...RollArea.DEFAULT_APPEARANCE },
+            trayShow: "always",
+            diceSizeFollowsRollArea: null,
             persistentDiceSpawnLocation: "center",
             interactiveThrowsUser: "default",
             interactiveThrowsAutoSpawn: false
         };
+    }
+
+    //world setting tableTray: the table tray switch, how it shows ("always" or "rolling"), and what the players who follow the table get: the appearance, the dice size switch, the dice sound
+    static get DEFAULT_TABLE_TRAY() {
+        return { enabled: false, show: "always", appearance: { ...RollArea.DEFAULT_APPEARANCE }, diceSizeFollowsRollArea: false, soundsSurface: "auto" };
+    }
+
+    //client setting trayWindow: state is "follow" until the player opens or closes the tray on this device, position is the tray window in css pixels { left, top, width, height }
+    static get DEFAULT_TRAY_WINDOW() {
+        return { state: "follow", position: null };
+    }
+
+    static QUALITY_KEYS = ["bumpMapping", "shadowQuality", "glow", "antialiasing", "useHighDPI", "advancedGlass"];
+
+    static TRAY_KEYS = ["trayAppearanceFrom", "trayAppearance", "trayShow", "diceSizeFollowsRollArea"];
+
+    //options a player leaves to the table's tray while they are null
+    static TABLE_OPTIONS = ["diceSizeFollowsRollArea", "soundsSurface"];
+
+    static BOARD_KEYS = [...new Set([...DsnSettings.TRAY_KEYS, ...DsnSettings.TABLE_OPTIONS])];
+
+    static AUTO_LEVELS = ["low", "medium", "high"];
+
+    static performanceQuality(mode = game.settings.get("core", "performanceMode")) {
+        const level = ["low", "medium", "high", "high"][mode];
+        return level ? { imageQuality: level, ...DsnSettings.qualityPreset(level) } : {};
+    }
+
+    static autoStartQuality() {
+        return DsnSettings.performanceQuality(DsnSettings.softwareRenderer() ? 0 : undefined);
+    }
+
+    static autoQuality() {
+        const start = DsnSettings.autoStartQuality();
+        const { level, gpu, uhd } = game.settings.get("dice-so-nice", "autoQuality") ?? {};
+        const levels = DsnSettings.AUTO_LEVELS;
+        const lowered = levels.indexOf(start.imageQuality) - levels.indexOf(level);
+        if (gpu !== DsnSettings.rendererInfo() || !levels.includes(level) || lowered < 0)
+            return start;
+        if (lowered > 0)
+            return { imageQuality: level, ...DsnSettings.qualityPreset(level) };
+        return uhd === false ? { ...start, useHighDPI: false } : start;
+    }
+
+    static autoQualityLabel(quality = DsnSettings.autoQuality()) {
+        if (quality.imageQuality === "high" && !quality.useHighDPI)
+            return game.i18n.localize("DICESONICE.HighWithoutUHD");
+        return DsnSettings.qualityLabel(quality.imageQuality);
+    }
+
+    //quality values saved without an Image Quality are not automatic, the defaults of the performance mode stay under them
+    static _resolveAutoQuality(config, saved) {
+        if (config.imageQuality !== "auto") return config;
+        if (!("imageQuality" in saved) && DsnSettings.QUALITY_KEYS.some(key => key in saved))
+            return { ...config, imageQuality: DsnSettings.performanceQuality().imageQuality };
+        return { ...config, ...DsnSettings.autoQuality(), imageQuality: "auto" };
+    }
+
+    static rendererInfo() {
+        if (DsnSettings._rendererInfo !== undefined) return DsnSettings._rendererInfo;
+        const gl = game.canvas?.app?.renderer?.gl;
+        if (!gl) return "";
+        try {
+            DsnSettings._rendererInfo = foundry.applications.sidebar.apps.SupportDetails.getWebGLRendererInfo(gl) ?? "";
+        } catch (e) {
+            DsnSettings._rendererInfo = "";
+        }
+        return DsnSettings._rendererInfo;
+    }
+
+    static softwareRenderer() {
+        return /swiftshader|llvmpipe|softpipe|software|basic render/i.test(DsnSettings.rendererInfo());
+    }
+
+    static qualityLabel(level) {
+        return game.i18n.localize(`DICESONICE.${level.capitalize()}`);
+    }
+
+    static qualityChanged(a, b) {
+        return DsnSettings.QUALITY_KEYS.some(key => key in a && a[key] != b[key]);
+    }
+
+    static qualityPreset(name) {
+        switch (name) {
+            case "low":
+                return { bumpMapping: false, shadowQuality: "low", glow: false, antialiasing: "none", useHighDPI: false, advancedGlass: false };
+            case "medium":
+                return { bumpMapping: true, shadowQuality: "medium", glow: false, antialiasing: "none", useHighDPI: false, advancedGlass: false };
+            case "high":
+                return {
+                    bumpMapping: true, shadowQuality: "high", glow: true,
+                    antialiasing: game.canvas.app.renderer.context.webGLVersion === 2 ? "msaa" : "smaa",
+                    useHighDPI: true, advancedGlass: true
+                };
+        }
     }
 
     //3d dice are enabled from the settings and not paused by a combat
@@ -86,9 +154,12 @@ export class DsnSettings {
         return !!game.combat?.started && game.settings.get("dice-so-nice", "disabledDuringCombat");
     }
 
+    static persistentDiceAvailable() {
+        return game.settings.get("dice-so-nice", "allowInteractivity") && game.settings.get("dice-so-nice", "persistentDice");
+    }
+
     static interactiveThrowsAvailable() {
-        return game.settings.get("dice-so-nice", "allowInteractivity") &&
-            game.settings.get("dice-so-nice", "persistentDice") &&
+        return DsnSettings.persistentDiceAvailable() &&
             !game.settings.get("dice-so-nice", "immediatelyDisplayChatMessages") &&
             !!game.dice3d?.box &&
             DsnSettings.CONFIG().visibility !== "none";
@@ -103,6 +174,11 @@ export class DsnSettings {
         const user = DsnSettings.CONFIG().interactiveThrowsUser;
         if (user === "default") return world === "2" ? "on" : "off";
         return user;
+    }
+
+    static chatMessageDelay() {
+        if (game.settings.get("dice-so-nice", "immediatelyDisplayChatMessages")) return 0;
+        return game.settings.get("dice-so-nice", "chatMessageDelay") * 1000;
     }
 
     static hasInlineRoll(message) {
@@ -146,7 +222,9 @@ export class DsnSettings {
                 material: "auto",
                 font: "auto",
                 colorset: "custom",
-                system: "standard"
+                system: "standard",
+                textureRelief: true,
+                labelRelief: true
             }
         };
     }
@@ -156,7 +234,7 @@ export class DsnSettings {
         let options = foundry.utils.mergeObject(DsnSettings.DEFAULT_OPTIONS, { appearance: DsnSettings.DEFAULT_APPEARANCE(user) }, { applyOperators: true });
         foundry.utils.mergeObject(options.appearance, DsnSettings.PACKAGE_APPEARANCE(user), { applyOperators: true });
         options.specialEffects = DsnSettings.DEFAULT_SFX();
-        return options;
+        return DsnSettings._resolveAutoQuality(options, {});
     }
 
     //did the player save their own look and their own sfx lines? what is not saved comes from the package defaults
@@ -183,11 +261,52 @@ export class DsnSettings {
     }
 
     static CONFIG(user = game.user) {
+        const config = DsnSettings.OWN_CONFIG(user);
+        if (DsnSettings.TABLE_OPTIONS.some(key => config[key] === null)) {
+            const table = DsnSettings.TABLE_TRAY();
+            for (const key of DsnSettings.TABLE_OPTIONS) config[key] ??= table[key];
+        }
+        return config;
+    }
+
+    //the options as the player saved them, with null where they follow the table's tray
+    static OWN_CONFIG(user = game.user) {
         let userSettings = user.getFlag("dice-so-nice", "settings") ? foundry.utils.duplicate(user.getFlag("dice-so-nice", "settings")) : {};
         let config = foundry.utils.mergeObject(DsnSettings.DEFAULT_OPTIONS, userSettings, { applyOperators: true });
         delete config.appearance;
         delete config.sfxLine;
-        return config;
+        return DsnSettings._resolveAutoQuality(config, userSettings);
+    }
+
+    //the tray when it is shown on this device, else the whole board: its window less the rim, where it is on screen (live) or where it was left
+    static ROLL_AREA(live = null, tray = DsnSettings.TRAY()) {
+        if (DsnSettings.CONFIG().visibility === "none" || tray.show === "off") return new RollArea();
+        return TrayFrame.rollArea(live ?? DsnSettings.TRAY_PLACE(), tray.appearance);
+    }
+
+    //how it shows ("off", "always" or "rolling") and its appearance, from the settings or from what the settings window holds
+    static TRAY({ table = DsnSettings.TABLE_TRAY(), state = DsnSettings.TRAY_WINDOW().state, own = DsnSettings.CONFIG() } = {}) {
+        const tableShow = table.enabled ? table.show : "off";
+        return {
+            show: state === "follow" ? tableShow : state === "closed" ? "off" : own.trayShow,
+            appearance: own.trayAppearanceFrom === "own" ? own.trayAppearance : table.appearance
+        };
+    }
+
+    static TABLE_TRAY() {
+        return foundry.utils.mergeObject(DsnSettings.DEFAULT_TABLE_TRAY, game.settings.get("dice-so-nice", "tableTray"));
+    }
+
+    static TRAY_WINDOW() {
+        return foundry.utils.mergeObject(DsnSettings.DEFAULT_TRAY_WINDOW, game.settings.get("dice-so-nice", "trayWindow"));
+    }
+
+    static saveTrayWindow(changes) {
+        return game.settings.set("dice-so-nice", "trayWindow", { ...DsnSettings.TRAY_WINDOW(), ...changes });
+    }
+
+    static TRAY_PLACE() {
+        return DsnSettings.TRAY_WINDOW().position ?? TrayFrame.defaultPosition();
     }
 
     static APPEARANCE(user = game.user, actor = null) {
@@ -248,17 +367,29 @@ export class DsnSettings {
         return context;
     }
 
-    //the sfx lines of a user, without the showOthersSFX filter of SFX()
     static SFX_LIST(user = game.user) {
         if (!DsnSettings.SAVED(user).sfx) return DsnSettings.DEFAULT_SFX();
         const sfxArray = user.getFlag("dice-so-nice", "sfxList");
         return Array.isArray(sfxArray) ? foundry.utils.duplicate(sfxArray) : [];
     }
 
+    static SFX_PACKS(user = game.user) {
+        const entries = user.getFlag("dice-so-nice", "sfxPacks");
+        return Array.isArray(entries) ? foundry.utils.duplicate(entries) : [];
+    }
+
+    static SFX_WITH_PACKS(user = game.user) {
+        return [...DsnSettings.SFX_LIST(user), ...SFXPacks.lines(DsnSettings.SFX_PACKS(user))];
+    }
+
+    static showsSFX(user) {
+        return user.id == game.user.id || DsnSettings.CONFIG().showOthersSFX;
+    }
+
     static SFX(user = game.user) {
-        if (!DsnSettings.CONFIG().showOthersSFX && user.id != game.user.id)
+        if (!DsnSettings.showsSFX(user))
             return [];
-        return DsnSettings.SFX_LIST(user);
+        return DsnSettings.SFX_WITH_PACKS(user);
     }
 
     /**
@@ -276,6 +407,7 @@ export class DsnSettings {
             }
         });
         let config = foundry.utils.mergeObject({ appearance: DsnSettings.APPEARANCE(user, actor) }, { specialEffects: specialEffects }, { applyOperators: true });
+        config.showsReactions = DsnSettings.showsSFX(user);
         config.diceLibrary = DiceLibrary.getLibraryForUser(user);
         config.roleContext = DsnSettings.ROLE_CONTEXT(user, actor);
         return config;

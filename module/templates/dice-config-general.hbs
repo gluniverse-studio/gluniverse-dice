@@ -26,24 +26,17 @@
         {{/if}}
         <div id="dice-configuration-canvas-container"></div>
         <div class="dsn-settings-container">
-            <hr />
-            {{#if isUser}}
-            <div class="form-group">
-                <label>{{localize "DICESONICE.showExtraDice"}}</label>
-                <input type="checkbox" name="showExtraDice" data-showExtraDice data-dtype="Boolean" {{checked showExtraDice}} />
+            <div class="dsn-preview-options">
+                {{#if isUser}}
+                <label class="dsn-extra-dice">
+                    <input type="checkbox" name="showExtraDice" data-showExtraDice data-dtype="Boolean" {{checked showExtraDice}} />
+                    {{localize "DICESONICE.persistentDiceToolboxShowExtras"}}
+                </label>
+                {{/if}}
+                <a class="dice-more-theme button" href="https://riccisi.gitlab.io/foundryvtt-dice-so-nice/addons/" target="_blank">
+                    <i class="fa-solid fa-store"></i> {{localize "DICESONICE.FindMoreTheme"}}
+                </a>
             </div>
-            {{/if}}
-            <hr />
-            <a class="dice-more-theme" href="https://riccisi.gitlab.io/foundryvtt-dice-so-nice/addons/" target="_blank">
-                <i class="fa-solid fa-store"></i> {{localize "DICESONICE.FindMoreTheme"}}
-            </a>
-            <nav class="tabs dsn-appearance-tabs">
-                <span class="item" data-action="tab" data-group="dsn-dice" data-tab="global">Global</span>
-                <span class="dsn-appearance-hint" {{{displayHint}}}>{{localize "DICESONICE.navAppearanceHint"}}</span>
-                {{#each navAppearance as |name key|}}
-                <span class="item" data-action="tab" data-group="dsn-dice" data-tab="{{key}}">{{name}} <i class="fa-solid fa-times" data-close-tab></i></span>
-                {{/each}}
-            </nav>
             <section id="dsn-appearance-content">
                 {{{tabsAppearance}}}
             </section>

@@ -7,7 +7,11 @@ import { DiceSFXManager } from './DiceSFXManager.js';
 export class PlayMacro extends DiceSFX {
     static id = "PlayMacro";
     static specialEffectName = "DICESONICE.PlayMacro";
+    static picture = "modules/dice-so-nice/images/sfx/PlayMacro.webp";
     static PLAY_ONLY_ONCE_PER_MESH = true;
+    static IGNORE_PHOTOSENSITIVE_MODE = true;
+    static moments = ["throw", "collide", "result", "disappear"];
+    static momentChoice = true;
 
     /**@override play */
     async play(options){
@@ -24,11 +28,11 @@ export class PlayMacro extends DiceSFX {
         const box = this.box;
         const dicemesh = this.dicemesh;
         const playSFX = (sfxId) => {
-            DiceSFXManager.playSFX({ specialEffect: sfxId, options: {} }, box, dicemesh);
+            DiceSFXManager.playSFX({ specialEffect: sfxId, options: {}, moment: this.moment }, box, dicemesh, this.hit, this.peers);
         };
 
         try {
-            await macro.execute({ messageId, roll, dsnDie, dicemesh, playSFX });
+            await macro.execute({ messageId, roll, dsnDie, dicemesh, playSFX, moment: this.moment, hit: this.hit });
         } catch (err) {
             console.error(`[Dice So Nice] SFX macro "${macro.name}" threw an error:`, err);
         }

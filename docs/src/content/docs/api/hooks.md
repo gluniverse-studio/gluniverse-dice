@@ -38,7 +38,7 @@ Hooks.on('diceSoNiceMessagePreProcess', (messageId, interception) => {
 ```
 
 :::tip[Migration from diceSoNiceMessageProcessed]
-If your module currently mutates `interception.willTrigger3DRoll` inside a `diceSoNiceMessageProcessed` listener, rename the hook string:
+Since v7.0.0, changing `interception.willTrigger3DRoll` in `diceSoNiceMessageProcessed` does nothing. If your module does it, rename the hook:
 
 ```diff
 - Hooks.on('diceSoNiceMessageProcessed', (messageId, interception) => {
@@ -46,8 +46,6 @@ If your module currently mutates `interception.willTrigger3DRoll` inside a `dice
       interception.willTrigger3DRoll = false;
   });
 ```
-
-During the v6 grace period, mutation from `diceSoNiceMessageProcessed` still works but triggers a deprecation warning (since: 6.0.0, until: 7.0.0).
 :::
 
 ## diceSoNiceMessageProcessed
@@ -55,7 +53,7 @@ During the v6 grace period, mutation from `diceSoNiceMessageProcessed` still wor
 Called after `diceSoNiceMessagePreProcess`. By the time this hook fires, the `willTrigger3DRoll` value is final.
 
 * `messageId`: ID of the message detected by Dice So Nice.
-* `interception`: Object `{ willTrigger3DRoll: boolean }` - the value is now read-only by convention. Use `diceSoNiceMessagePreProcess` if you need to change it.
+* `interception`: Object `{ willTrigger3DRoll: boolean }` - read-only.
 
 ```js
 Hooks.on('diceSoNiceMessageProcessed', (messageId, interception) => {
@@ -65,10 +63,6 @@ Hooks.on('diceSoNiceMessageProcessed', (messageId, interception) => {
     }
 });
 ```
-
-:::caution[Deprecation]
-Mutating `interception.willTrigger3DRoll` in this hook is deprecated since v6.0.0 and will be removed in v7.0.0. Migrate to `diceSoNiceMessagePreProcess`.
-:::
 ## diceSoNiceRollStart
 Called when a 3D roll starts from the hook of the Chat message or when showForRoll is called directly from the API.
 
@@ -78,7 +72,7 @@ With `animateRoll`, the hook fires once on each client that shows the dice, and 
 
 * `messageId`: ID of the message that triggered the roll, or `null` if the API was called
 * `context`: The data needed to show the roll. Any change made to this object will be used in the roll animation.
-  * **roll:** An instance of Roll class to show 3D dice animation
+  * **roll:** An instance of Roll class to show 3D dice animation, or the `PoolTerm` passed to `showForRoll`
   * **user:** The user who made the roll (game.user by default).
   * **users:** List of users or userId who can see the roll, leave it empty if everyone can see. Only used by `showForRoll` with `synchronize`.
   * **blind:** If the roll is blind for the current user
@@ -88,11 +82,32 @@ Hooks.on('diceSoNiceRollStart', (messageId, context) => {
 });
 ```
 ## diceSoNiceRollComplete
-Called only when a roll complete after being caught in a Chat message. This hook is therefore not called by using the Roll API. If you need to detect when a Roll is complete while using the Roll class, you can wait for the Promise to resolve.
+Called only when a roll completes after being caught in a Chat message. This hook is therefore not called by using the Roll API. If you need to detect when a Roll is complete while using the Roll class, you can wait for the Promise to resolve. It is called when the chat message is shown. If the GM set a **Delay after the roll is finished**, it waits for that delay too.
 * `messageId`: ID of the message that triggered the roll.
 * `companionIds`: Array of [companion message](/foundryvtt-dice-so-nice/api/companion-messages/) IDs that were revealed with this roll. Empty array if no companions were linked.
 ```javascript
 Hooks.on('diceSoNiceRollComplete', (messageId, companionIds) => {
     //...
+});
+```
+## diceSoNiceTrayChanged
+Called when the [dice tray](/foundryvtt-dice-so-nice/api/dice-tray/#reading-the-tray) of this screen is moved, resized, changed, added or removed. While the player drags it, the hook is called on each step. It is not called when a tray set to **Shown while dice roll** shows and hides.
+* `tray`: what `game.dice3d.getTray()` returns, `null` when there is no tray
+```javascript
+Hooks.on('diceSoNiceTrayChanged', (tray) => {
+    //...
+});
+```
+## Dice events
+Called for every die on the board, whatever its dice system, thrown or persistent. Each hook gets an event object with the die, its type, its result and its role, see the [Events API](/foundryvtt-dice-so-nice/api/events/#any-die).
+* `diceSoNiceDiceSpawn`: a die appears on the board.
+* `diceSoNiceDiceCollide`: a die hits another die, the table, the edge of the roll area or a tabletop object. See [Hits](/foundryvtt-dice-so-nice/api/events/#hits).
+* `diceSoNiceDiceResult`: a die finishes rolling.
+* `diceSoNiceDiceClick`: a die is clicked.
+* `diceSoNiceDiceDespawn`: a die leaves the board.
+* `diceSoNiceDiceFrame`: before each frame Dice So Nice renders, for each die on the board. See [Every frame](/foundryvtt-dice-so-nice/api/events/#every-frame).
+```javascript
+Hooks.on('diceSoNiceDiceSpawn', (event) => {
+    console.log(event.dice);
 });
 ```

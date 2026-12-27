@@ -8,6 +8,8 @@ import { LEGACY_TO_METERS } from '../engine/SceneConstants.js';
 export class PlayAnimationThormund extends DiceSFX {
     static id = "PlayAnimationThormund";
     static specialEffectName = "DICESONICE.PlayAnimationThormund";
+    static picture = "modules/dice-so-nice/images/sfx/PlayAnimationThormund.webp";
+    static soundPan = 0.3;
     static file = "modules/dice-so-nice/sfx/models/thormund.glb";
     static sound = "modules/dice-so-nice/sfx/sounds/thormund.mp3";
     static model = null;
@@ -76,10 +78,7 @@ export class PlayAnimationThormund extends DiceSFX {
 
         this.axis = new Vector3();
         this.box.scene.add(this.thormund);
-        foundry.audio.AudioHelper.play({
-            src: PlayAnimationThormund.sound,
-            volume: this.volume
-		}, false);
+        this.playSound(PlayAnimationThormund.sound);
         this.renderReady = true;
     }
 

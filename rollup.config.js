@@ -33,11 +33,17 @@ const config = {
     main: 'module/main.js',
     api: 'module/api.js'
   },
+  //three.js is loaded from the copy in libs, the one packages import, so the page has one instance of it
+  external: ['three', 'dice-so-nice-quarks'],
   output: {
     dir: 'dist',
     format: 'es',
     entryFileNames: '[name].js',
     chunkFileNames: '[name]-[hash].js',
+    paths: {
+      three: './libs/three.module.min.js',
+      'dice-so-nice-quarks': './libs/quarks.module.min.js'
+    },
     sourcemap: true,
     manualChunks(id) {
       if (id.includes('api.js')) {
@@ -104,17 +110,6 @@ const config = {
         dest: `dist${file.folder ? `/${file.folder}` : ""}`,
       })),
     }),
-    // Add a copy of three.js to the libs folder for external usage
-    !isWatch && copy({
-      targets: [{
-        src: `node_modules/three/build/three.module.min.js`,
-        dest: `dist/libs`
-      },
-      {
-        src: `node_modules/three/build/three.core.min.js`,
-        dest: `dist/libs`
-      }]
-    }),
     !isWatch && copy({
       targets: [{
         src: `node_modules/slim-select/dist/slimselect.css`,
@@ -146,7 +141,9 @@ const config = {
         drop_console: true
       }
     }),
+    //an inline worker can't import a file next to it: it keeps its own three.js
     webWorkerLoader({
+      external: [],
       targetPlatform: 'browser',
       preserveSource: !isWatch,
       sourcemap: !isProduction
@@ -159,4 +156,44 @@ const config = {
   }
 };
 
-export default config;
+//three.js has no minified build since r186, so we make the one of libs that packages import
+const three = {
+  input: 'three',
+  output: {
+    file: 'dist/libs/three.module.min.js',
+    format: 'es'
+  },
+  plugins: [
+    nodeResolve({
+      browser: true
+    }),
+    isProduction && terser({
+      ecma: 2020
+    })
+  ].filter(Boolean)
+};
+
+//the particle engine, in libs next to three.js so packages can import it too
+const engine = {
+  input: 'dice-so-nice-quarks',
+  external: ['three'],
+  output: {
+    file: 'dist/libs/quarks.module.min.js',
+    format: 'es',
+    paths: {
+      three: './three.module.min.js'
+    }
+  },
+  plugins: [
+    nodeResolve({
+      browser: true
+    }),
+    isProduction && terser({
+      ecma: 2020,
+      keep_fnames: true
+    })
+  ].filter(Boolean)
+};
+
+//the main build empties dist, so it must stay first
+export default [config, three, engine];
