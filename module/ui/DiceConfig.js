@@ -1128,8 +1128,6 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     async _onRender(context, options) {
-        if (this.hasAppearanceTab) this.changeTab(this.tabGroups["dsn-dice"], "dsn-dice", { force: true });
-
         if (this.isUser) {
             this.toggleVisibility();
             this.toggleHideAfterRoll();
@@ -1468,6 +1466,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         //foundry needs a tab element for every die it opens, preview or not
         container.append(this.dieLoading, this.dieNames);
         this._renderDieNames();
+        this.changeTab(this.tabGroups["dsn-dice"], "dsn-dice", { force: true });
         if (!this.noScene) {
             container.prepend(this.canvas);
             await this._buildPreview();
