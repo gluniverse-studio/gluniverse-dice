@@ -1,3 +1,4 @@
+import { burnAwayDice, hideDelay } from './glu/fx/DiceBurn.js'; //GLUniverse Dice: burn away
 import { DiceFactory } from './engine/DiceFactory.js';
 import { DsnSettings } from './settings/DsnSettings.js';
 import { DiceBox } from './rendering/DiceBox.js';
@@ -1411,6 +1412,7 @@ export class Dice3D {
                 this.timeoutHandle = setTimeout(async () => {
                     if (DiceSFXManager.renderQueue.length && !this.box.hasEphemeralDice()) return;
                     if (!this.box.rolling && await this.box.disappear() && !this.box.rolling) {
+                        if (burnAwayDice(this)) return; //GLUniverse Dice: burn away
                         const hasPersistentDice = this.box.keepsCanvas;
                         if (DsnSettings.CONFIG().hideFX === 'none') {
                             if (!hasPersistentDice) {
@@ -1428,7 +1430,7 @@ export class Dice3D {
                             }
                         }
                     }
-                }, Math.max(DsnSettings.CONFIG().timeBeforeHide, this._keepDiceUntil - Date.now()));
+                }, Math.max(hideDelay(DsnSettings.CONFIG().timeBeforeHide), this._keepDiceUntil - Date.now()));
             }
         }
     }

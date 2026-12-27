@@ -72,6 +72,7 @@ export async function loadWorker() {
 
 /** Foundry names that only have to exist while a source is imported: classes to extend, objects to read from. */
 export function installAnyFoundry() {
-    const any = new Proxy(class {}, { get: (target, key) => (key === 'prototype' || typeof key === 'symbol' ? target[key] : any) });
+    //a function, so that it can be called (a mixin) and extended
+    const any = new Proxy(function () {}, { apply: () => any, get: (target, key) => (key === 'prototype' || typeof key === 'symbol' ? target[key] : any) });
     for (const name of ['foundry', 'game', 'Hooks', 'CONFIG', 'CONST', 'canvas', 'ui']) globalThis[name] ??= any;
 }

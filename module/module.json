@@ -132,6 +132,11 @@
             "lang": "nl",
             "name": "Nederlands",
             "path": "./lang/nl.json"
+        },
+        {
+            "lang": "en",
+            "name": "English",
+            "path": "./lang/glu-en.json"
         }
     ],
     "relationships": {

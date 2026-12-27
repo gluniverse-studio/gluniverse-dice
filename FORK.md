@@ -15,7 +15,8 @@ Changes from Dice So Nice, newest last:
 | 2026-11-07 | Forked from Dice So Nice 6.4.5. Package renamed to `gluniverse-dice` / "GLUniverse Dice", declared as conflicting with `dice-so-nice`. The `dice-so-nice` identity stays reachable (see [Identity](#identity)). |
 | 2026-12-27 | Rebuilt on Dice So Nice 7.0.1. Everything the 6.4.5 fork added was taken out, and only the features below came back, written anew for 7. See [Taken out in 7.0.1-glu.1](#taken-out-in-701-glu1). |
 | 2026-12-27 | Shared tumbles: every client that shows a throw sees the dice tumble and land the same way. See [Shared tumbles](#shared-tumbles). |
-<!-- changes -->
+| 2026-12-27 | Result glow: the number a die shows lights up when that die stops. See [Result glow](#result-glow). |
+| 2026-12-27 | Burn away: the dice leave the table by burning away, after a time the GM sets. See [Burn away](#burn-away). |
 
 The AGPL requires the corresponding source to be offered to everyone who receives the module. The
 repository is public, so the source is offered next to every release.
@@ -51,7 +52,7 @@ works unchanged. To keep following upstream cheap:
 | File | Change | Why |
 |---|---|---|
 | `module/main.js` | Line 1: `import "./glu/index.js";` | Entry for everything we add. Must stay the first import so the identity shim installs before any init hook. |
-| `module/module.json` | id, title, description, version, authors (GLUniverse added, DSN authors kept), URLs, `license`, `relationships.conflicts` | Package identity. |
+| `module/module.json` | id, title, description, version, authors (GLUniverse added, DSN authors kept), URLs, `license`, `relationships.conflicts`, extra `lang/glu-en.json` entry | Package identity and the texts of our settings. |
 | `rollup.config.js` | Import `tools/rollup-glu.js`; add `gluIdentityReplace()`; GitHub download URL | Build-time id rewrite. |
 | `package.json`, `package-lock.json` | name, version, URLs, scripts; dependency `@rollup/plugin-replace` | Package metadata. |
 | `README.md` | Fork section at the top | AGPL notice. Everything upstream wrote is kept. |
@@ -59,10 +60,10 @@ works unchanged. To keep following upstream cheap:
 | `module/engine/ThrowEngine.js` | One import; in `simulate`, the `simulateThrow` call to the worker goes through `simulateThrow(this, throws, …)` | Shared tumbles: the worker is asked for the shared one first. |
 | `module/web-workers/PhysicsWorker.js` | One import; operation `simulateShared` and its method, which calls `sharedReplay` | The worker side of shared tumbles. |
 | `module/throw/ThrowPipeline.js` | In `show`, a synchronized roll without a launch seed gets one before it is sent | Rolls shown through the API (`showForRoll`, `show`) have no message to take the seed from. |
-<!-- files -->
+| `module/Dice3D.js` | One import; in `_afterShow`, `if (burnAwayDice(this)) return;` before Dice So Nice hides the dice, and its delay goes through `hideDelay(…)` | Burn away, and the world's time on the table. |
 
 Files that are entirely ours: `FORK.md`, `ROADMAP.md`, `CREDITS.md`, `DEVELOPMENT.md`, `AGENTS.md`,
-`CLAUDE.md`, `module/glu/*`, `tools/*`, `tests/*`, `docs/mocks/*`, `.github/workflows/release.yml`, `module/web-workers/sharedReplay.js`<!-- ours -->.
+`CLAUDE.md`, `module/glu/*`, `tools/*`, `tests/*`, `docs/mocks/*`, `.github/workflows/release.yml`, `module/web-workers/sharedReplay.js`, `module/lang/glu-en.json`.
 
 ## Identity
 
@@ -132,7 +133,40 @@ would look wrong there:
 The result is Foundry's either way. The clients need the same version of this module and the same
 shape for each die type.
 
-<!-- features -->## Taken out in 7.0.1-glu.1
+## Dice shader
+
+`module/glu/fx/DiceShader.js`, through the hook `diceSoNiceShaderOnBeforeCompile`. The glow and the
+burn are compiled into every die, switched off by uniforms, so using them on the table compiles no
+dice shader. The uniforms are in `material.userData.uniforms`, which `die.isolateMaterial()` copies
+for one die. `tests/diceEffects.test.mjs` fails when Dice So Nice moves the lines they hang on.
+
+## Result glow
+
+`module/glu/fx/DiceGlow.js`, `GlowLook.js` (colours and timing). Client setting `settleGlow`.
+
+Each die lights up the moment that die stops, not at the end of the throw: light catches in the
+middle of the face, runs outwards along the strokes, flares white-hot, and cools in 1.8 s to a
+steady light. The strokes are lit from inside, with a halo from the distance field of the labels and
+light falling on the face around them, and the glow pass of Dice So Nice adds the bloom. The colour
+is the one of the numbers, else of the die, else gold. Dark numbers on a bright die stay dark and
+are lit from behind, so they can always be read. A d4 lights the corner that points up.
+
+It replaces the overlay mesh, number mask and extra render loop of the 6.4.5 fork: no extra draw
+call, no texture, and no frame drawn once the light is steady. While it moves it is an entry of
+`DiceSFXManager.renderQueue`. Skipped: ghost dice, persistent dice, 3D model dice (no field of
+their labels). With Foundry's photosensitive mode or reduced motion it only fades in.
+
+## Burn away
+
+`module/glu/fx/DiceBurn.js`. World setting `diceLinger` (seconds on the table, 0 leaves it to each
+user), client setting `burnAway`.
+
+Burning dice are entries of `DiceBox.fadingDice`, the list Dice So Nice fades out, so they are
+drawn, removed and cancelled by a new throw as its own. Effects on disappear play first. Their
+shadow burns with them (`customDepthMaterial`). With reduced motion Dice So Nice hides the dice its
+own way.
+
+## Taken out in 7.0.1-glu.1
 
 The last version with these is the tag `6.4.5-glu.9`.
 
