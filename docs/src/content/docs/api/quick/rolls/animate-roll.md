@@ -12,7 +12,7 @@ const roll = await new Roll("1d20 + 5").evaluate();
 await game.dice3d.animateRoll(roll, message);
 ```
 
-The second argument is the chat message the roll belongs to. Only its author, speaker, whisper and blind are read. You can also pass plain data with these fields: add a `speaker` then, so the NPC and character owner settings apply.
+The second argument is the chat message the roll belongs to. Only its author, speaker, whisper, blind and launch flag are read. You can also pass plain data with these fields: add a `speaker` then, so the NPC and character owner settings apply.
 
 ## With a chat mode
 
@@ -28,6 +28,7 @@ await game.dice3d.animateRoll(roll, { speaker }, { messageMode: "gm" });
 
 - The promise resolves when the dice land on this client.
 - Don't post the same roll to the chat afterwards, or the dice show twice.
+- To choose where the dice come from, see [Choose where the dice come from](/foundryvtt-dice-so-nice/api/quick/rolls/throw-launch/).
 
 ## Full documentation
 

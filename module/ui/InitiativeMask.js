@@ -63,7 +63,7 @@ export class InitiativeMask {
         const combatantId = this._messageToCombatant.get(messageId);
         if (!combatantId) return;
         this._messageToCombatant.delete(messageId);
-        this._pendingCombatants.delete(combatantId);
+        if (![...this._messageToCombatant.values()].includes(combatantId)) this._pendingCombatants.delete(combatantId);
         if (!this._pendingCombatants.size) this._frozenOrder = null;
         this._scheduleTrackerRender();
     }

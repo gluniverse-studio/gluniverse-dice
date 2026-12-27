@@ -7,4 +7,4 @@ node_modules
 !.github/workflows/
 docs/public/
 docs/node_modules/
-tools/physics-bench/.build/
+tests/.build/

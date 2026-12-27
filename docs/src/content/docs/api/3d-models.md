@@ -40,7 +40,7 @@ By default, Dice So Nice will try to use the root element of your 3D object as t
 
 ## Step 2: Alignment, rotation, and scale
 Before exporting your model, you'll need to align and scale it to the same size and position as our own 3D models.
-To do this, we provide in our repository each model in glTF format for you to import into your software as a template.
+To do this, we provide in our repository each model as a Blender file, at the root of the `models` folder, for you to import into your software as a template.
 
 [Download 'Dice So Nice!' 3D models here](https://gitlab.com/riccisi/foundryvtt-dice-so-nice/-/tree/master/models)
 

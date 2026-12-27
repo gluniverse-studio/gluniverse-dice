@@ -2,11 +2,10 @@ name: Release
 
 # Manual only: Actions tab -> "Release" -> "Run workflow".
 #
-# Versions are Dice So Nice's base version plus a GLUniverse counter, 6.4.5-glu.N. The major
-# stays 6 on purpose: other modules gate on "Dice So Nice 6 or newer" (FORK.md, Identity).
-#   - Leave "version" blank: N goes up by one from the latest 6.x.y-glu.N tag (or from
+# Versions are Dice So Nice's base version plus a GLUniverse counter, 7.0.1-glu.N.
+#   - Leave "version" blank: N goes up by one from the latest X.Y.Z-glu.N tag (or from
 #     package.json when there is no such tag yet).
-#   - Or type a full version (e.g. 6.4.5-glu.1, or 6.5.0-glu.1 after a rebase onto DSN 6.5.0).
+#   - After a move to a new Dice So Nice version, type the first one (e.g. 7.1.0-glu.1).
 #
 # It stamps package.json and module/module.json, builds the production bundle, runs the tests,
 # commits the bump to the branch it ran on, then publishes a GitHub release whose module.json and
@@ -16,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Explicit version (e.g. 6.4.5-glu.2). Blank: next -glu.N"
+        description: "Explicit version (e.g. 7.0.1-glu.2). Blank: next -glu.N"
         required: false
         default: ""
         type: string

@@ -2,16 +2,18 @@ import { Mesh, MeshStandardMaterial, PlaneGeometry } from 'three';
 import { DiceSFX } from './DiceSFX.js';
 import { DiceSFXManager } from './DiceSFXManager.js';
 import { LEGACY_TO_METERS } from '../engine/SceneConstants.js';
+import { ShaderUtils } from '../engine/ShaderUtils.js';
 
 export class PlayAnimationImpact extends DiceSFX {
     static id = "PlayAnimationImpact";
     static specialEffectName = "DICESONICE.PlayAnimationImpact";
+    static picture = "modules/dice-so-nice/images/sfx/PlayAnimationImpact.webp";
     static sound = "modules/dice-so-nice/sfx/sounds/hit_glass.mp3";
     static planeImpact = null;
     static duration = 0.1;
      /**@override constructor */
-    constructor(box, dicemesh){
-        super(box, dicemesh);
+    constructor(box, dicemesh, options){
+        super(box, dicemesh, options);
         this.enableGC = true;
     }
     /**@override init */
@@ -27,6 +29,7 @@ export class PlayAnimationImpact extends DiceSFX {
             transparent: true,
             opacity: 2
         });
+        ShaderUtils.addObjectBloom(material);
         PlayAnimationImpact.planeImpact = new Mesh(geometry, material);
     }
 
@@ -44,10 +47,7 @@ export class PlayAnimationImpact extends DiceSFX {
         this.plane.rotation.x = -Math.PI / 2;
         this.plane.rotation.z = Math.random() * Math.PI * 2;
         this.box.scene.add(this.plane);
-        foundry.audio.AudioHelper.play({
-            src: PlayAnimationImpact.sound,
-            volume: this.volume
-        }, false);
+        this.playSound(PlayAnimationImpact.sound);
         this.dicemesh.position.y -= LEGACY_TO_METERS;
 
     }

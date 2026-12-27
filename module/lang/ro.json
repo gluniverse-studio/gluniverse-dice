@@ -53,9 +53,9 @@
     "DICESONICE.diceCanBeFlipped": "Zarurile pot fi răsturnate",
     "DICESONICE.diceCanBeFlippedHint": "Când un zar s-a așezat, poate fi lovit de alte zaruri noi (Acest lucru nu schimbă rezultatul).",
     "DICESONICE.globalAnimationSpeed": "Viteza globală de animație",
-    "DICESONICE.disabledDuringCombat": "Dezactivat în timpul luptei",
-    "DICESONICE.disabledDuringCombatHint": "Dezactivați animațiile 3D ale zarurilor în timp ce o luptă este în derulare.",
-    "DICESONICE.disabledForInitiative": "Dezactivat pentru aruncările de Inițiativă",
+    "DICESONICE.showDuringCombat": "Aruncări în timpul luptei",
+    "DICESONICE.showDuringCombatHint": "Când este dezactivat, aruncările nu afișează zaruri 3D în timp ce o luptă este în derulare.",
+    "DICESONICE.showInitiativeRolls": "Aruncările de Inițiativă",
     "DICESONICE.enabledSimultaneousRolls": "Aruncările simultane vor fi împreunate",
     "DICESONICE.SaveAs": "Salvare ca…",
     "DICESONICE.material": "Material",
@@ -65,6 +65,5 @@
     "DICESONICE.immersiveDarkness": "Activare mod Întuneric Captivant (Zarurile reacționează luminilor din scenă)",
     "DICESONICE.maxDiceNumberHint": "Număr maxim de zaruri într-o animație. Mai multe zaruri vor reduce performanța",
     "DICESONICE.globalAnimationSpeedHint": "Setați viteza de animație pentru toți jucătorii în locul propriilor setări",
-    "DICESONICE.disabledForInitiativeHint": "Dezactivați animațiile 3D ale zarurilor pentru aruncările de inițiativă din trackerul de luptă.",
     "DICESONICE.enabledSimultaneousRollsHint": "Împreunați aruncările simultane din diferite acșiuni intr-o singură animație, în loc să așteptați pentru finalul fiecărei aruncări."
 }

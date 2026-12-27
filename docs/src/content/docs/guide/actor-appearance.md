@@ -37,11 +37,21 @@ To set up a per-actor appearance:
 2. Click the **header menu** (top-right of the sheet) and select **3D Dice Settings**.
 3. The Dice So Nice! configuration dialog opens in actor mode, showing only appearance controls.
 4. Adjust the appearance settings for this character.
-5. Click **Apply** or **OK** to save.
+5. Click **Save**.
 
 ![3D Dice Settings in the actor sheet header menu](../../../assets/peractor-appearance.jpg)
 
+The **3D Dice Settings** entry is not shown when your **Dice visibility** is *Hide all*.
+
 In actor mode, only the Appearance tab is available. Preferences, Special Effects, Display, and Profiles are not available.
+
+## From Your Own Settings Window
+
+If you own two or more characters, you can also set their dice in your own settings window, with **Dice of** at the top of the left column. It lists your name first, then your characters under **Actors**. Pick a character to see and change its dice. While a character is shown, only the Appearance tab stays.
+
+For a GM, **Dice of** lists the players, and the characters that already have their own dice: under their player, or under **Actors** when no player owns them. Your own character is always listed.
+
+Click **Save** once to save every character you changed, then your own settings. A character you did not change is left as it is.
 
 ## Resetting Actor Appearance
 

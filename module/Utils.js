@@ -1,6 +1,12 @@
-import { TEXTURELIST, COLORSETS } from './engine/DiceColors.js';
+import { DiceColors, TEXTURELIST, COLORSETS } from './engine/DiceColors.js';
 import { DiceLibrary } from './engine/DiceLibrary.js';
+import { DiceMaterial } from './DiceMaterial.js';
+import { DiceLabelInk } from './DiceLabelInk.js';
+import { SoundManager } from './engine/SoundManager.js';
+import { DiceScene } from './engine/DiceScene.js';
 import { DsnSettings } from './settings/DsnSettings.js';
+import { DiceSFXManager } from './sfx/DiceSFXManager.js';
+import { RollArea } from './engine/RollArea.js';
 
 /**
  * Generic utilities class...
@@ -10,10 +16,12 @@ export class Utils {
     static removeTicker(fn) {
         let ticker = canvas.app.ticker;
         let listener = ticker._head.next;
+        let removed = false;
 
         while (listener) {
             if (listener.fn === fn) {
                 listener = listener.destroy();
+                removed = true;
             }
             else {
                 listener = listener.next;
@@ -23,11 +31,18 @@ export class Utils {
         if (!ticker._head.next) {
             ticker._cancelIfNeeded();
         }
-        return ticker;
+        return removed;
     }
 
-    static DATA_FORMAT_VERSION = "6.4";
-    static RELOAD_REQUIRED_IF_MODIFIED = ["canvasZIndex", "bumpMapping", "useHighDPI", "glow", "antialiasing", "rollingArea", "advancedGlass", "ambiance", "visibility"];
+    static hasTicker(fn) {
+        for (let listener = canvas.app.ticker._head.next; listener; listener = listener.next) {
+            if (listener.fn === fn) return true;
+        }
+        return false;
+    }
+
+    static DATA_FORMAT_VERSION = "6.5";
+    static RELOAD_REQUIRED_IF_MODIFIED = ["canvasZIndex", "ambiance", "visibility"];
 
     /**
      * Check if the user's version is less than a specific target version.
@@ -66,6 +81,8 @@ export class Utils {
             if (game.user.isGM) {
                 if (!game.settings.get("dice-so-nice", "rolesMigrated"))
                     await Utils.migrateDamageTypeMap();
+                //players can make library dice on a world no Gamemaster has loaded yet
+                await Utils.migrateLibraryGlow();
                 await game.settings.set("dice-so-nice", "formatVersion", Utils.DATA_FORMAT_VERSION);
             }
             return true;
@@ -201,10 +218,67 @@ export class Utils {
             migrated = true;
         }
 
+        if(Utils.isVersionLessThan(formatversion, "6.5")) {
+            await Utils.migrateLibraryGlow();
+            //felt was the default: the player takes the sound of the table's tray, auto unless the Gamemaster picks another
+            await Promise.all(game.users.map(async (user) => {
+                if (user.getFlag("dice-so-nice", "settings")?.soundsSurface === "felt")
+                    await user.setFlag("dice-so-nice", "settings", { soundsSurface: null });
+                const saves = foundry.utils.deepClone(user.getFlag("dice-so-nice", "saves") ?? {});
+                const felt = Object.values(saves).filter(save => save?.settings?.soundsSurface === "felt");
+                if (!felt.length) return;
+                for (const save of felt) save.settings.soundsSurface = null;
+                await user.setFlag("dice-so-nice", "saves", foundry.data.operators.ForcedReplacement.create(saves));
+            }));
+            migrated = true;
+        }
+
         await game.settings.set("dice-so-nice", "formatVersion", Utils.DATA_FORMAT_VERSION);
         if (migrated)
             ui.notifications.info(game.i18n.format("DICESONICE.migrateMessage", { version: Utils.DATA_FORMAT_VERSION }));
         return true;
+    }
+
+    //a Rollable Area of 6.4 becomes a tray with no appearance: a place in pixels belongs to one browser window, so each device does it once and the rectangle stays in the flag
+    static async migrateRollableArea() {
+        const saved = game.user.getFlag("dice-so-nice", "settings") ?? {};
+        const rect = saved.rollingArea;
+        if (!rect) return;
+        if (!DsnSettings.TRAY_WINDOW().position) {
+            const { clientWidth, clientHeight } = document.documentElement;
+            const width = Math.min(rect.width, clientWidth);
+            const height = Math.min(rect.height, clientHeight);
+            const position = {
+                left: Math.clamp(rect.left, 0, clientWidth - width),
+                top: Math.clamp(rect.top, 0, clientHeight - height),
+                width,
+                height
+            };
+            await DsnSettings.saveTrayWindow({ state: "open", position });
+        }
+        //a tray option already saved, by the player or by another device, is kept
+        if (!DsnSettings.TRAY_KEYS.some(key => key in saved)) {
+            await game.user.setFlag("dice-so-nice", "settings", {
+                trayAppearanceFrom: "own",
+                trayAppearance: { ...RollArea.DEFAULT_APPEARANCE, transparent: true },
+                diceSizeFollowsRollArea: true
+            });
+        }
+    }
+
+    //only what changes is written, once and whole: a pass cut short, or a second Gamemaster at the same time, finds each flag as it was or converted
+    static async migrateLibraryGlow() {
+        const world = foundry.utils.deepClone(DiceLibrary.getWorldLibrary());
+        if (DiceLibrary.glowToInkAll(world)) await game.settings.set("dice-so-nice", "worldDiceLibrary", world);
+        for (const user of game.users) {
+            const write = (key, value) => user.setFlag("dice-so-nice", key, foundry.data.operators.ForcedReplacement.create(value));
+            const library = foundry.utils.deepClone(user.getFlag("dice-so-nice", "diceLibrary"));
+            if (DiceLibrary.glowToInkAll(library)) await write("diceLibrary", library);
+            const saves = foundry.utils.deepClone(user.getFlag("dice-so-nice", "saves"));
+            if (saves && Object.values(saves).map(save => DiceLibrary.glowToInkAll(save?.diceLibrary)).some(Boolean)) await write("saves", saves);
+            const persistent = foundry.utils.deepClone(user.getFlag("dice-so-nice", "persistentDice"));
+            if (Array.isArray(persistent) && persistent.map(record => DiceLibrary.glowToInkAll(record?.diceLibrary)).some(Boolean)) await write("persistentDice", persistent);
+        }
     }
 
     static async migrateDamageTypeMap() {
@@ -328,19 +402,61 @@ export class Utils {
         return (yiq >= 128) ? '#000000' : '#FFFFFF';
     };
 
-    static prepareTextureList() {
+    static prepareTextureList(noneLabel = null) {
         return Object.keys(TEXTURELIST).filter(k => !k.startsWith("custom:")).reduce((i18nCfg, key) => {
-            i18nCfg[key] = game.i18n.localize(TEXTURELIST[key].name);
+            i18nCfg[key] = Utils._listed((key === "none" && noneLabel) || TEXTURELIST[key].name, TEXTURELIST[key].group);
             return i18nCfg;
         }, {}
         );
     };
 
-    static prepareFontList() {
+    static prepareMaterialList(autoLabel = "DICESONICE.MaterialAuto") {
+        return { "auto": game.i18n.localize(autoLabel), ...Utils._localizeList(DiceMaterial.materials) };
+    };
+
+    static prepareLabelInkList() {
+        return { "auto": game.i18n.localize("DICESONICE.InkTheme"), ...Utils._localizeList(DiceLabelInk.inks) };
+    };
+
+    //the list of the sounds: a floor of the dice board that plays the sounds of another surface is not a choice of its own
+    static prepareSurfaceList() {
+        const sounds = new Set(), listed = new Map();
+        for (const surface of SoundManager.surfaces.values()) {
+            if (surface.look && sounds.has(surface.sounds)) continue;
+            sounds.add(surface.sounds);
+            listed.set(surface.id, surface);
+        }
+        return { "auto": game.i18n.localize("DICESONICE.Automatic"), ...Utils._localizeList(listed) };
+    };
+
+    static prepareEnvironmentList() {
+        return Utils._localizeList(DiceScene.environments);
+    };
+
+    static _localizeList(entries) {
+        const list = {};
+        for (const entry of entries.values())
+            list[entry.id] = Utils._listed(entry.name, entry.group);
+        return list;
+    };
+
+    static prepareSFXList() {
+        const list = {};
+        for (const [id, name] of Object.entries(DiceSFXManager.SFX_MODE_LIST))
+            list[id] = Utils._listed(name, DiceSFXManager.SFX_MODE_CLASS[id]?.group);
+        return list;
+    };
+
+    static _listed(name, group) {
+        const label = game.i18n.localize(name);
+        return group ? { label, group: game.i18n.localize(group) } : label;
+    };
+
+    static prepareFontList(autoLabel = "DICESONICE.FontAuto") {
         let fontList = {
-            "auto": game.i18n.localize("DICESONICE.FontAuto")
+            "auto": game.i18n.localize(autoLabel)
         };
-        return foundry.utils.mergeObject(fontList, foundry.applications.settings.menus.FontConfig.getAvailableFontChoices());
+        return foundry.utils.mergeObject(fontList, DiceColors.fontChoices());
     };
 
     static prepareColorsetList() {
@@ -356,7 +472,8 @@ export class Utils {
 
     //keep: the saved choice stays listed even when the role filters it out
     static prepareSystemList(role = null, keep = null) {
-        let systems = game.dice3d.box.dicefactory.systems;
+        const factory = game.dice3d.box.dicefactory;
+        let systems = factory.systems;
         //a package may bundle an older copy of DiceSystem without the role lists
         const listed = role ? [...systems.values()].filter(system => system.id === keep || (system.isAvailableForRole?.(role) ?? true)) : [...systems.values()];
         return listed.sort((systemA, systemB) => {
@@ -365,6 +482,10 @@ export class Utils {
                 return -1;
             } else if (systemB.id === "standard") {
                 return 1;
+            } else if (factory.meshPack(systemA.id) !== factory.meshPack(systemB.id)) {
+                return factory.meshPack(systemA.id) ? -1 : 1;
+            } else if (factory.meshPack(systemA.id) && (systemA.group === "Dice So Nice!") !== (systemB.group === "Dice So Nice!")) {
+                return systemA.group === "Dice So Nice!" ? -1 : 1;
             } else if (systemA.group === systemB.group) {
                 return systemA.name.localeCompare(systemB.name);
             } else if (systemA.group === null) {
@@ -402,6 +523,7 @@ export class Utils {
             appearance: game.user.getFlag("dice-so-nice", "appearance"),
             roleAppearance: game.user.getFlag("dice-so-nice", "roleAppearance") ?? {},
             sfxList: game.user.getFlag("dice-so-nice", "sfxList"),
+            sfxPacks: DsnSettings.SFX_PACKS(game.user),
             settings: game.user.getFlag("dice-so-nice", "settings"),
             diceLibrary: game.user.getFlag("dice-so-nice", "diceLibrary")
         };
@@ -440,8 +562,13 @@ export class Utils {
             await game.user.unsetFlag("dice-so-nice", "sfxList");
             await game.user.setFlag("dice-so-nice", "sfxList", save.sfxList);
         }
+        if (save.sfxPacks) {
+            await game.user.unsetFlag("dice-so-nice", "sfxPacks");
+            await game.user.setFlag("dice-so-nice", "sfxPacks", save.sfxPacks);
+        }
         //write the marker before the settings block, it can reload the page
         await DsnSettings.markSaved(game.user, { appearance: !!save.appearance, sfx: !!save.sfxList });
+        let qualityChanged = false;
         if (save.settings) {
             //For each Utils.RELOAD_REQUIRED_IF_MODIFIED check if the value has changed and reload if so
             let settings = game.user.getFlag("dice-so-nice", "settings") ?? {};
@@ -451,11 +578,15 @@ export class Utils {
                     reloadRequired = true;
                 }
             });
+            const before = DsnSettings.CONFIG();
             await game.user.unsetFlag("dice-so-nice", "settings");
             await game.user.setFlag("dice-so-nice", "settings", save.settings);
 
             if (reloadRequired) {
                 window.location.reload();
+            } else {
+                const after = DsnSettings.CONFIG();
+                qualityChanged = DsnSettings.qualityChanged(after, before);
             }
         }
         if (save.diceLibrary) {
@@ -463,6 +594,7 @@ export class Utils {
             await game.user.setFlag("dice-so-nice", "diceLibrary", save.diceLibrary);
             await game.dice3d.diceLibrary.load();
         }
+        if (qualityChanged) game.dice3d.setQuality(null);
         game.socket.emit("module.dice-so-nice", { type: "update", user: game.user.id });
         ui.notifications.info(game.i18n.format("DICESONICE.loadMessage", { name }));
     }
@@ -474,6 +606,11 @@ export class Utils {
 
         for (const scope in appearance) {
             if (!appearance.hasOwnProperty(scope)) continue;
+            //a player may write any key in their own flags: these characters are in no die type
+            if (/[<>"'&\s{}\/=]/.test(scope)) {
+                delete appearance[scope];
+                continue;
+            }
             const settings = appearance[scope];
             if (!settings || typeof settings !== 'object') continue;
 
@@ -491,8 +628,14 @@ export class Utils {
                 settings.texture = "none";
             }
 
-            if (settings.material && settings.material !== "auto" && !dicefactory.material_options[settings.material]) {
+            if (settings.material && settings.material !== "auto" && !DiceMaterial.materials.has(settings.material)) {
                 settings.material = "auto";
+                delete settings.materialSettings;
+            }
+
+            if (settings.labelInk && settings.labelInk !== "auto" && !DiceLabelInk.inks.has(settings.labelInk)) {
+                settings.labelInk = "auto";
+                delete settings.labelInkSettings;
             }
 
             if (settings.libraryDieId) {

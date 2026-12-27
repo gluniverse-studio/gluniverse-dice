@@ -20,6 +20,11 @@ export class DiceLibraryDialog extends HandlebarsApplicationMixin(ApplicationV2)
         }
     };
 
+    //at 1366 px, a library of 376 px and an editor fit between the margins of the screen
+    static EDGE = 15;
+    static MIN_WIDTH = 376;
+    static CASCADE = 30;
+
     static PARTS = {
         content: {
             template: "modules/dice-so-nice/templates/dice-library-dialog.hbs",
@@ -31,12 +36,14 @@ export class DiceLibraryDialog extends HandlebarsApplicationMixin(ApplicationV2)
         super(options);
         this.dieType = options.diceType || options.dieType || null;
         this.diceConfig = options.diceConfig || null;
+        //the die the settings window opened the library from: a Save of another die opens that die's section, not its toggles
+        this.useForType = this.diceConfig ? this.dieType : null;
         //world role appearances can only reference world dice
         this.worldOnly = !!options.worldOnly;
     }
 
     _refreshConfigDropdown() {
-        if (this.diceConfig) {
+        if (this.diceConfig?.rendered) {
             this.diceConfig.refreshLibraryDropdown();
         }
     }
@@ -68,6 +75,8 @@ export class DiceLibraryDialog extends HandlebarsApplicationMixin(ApplicationV2)
             for (const d of u.dice) allTypes.add(d.dieType);
         }
 
+        const useFor = this.diceConfig?.rendered ? this.useForType : null;
+
         const sortedTypes = [...allTypes].sort((a, b) => {
             const ia = DiceLibrary.LIBRARY_DIE_TYPES.indexOf(a);
             const ib = DiceLibrary.LIBRARY_DIE_TYPES.indexOf(b);
@@ -87,6 +96,7 @@ export class DiceLibraryDialog extends HandlebarsApplicationMixin(ApplicationV2)
                 dieType,
                 label: dieType.toUpperCase(),
                 expanded: dieType === this.dieType,
+                useFor: dieType === useFor,
                 myDice: myDice.filter(d => d.dieType === dieType),
                 worldDice: worldDice.filter(d => d.dieType === dieType),
                 otherUsers
@@ -104,9 +114,34 @@ export class DiceLibraryDialog extends HandlebarsApplicationMixin(ApplicationV2)
             hasAnySections: sections.length > 0,
             dieTypeOptions,
             isGM,
+            userId: game.user.id,
             worldOnly: this.worldOnly,
-            canCreate: !this.worldOnly || isGM
+            canCreate: !this.worldOnly || isGM,
+            useForLabel: useFor ? game.i18n.format("DICESONICE.libraryUseFor", { type: useFor.toUpperCase() }) : null
         };
+    }
+
+    refreshUseFor() {
+        const buttons = this.element?.querySelectorAll("[data-action=useFor]");
+        if (!buttons?.length) return;
+        const config = this.diceConfig;
+        const used = config.element.querySelector(`.tabAppearance[data-tab="${this.useForType}"] [data-libraryDie]`)?.value ?? "";
+        const groups = DiceLibrary.buildLibraryDiceGroups(this.useForType, null, null, { worldOnly: config.isWorldRole, user: config.lookUser });
+        const values = new Set(groups.flatMap(group => group.dice.map(die => die.value)));
+        const type = this.useForType.toUpperCase();
+        for (const button of buttons) {
+            const value = this._useValue(button);
+            const pressed = value === used;
+            button.hidden = !values.has(value);
+            button.setAttribute("aria-pressed", String(pressed));
+            button.textContent = game.i18n.format(pressed ? "DICESONICE.libraryUsedFor" : "DICESONICE.libraryUseFor", { type });
+        }
+    }
+
+    _useValue(button) {
+        const { owner, dieId } = button.dataset;
+        if (owner === DiceLibrary.WORLD_OWNER || owner !== this.diceConfig.lookUser.id) return `${owner}:${dieId}`;
+        return dieId;
     }
 
     _isWorld(target) {
@@ -117,13 +152,44 @@ export class DiceLibraryDialog extends HandlebarsApplicationMixin(ApplicationV2)
         return world ? DiceLibrary.getFromUser(DiceLibrary.WORLD_OWNER, id) : game.dice3d.diceLibrary.get(id);
     }
 
-    _openEditor(dieType, die, world) {
-        const editor = new DiceEditor(dieType, die, {
-            diceConfig: this.diceConfig,
-            owner: world ? DiceLibrary.WORLD_OWNER : null,
-            onSave: () => { this.render(true); this._refreshConfigDropdown(); }
-        });
-        editor.render(true);
+    async _openEditor(dieType, die, world) {
+        const owner = world ? DiceLibrary.WORLD_OWNER : null;
+        const open = die && foundry.applications.instances.get(DiceEditor.idOf(die, owner));
+        if (open?.rendered) {
+            if (open.minimized) open.maximize();
+            return open.bringToFront();
+        }
+        //an editor of that die still closing gives its id back only once it has gone
+        if (open) await open.close();
+        new DiceEditor(dieType, die, { diceConfig: this.diceConfig, owner, position: this._editorPosition() }).render(true);
+    }
+
+    _editorPosition() {
+        const { EDGE, MIN_WIDTH, CASCADE } = DiceLibraryDialog;
+        const { width, height } = DiceEditor.DEFAULT_OPTIONS.position;
+        const screen = document.documentElement;
+        const shown = Math.min(height, screen.clientHeight);
+        const last = [...foundry.applications.instances.values()].filter(app => app instanceof DiceEditor && app.rendered).at(-1);
+        if (last) {
+            const { left, top } = last.position;
+            return top + CASCADE + shown <= screen.clientHeight ? { left, top: top + CASCADE } : { left: left - CASCADE, top };
+        }
+        const library = this.position;
+        let left = library.left + library.width;
+        if (left + width > screen.clientWidth - EDGE) {
+            left = Math.max(EDGE, screen.clientWidth - EDGE - width);
+            const libraryWidth = Math.max(MIN_WIDTH, Math.min(library.width, left - EDGE));
+            this.setPosition({ left: Math.max(EDGE, left - libraryWidth), width: libraryWidth });
+        }
+        return { left, top: Math.max(0, Math.min(library.top, screen.clientHeight - shown)) };
+    }
+
+    async showSaved(die) {
+        this.dieType = die.dieType;
+        this._saved = die.id;
+        await this.render(true);
+        //a library opened without a settings window (from the custom dice terms) is the only way the Save reaches its opener
+        if (!this.diceConfig) this._refreshConfigDropdown();
     }
 
     async _saveCopy(die, target) {
@@ -139,7 +205,8 @@ export class DiceLibraryDialog extends HandlebarsApplicationMixin(ApplicationV2)
         else await game.dice3d.diceLibrary.delete(id);
     }
 
-    _onRender(context, options) {
+    //foundry keeps the root element across renders: its listener is attached once
+    _onFirstRender(context, options) {
         const el = this.element;
 
         el.addEventListener("click", (ev) => {
@@ -147,6 +214,13 @@ export class DiceLibraryDialog extends HandlebarsApplicationMixin(ApplicationV2)
             if (toggleTarget) {
                 const section = toggleTarget.closest(".dice-library-section");
                 section.classList.toggle("collapsed");
+                this._fillPictures(section);
+                return;
+            }
+
+            const useTarget = ev.target.closest("[data-action=useFor]");
+            if (useTarget) {
+                if (this.diceConfig.rendered) this.diceConfig.useLibraryDie(this.useForType, useTarget.getAttribute("aria-pressed") === "true" ? "" : this._useValue(useTarget));
                 return;
             }
 
@@ -225,8 +299,9 @@ export class DiceLibraryDialog extends HandlebarsApplicationMixin(ApplicationV2)
                     content: `<p>${game.i18n.format("DICESONICE.editorDeleteConfirm", { name: die?.name || "die" })}</p>`
                 }).then(confirmed => {
                     if (!confirmed) return;
+                    foundry.applications.instances.get(DiceEditor.idOf({ id }, world ? DiceLibrary.WORLD_OWNER : null))?.close();
                     this._deleteDie(id, world).then(() => {
-                        game.dice3d.box.dicefactory.disposeCachedMaterials();
+                        game.dice3d.box.dicefactory.disposeLibraryDie(id);
                         this.render(true);
                         this._refreshConfigDropdown();
                     });
@@ -242,12 +317,36 @@ export class DiceLibraryDialog extends HandlebarsApplicationMixin(ApplicationV2)
                 return;
             }
         });
+        return super._onFirstRender(context, options);
+    }
 
-        if (this.dieType) {
-            const target = el.querySelector(`.dice-library-section[data-die-type="${this.dieType}"]`);
+    _onRender(context, options) {
+        const el = this.element;
+        const saved = this._saved && el.querySelector(`.dice-list-entry[data-die-id="${CSS.escape(this._saved)}"]`);
+        this._saved = null;
+        if (saved) {
+            saved.scrollIntoView({ block: "nearest" });
+            DiceEditor.flash(saved);
+        } else if (this.dieType) {
+            const target = el.querySelector(`.dice-library-section[data-die-type="${CSS.escape(this.dieType)}"]`);
             if (target) {
                 target.scrollIntoView({ behavior: "smooth", block: "start" });
             }
+        }
+        this._fillPictures(el);
+        this.refreshUseFor();
+    }
+
+    _fillPictures(root) {
+        const size = Math.ceil(40 * window.devicePixelRatio);
+        for (const img of root.querySelectorAll(".dice-library-section:not(.collapsed) img.die-picture:not([src])")) {
+            const { dieType, dieId, pictureOwner } = img.dataset;
+            const die = DiceLibrary.getFromUser(DiceLibrary.resolveOwner(pictureOwner), dieId);
+            const look = { [dieType]: { libraryDieId: dieId, libraryDieOwner: pictureOwner, system: die?.baseAppearance?.system || "standard", colorset: "custom" } };
+            game.dice3d.renderDieImage(dieType, look, { size }).then(url => {
+                if (url) img.src = url;
+                else img.remove();
+            }).catch(() => img.remove());
         }
     }
 }

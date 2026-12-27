@@ -10,7 +10,7 @@ Detection runs in this order and the first match wins:
 1. **Explicit role** set by the system: `term.options.dsnRole` on a die term, or a `role` path declared through [`getDSNProperties()`](/foundryvtt-dice-so-nice/api/roll/#declaring-roll-properties-with-getdsnproperties) on the Roll class.
 2. **Denomination** listed in a role's `denominations`, see [Giving a role to a Die class](#giving-a-role-to-a-die-class).
 3. **Modifier token** declared by a role (`detectors.modifiers`). The token is matched exactly against the modifier command: `h` matches `h` and `h2`, not `hp`.
-4. **`term.options.type`** then **`term.options.flavor`** matched against `detectors.types` of every role, then against the built-in damage type ids. `Roll.options.type` and `Roll.options.flavor` are merged down into each contained die term, so a system can set them once at the roll level.
+4. **`term.options.type`** then **`term.options.flavor`** matched against `detectors.types` of every role, then against the built-in damage type ids. A die term with no `type` or `flavor` of its own uses `Roll.options.type` and `Roll.options.flavor`, so a system can set them once at the roll level.
 
 Dice that match nothing are `basic`. A player who turns off the **Apply optional dice role appearances** preference sends every *optional* role back to `basic`, whichever way it was detected: built-in damage types and roles created by the GM are optional, registered roles are not unless they say so.
 
@@ -73,7 +73,7 @@ A role record has the following fields:
 - **optional** - when `true`, the player preference "Apply optional dice role appearances" turns this role off. Defaults to `false`: set it on roles that are a coloring convention laid over the player's dice (damage types) rather than dice of their own. The GM can flip it from the Dice Roles table.
 - **dieTypes** - optional die type whitelist (`["d6", "d12"]`). Only narrows what the player settings show for this role; it does not affect detection or resolution.
 - **denominations** - denominations of Die classes from your system (`["q"]`). Their dice get the role and roll as the regular die of their size, see [Giving a role to a Die class](#giving-a-role-to-a-die-class).
-- **defaults** - the default appearance of the role: `{ global?: {...}, d4?: {...}, d12?: {...} }`. Each slot accepts the same fields as a player appearance (`colorset`, `system`, `texture`, `material`, `font`, `labelColor`, `diceColor`, `outlineColor`, `edgeColor`...). Missing fields are inherited.
+- **defaults** - the default appearance of the role: `{ global?: {...}, d4?: {...}, d12?: {...} }`. Each slot accepts the same fields as a player appearance (`colorset`, `system`, `texture`, `material`, `materialSettings`, `font`, `labelInk`, `labelInkSettings`, `labelColor`, `diceColor`, `outlineColor`, `outlineWidth`, `edgeColor`, `textureRelief`, `labelRelief`...). `textureRelief` and `labelRelief` are `false` for a flat texture or flat numbers. Missing fields are inherited.
 - **detectors** - `{ modifiers?: [...], types?: [...] }`. `modifiers` are roll modifier tokens declared by the system's own dice term class, `types` are matched against the type or flavor of the roll.
 
 ## Giving a role to a Die class
@@ -108,7 +108,7 @@ For a die in a role, each appearance field is resolved separately and the first 
 3. the defaults registered with `addRole` or `setRoleDefaults`
 4. the player's basic global appearance
 
-At each step the slot of the die type is read before the global slot. Per-actor appearance and the "Force roll appearance to owner" setting apply to roles the same way they apply to basic dice. A die's own `options.appearance`, when a system sets one, is merged last and wins over the whole role resolution.
+At each step the slot of the die type is read before the global slot. Per-actor appearance and the "Use character owner's dice appearance" setting apply to roles the same way they apply to basic dice. A die's own `options.appearance`, when a system sets one, is merged last and overrides the whole role resolution.
 
 Role appearances can also reference a die from the [Dice Library](/foundryvtt-dice-so-nice/guide/dice-library/). World appearances reference dice from the world library, which the GM edits and every client can read.
 

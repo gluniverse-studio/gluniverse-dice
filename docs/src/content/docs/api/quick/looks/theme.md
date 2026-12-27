@@ -25,8 +25,10 @@ Hooks.once('diceSoNiceReady', (dice3d) => {
 - Attributes you leave out follow each player's own settings. Set them all to lock the look.
 - To give new players this theme, register it as a `basic` default: `dice3d.addRole({ id: 'basic', defaults: { global: { colorset: 'my-colorful-theme' } } }, { package: 'my-module' })`.
 - Add your own background images with `dice3d.addTexture`.
+- `labelInk: 'metal'` gives the numbers a finish, and `outlineWidth: 2` draws their outline twice as wide.
 
 ## Full documentation
 
 - [Adding a custom colorset (theme)](/foundryvtt-dice-so-nice/api/customization/#adding-a-custom-colorset-theme)
 - [Adding a custom texture](/foundryvtt-dice-so-nice/api/customization/#adding-a-custom-texture)
+- [Number Inks](/foundryvtt-dice-so-nice/api/inks/)
