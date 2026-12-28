@@ -78,6 +78,10 @@ Each row of the table is a role and shows:
 - **Appearance...** - opens the full dice settings editor targeted at the world appearance of this role.
 - **Reset to default** clears the world appearance of the role, **Delete** removes a custom role (registered and built-in roles are greyed out instead and can be restored).
 
+The **Basic** row is the look of regular dice. It is used for the players who never customized their dice. If you keep the theme on *Inherit*, each player keeps their own color. Players who saved their settings before version 7.1 keep the dice they had.
+
+To give the same dice to every player, open the gear icon of the **Basic** row and uncheck **Players may customize this role**. This applies to every player, even the ones who customized their dice, but not to GMs. A character that already has its own dice keeps them, and only you can change the dice of characters. While the box is unchecked, **Dice of** doesn't list the players. If you check it again, the players get their own dice back.
+
 **Add role** and the gear icon of a row open the role settings: the two player permissions, plus the label, id and type ids of a custom role (the id is derived from the label when left empty). Save the table before opening *Appearance...* on a new role.
 
 To set the appearance of a role for one player only, pick that player in [**Dice of**](/foundryvtt-dice-so-nice/guide/save-files/#gm-tools).

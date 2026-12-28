@@ -68,7 +68,7 @@ When two packages set the same field of the same role, the last one wins.
 :::
 
 :::note[Players who already saved their settings]
-The `basic` look is only a starting point: players who already saved their dice settings keep their own look.
+The `basic` look is only a starting point: players who already customized their dice keep their own look, and the GM can set another default in the Dice Roles table.
 :::
 
 To set a role's look without a system of your own, like a colorset from a theme module, use [`addRole`](/foundryvtt-dice-so-nice/api/roles/#registering-a-role): `dice3d.addRole({ id: 'basic', defaults: { global: { colorset: 'my-colorful-theme' } } }, { package: 'my-module' })`.

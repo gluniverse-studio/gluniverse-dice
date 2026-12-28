@@ -550,7 +550,7 @@ export class Utils {
         //save current settings first
 
         let saveObject = {
-            appearance: game.user.getFlag("dice-so-nice", "appearance"),
+            appearance: DsnSettings.PROFILE_APPEARANCE(),
             roleAppearance: game.user.getFlag("dice-so-nice", "roleAppearance") ?? {},
             sfxList: game.user.getFlag("dice-so-nice", "sfxList"),
             sfxPacks: DsnSettings.SFX_PACKS(game.user),

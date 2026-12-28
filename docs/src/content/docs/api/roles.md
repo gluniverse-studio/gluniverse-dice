@@ -114,7 +114,14 @@ Role appearances can also reference a die from the [Dice Library](/foundryvtt-di
 
 ### Basic dice
 
-Basic dice don't follow this list: they use the player's own settings. Defaults registered for `basic` are only the look a player starts with.
+For basic dice, the first value found is used in this order:
+
+1. the player's own appearance, once they changed it in their dice settings
+2. the default set by the GM on the **Basic** row of the Dice Roles table
+3. the defaults registered for `basic`
+4. a plain die in the player's color
+
+The GM can also stop players from customizing their basic dice. Their own appearance is not used in that case. Registering `basic` with `customizable: false` doesn't stop them, only the GM can do it.
 
 ## Reading roles
 

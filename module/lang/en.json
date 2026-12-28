@@ -416,7 +416,7 @@
     "DICESONICE.ColorRoyalVelvet": "Royal Velvet",
     "DICESONICE.DiceRolesConfigMenu": "Dice Roles",
     "DICESONICE.DiceRolesConfigMenuLabel": "Configure Dice Roles",
-    "DICESONICE.DiceRolesConfigMenuHint": "Roles let dice that mean something special in your game (a damage type, a blessing, a curse...) wear their own appearance. Set the world-wide look of each role, create your own roles and decide which ones players may customize.",
+    "DICESONICE.DiceRolesConfigMenuHint": "Roles let dice that mean something special in your game (a damage type, a blessing, a curse...) wear their own appearance. Set the default look of basic dice and the world-wide look of each role, create your own roles and decide which ones players may customize.",
     "DICESONICE.DiceRolesConfigTitle": "Dice Roles",
     "DICESONICE.DiceRolesConfigHint": "Each role resolves to its own dice appearance. The quick preset and theme columns edit the world-wide look of a role. Click the palette icon to open the full editor.",
     "DICESONICE.DiceRolesConfigSaved": "Dice roles saved.",

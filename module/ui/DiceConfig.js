@@ -111,7 +111,15 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     get isRoleMode() {
-        return this.currentRole !== "basic";
+        return this._inherits(this.currentRole);
+    }
+
+    _inherits(role) {
+        return role !== "basic" || this.roleId === "basic";
+    }
+
+    get lookLocked() {
+        return this.isUser && DsnSettings.isLookLocked();
     }
 
     get lookDocument() {
@@ -164,7 +172,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     get hasAppearanceTab() {
-        return !this.isUser || !this.noScene;
+        return !this.isUser || (!this.noScene && DsnSettings.canCustomizeDice());
     }
 
     get title() {
@@ -265,16 +273,16 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     _lookEntries() {
-        if (!this.isUser || !this.hasAppearanceTab) return new Map();
+        if (!this.isUser || !this.hasAppearanceTab || this.lookLocked) return new Map();
         const user = game.user;
         const owner = CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER;
         const byName = (a, b) => a.name.localeCompare(b.name);
         let others;
         if (user.isGM) {
-            const players = game.users.filter(other => !other.isGM).sort(byName);
+            const players = game.users.filter(other => !other.isGM && !DsnSettings.isLookLocked(other)).sort(byName);
             const actors = game.actors.filter(actor => actor === user.character || DiceConfig._hasOwnDice(actor)).sort(byName);
             others = players.flatMap(player => [player, ...actors.filter(actor => RollRules.ownerOf(actor) === player)])
-                .concat(actors.filter(actor => !RollRules.ownerOf(actor)));
+                .concat(actors.filter(actor => !players.includes(RollRules.ownerOf(actor))));
         } else {
             others = game.actors.filter(actor => actor.ownership[user.id] === owner || (actor === user.character && actor.isOwner)).sort(byName);
         }
@@ -371,7 +379,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         if (this.isActor) data.appearance = DsnSettings.APPEARANCE(this.lookUser, this.document);
 
         data.isUser = this.isUser;
-        const ofPlayer = doc => doc instanceof Actor && game.user.isGM && !!RollRules.ownerOf(doc);
+        const ofPlayer = doc => doc instanceof Actor && game.user.isGM && this._looks.has(RollRules.ownerOf(doc)?.uuid);
         const lookOf = ([key, doc]) => ({ key, name: ofPlayer(doc) ? `\u00a0\u00a0\u2514 ${doc.name}` : doc.name, selected: doc === this.lookDocument });
         const [own, ...others] = this._looks ?? [];
         data.lookOf = own ? {
@@ -391,7 +399,13 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         }
 
         this.diceFactory = game.dice3d.box.dicefactory;
-        const initialAppearance = this.isWorldRole ? this._getRoleBuffer(this.roleId) : data.appearance;
+        this.currentRole = this.roleId ?? (this.hasAppearanceTab && this.lookLocked ? DsnSettings.customizableRoles()[0].id : "basic");
+        let initialAppearance = data.appearance;
+        if (this.isRoleMode) {
+            if (this.reset) this._roleBuffers = { basic: data.appearance, [this.currentRole]: { global: {} } };
+            else if (!this.isWorldRole) this._getRoleBuffer("basic");
+            initialAppearance = this._getRoleBuffer(this.currentRole);
+        }
 
         this.navOrder = {};
         let i = 0;
@@ -433,7 +447,6 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             data.sfxPackChoices = this._sfxPackEntries();
         }
 
-        this.currentRole = this.roleId ?? "basic";
         this.initializationData = data;
         data.roleSwitcher = this.isWorldRole ? null : this._prepareRoleSwitcher();
 
@@ -491,7 +504,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     _prepareRoleSwitcher() {
-        const roles = this.diceFactory.getRoles({ customizable: true }).filter(role => role.id !== "basic");
+        const roles = DsnSettings.customizableRoles();
         if (!roles.length) return null;
         const loc = (str) => game.i18n.localize(str ?? "");
         const ungrouped = [];
@@ -507,7 +520,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             groups.get(key).roles.push(entry);
         }
         return {
-            basicLabel: loc("DICESONICE.RoleBasic"),
+            basicLabel: this.lookLocked ? null : loc("DICESONICE.RoleBasic"),
             basicSelected: this.currentRole === "basic",
             ungrouped,
             groups: [...groups.values()],
@@ -521,13 +534,15 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     _basicGlobal() {
+        if (this.roleId === "basic") return DsnSettings.DEFAULT_APPEARANCE().global;
         if (this.isWorldRole) return DsnSettings.APPEARANCE(game.user).global;
         return this._roleBuffers.basic?.global ?? this.currentGlobalAppearance ?? DsnSettings.APPEARANCE(this.lookUser, this.targetActor).global;
     }
 
     _buildRoleContext(role, buffer) {
         const context = DsnSettings.ROLE_CONTEXT(this.lookUser, this.targetActor);
-        if (role === "basic" || !context[role]) return context;
+        if (this.roleId === "basic") context.basic = { defaults: DsnSettings.PACKAGE_APPEARANCE() };
+        if (!context[role]) return context;
         const scope = this._prepareRoleScope(buffer, { keepHidden: false });
         if (this.isWorldRole) {
             context[role].world = Utils.sanitizeRoleScopes({ [role]: scope })[role] ?? {};
@@ -558,7 +573,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
     async _renderAppearanceTab(diceType, appearance, role, systemSettingsHtml, buffer = null) {
         const lists = this.initializationData;
         const isPerDie = diceType !== "global";
-        const roleMode = role !== "basic";
+        const roleMode = this._inherits(role);
         if (roleMode) {
             const filled = {};
             for (const field of ["system", "colorset", "texture", "material", "font", "labelInk", "labelColor", "diceColor", "outlineColor", "edgeColor"])
@@ -655,7 +670,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     async _buildAppearanceTabs(appearance, role) {
-        const roleMode = role !== "basic";
+        const roleMode = this._inherits(role);
         const tabsList = Object.keys(appearance).filter(scope => appearance.hasOwnProperty(scope));
         if (!tabsList.includes("global")) tabsList.unshift("global");
         const tabsAppearance = [];
@@ -788,7 +803,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
     _getRoleBuffer(role) {
         if (this._roleBuffers[role]) return this._roleBuffers[role];
         let buffer;
-        if (role === "basic") {
+        if (!this._inherits(role)) {
             buffer = DsnSettings.APPEARANCE(this.lookUser, this.targetActor);
             for (const slot of Object.values(buffer)) {
                 if (!slot.libraryDieId || !slot.libraryDieOwner) continue;
@@ -887,7 +902,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     _savedForm(role, buffer) {
-        if (role != "basic") return JSON.stringify(this._prepareRoleScope(buffer, { role }));
+        if (this._inherits(role)) return JSON.stringify(this._prepareRoleScope(buffer, { role }));
         const appearance = foundry.utils.deepClone(buffer);
         for (const type of this._sameLookDice(appearance, Object.keys(appearance), "basic")) delete appearance[type];
         return JSON.stringify(Object.keys(appearance).sort().map(type => [type, this._prepareAppearanceScope(appearance[type], { sparse: false })]));
@@ -1455,6 +1470,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
 
         DiceConfig._fillSettings(this.element);
         this.activateDialogListeners(this.element);
+        this._scope.built = this.element.querySelector(".tabAppearance") ? { [this.currentRole]: this._savedForm(this.currentRole, this._readFormAppearance()) } : {};
         this._resetUndo();
         if (options.parts.includes("tray")) this.trayTab.activate(this.element.querySelector('.tab[data-tab="tray"]'));
 
@@ -1835,7 +1851,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         await this.submit({ ownOnly: true });
 
         //strip cross-user library die refs (not portable)
-        const appearance = DiceConfig._stripForeignLibraryRefs(foundry.utils.deepClone(game.user.getFlag("dice-so-nice", "appearance") || {}));
+        const appearance = DiceConfig._stripForeignLibraryRefs(foundry.utils.deepClone(DsnSettings.PROFILE_APPEARANCE() ?? {}));
         const roleAppearance = DiceConfig._stripForeignLibraryRefsInRoles(foundry.utils.deepClone(game.user.getFlag("dice-so-nice", "roleAppearance") || {}));
 
         const saves = foundry.utils.deepClone(game.user.getFlag("dice-so-nice", "saves") || {});
@@ -2085,8 +2101,8 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
     _sameLookDice(appearance, dieTypes, role = this.currentRole) {
         const terms = game.settings.get("dice-so-nice", "customDiceTerms") ?? {};
         return dieTypes.filter(type => type != "global" && appearance[type]
-            && !(role == "basic" && terms[type.slice(1)]?.defaultDieId && terms[type.slice(1)]?.defaultDieOwner)
-            && !DiceConfig._ownLook(appearance[type], appearance.global ?? {}, role != "basic"));
+            && !(!this._inherits(role) && terms[type.slice(1)]?.defaultDieId && terms[type.slice(1)]?.defaultDieOwner)
+            && !DiceConfig._ownLook(appearance[type], appearance.global ?? {}, this._inherits(role)));
     }
 
     _dropSameLooks(dieTypes) {
@@ -2203,9 +2219,17 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
     _copyTheme(block, edited) {
         const look = this._shownLook(block);
         const theme = look.colorset && look.colorset != "custom" ? DiceColors.getCustomCopy(look.colorset) : null;
-        if (!theme) return false;
-        const written = ["colorset"];
         const select = block.querySelector("[data-colorset]");
+        if (!theme) {
+            //the colors are not saved if the theme stays on Inherit, even when the inherited one is custom
+            if (!select.value) {
+                select.value = select.dataset.previous = "custom";
+                this.toggleCustomColors(block.dataset.tab);
+                PicturePicker.of(select)?.refresh();
+            }
+            return false;
+        }
+        const written = ["colorset"];
         select.value = select.dataset.previous = "custom";
         for (const field of DiceConfig.COLOR_FIELDS) {
             if (field == edited) continue;
@@ -2686,7 +2710,10 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         config.role = this.currentRole;
         config.dieTypes = this._getRoleDieTypes(this.currentRole);
         config.ownLook = Object.keys(formAppearance).filter(type => type !== "global");
-        if (this.isRoleMode) {
+        if (this.roleId === "basic") {
+            config.appearance = DsnSettings.START_APPEARANCE(game.user, this._prepareRoleScope(formAppearance));
+            config.roleContext = DsnSettings.ROLE_CONTEXT();
+        } else if (this.isRoleMode) {
             config.appearance = parseLibrary(this._getRoleBuffer("basic"));
             config.roleAppearance = formAppearance;
             config.roleContext = this._buildRoleContext(this.currentRole, formAppearance);
@@ -3206,7 +3233,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
 
     async _updateObject(event, formData, { ownOnly = false } = {}) {
         formData = this.parseInputs(formData.object);
-        const withAppearance = !!formData.appearance;
+        let withAppearance = !!formData.appearance;
 
         await Promise.all(this.systemSettingsDialogList.map((dialog) => dialog.close()));
         const formOfOpener = this._scope === this._openerScope;
@@ -3225,6 +3252,12 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             formData.appearance = foundry.utils.deepClone(this._getRoleBuffer("basic"));
             const basic = this.isRoleMode || !formOfOpener ? this._getRoleBuffer("basic") : this._readFormAppearance();
             for (const type of this._sameLooksAtSave(basic)) delete formData.appearance[type];
+            if (this.isUser) {
+                const built = this._scope.built.basic;
+                const edited = this._savedForm("basic", basic);
+                withAppearance = !this.lookLocked && !!built && built !== edited;
+                if (withAppearance) this._scope.built.basic = edited;
+            }
         }
 
         if (this.isActor) {
@@ -3242,7 +3275,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             delete formData.sfxLine;
         }
 
-        const { appearance, systemsInUse } = this._appearanceFlag(formData, game.user);
+        const { appearance, systemsInUse } = withAppearance ? this._appearanceFlag(formData, game.user) : { systemsInUse: new Set() };
         let currentSettings = DsnSettings.CONFIG();
 
         const roleSystemsInUse = await this._writeRoleAppearance();
@@ -3358,7 +3391,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             DiceConfig._filterLookSettings(formData.appearance[scope]);
         }
         //the look of a character is merged over the look of the player
-        if (formData.appearance) DiceConfig._dropInherited(formData.appearance, DsnSettings.APPEARANCE(this.lookUser));
+        if (formData.appearance) DiceConfig._dropInherited(formData.appearance, DsnSettings.APPEARANCE(this.lookUser, null, { global: DsnSettings.WORLD_APPEARANCE().global }));
 
         await this._writeRoleAppearance();
 
@@ -3973,7 +4006,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             const material = DiceMaterial.materials.get(id);
             if (material?.reactions.length) looks.push({ role, type, material, on: values?.reactions !== false });
         };
-        const roles = ["basic", ...this.diceFactory.getRoles({ customizable: true }).map(role => role.id).filter(id => id !== "basic")];
+        const roles = [...(this.lookLocked ? [] : ["basic"]), ...DsnSettings.customizableRoles().map(role => role.id)];
         for (const role of roles) {
             if (role === this.currentRole) {
                 const blocks = [...this.element.querySelectorAll(".tabAppearance")];
@@ -4082,7 +4115,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         this._destroySlimSelects();
         this._undoSteps = [];
         this._undoBase = null;
-        if (this._scopes.size > 1) this._setScope(this._openerScope);
+        if (this._scopes.size > 1 || this.roleId === "basic") this._setScope(this._openerScope);
         const closing = super.close(options);
         closing.then(() => this._libraries().forEach(library => library.render()));
         const heldRenderer = this._ownsRenderer();

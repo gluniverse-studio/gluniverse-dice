@@ -388,7 +388,9 @@ export class DiceSystem extends DiceSettings {
         } catch(e) {
             worldScopes = null;
         }
-        for(const [role, scope] of Object.entries(worldScopes ?? {})) loadScope(scope, role);
+        for(const [role, scope] of Object.entries(worldScopes ?? {})){
+            if(role !== "basic") loadScope(scope, role);
+        }
         const roleScopes = user.getFlag("dice-so-nice", "roleAppearance");
         for(const [role, scope] of Object.entries(roleScopes ?? {})) loadScope(scope, role);
     }
