@@ -18,6 +18,7 @@ Changes from Dice So Nice, newest last:
 | 2026-12-27 | Result glow: the number a die shows lights up when that die stops. See [Result glow](#result-glow). |
 | 2026-12-27 | Burn away: the dice leave the table by burning away, after a time the GM sets. See [Burn away](#burn-away). |
 | 2026-12-28 | Result glow made again: the groove of the number is a white light, whatever the colours of the die. |
+| 2026-12-28 | Damage dice: a material and a theme for each of the sixteen damage types of Pathfinder 2e. See [Damage dice](#damage-dice). |
 
 The AGPL requires the corresponding source to be offered to everyone who receives the module. The
 repository is public, so the source is offered next to every release.
@@ -167,6 +168,30 @@ Burning dice are entries of `DiceBox.fadingDice`, the list Dice So Nice fades ou
 drawn, removed and cancelled by a new throw as its own. Effects on disappear play first. Their
 shadow burns with them (`customDepthMaterial`). With reduced motion Dice So Nice hides the dice its
 own way.
+
+## Damage dice
+
+`module/glu/damage/`. World setting `damageDice`, only in `pf2e` and `sf2e` worlds. No upstream file is
+touched: everything goes through `addMaterial`, `addColorset` and `addRole`.
+
+- `elements.js`: the sixteen looks. Each is a GLSL function `gdeElement`, two colours a player can
+  change, and what the die is made of (weight, sounds, look without Realistic Lighting).
+- `DamageShader.js`: what they share. The shader knows the faces of the die, so it follows the view
+  into the glass to where it leaves it, and knows how far a point is from an edge. It runs on Dice So
+  Nice's physical material, so labels, room light, bloom and the result glow stay as they are.
+- `NoiseVolume.js`: the one texture they need, 64³, computed once with fixed seeds. No image files.
+- `Surge.js`: a damage die that rolls its highest number flares up for a moment. Dice So Nice skips it
+  in photosensitive mode, where the dice also move slower and lightning doesn't jump.
+
+**Roles.** PF2e gives each die its damage type, which is the id of the role. PF2e maps its types to Dice So
+Nice's looks in its own `diceSoNiceReady` hook. Systems register theirs before modules do, so our defaults
+come last and win. What a GM sets in Dice Roles, or a player for a role, still wins over ours. A role says every
+field of the look: one that is missing would come from the player's own dice.
+
+**Limits.** A dice system with 3D models or its own theme keeps its look. The Foundry coin (`dc`) stays a coin.
+Without Realistic Lighting a die is a plain one in the colour of its type.
+
+**A new damage type**: one entry in `elements.js` and `GLUDICE.Damage.<Type>` in `glu-en.json`.
 
 ## Taken out in 7.0.1-glu.1
 

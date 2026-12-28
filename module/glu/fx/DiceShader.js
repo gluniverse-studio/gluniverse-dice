@@ -43,7 +43,9 @@ uniform vec3 gluGlow;
 uniform vec4 gluFace;
 uniform vec3 gluFaceCentre;
 varying vec3 vGluPosition;
-varying vec3 vGluNormal;`;
+varying vec3 vGluNormal;
+//what is left of the light a die makes itself (damage/DamageShader.js)
+float gluShade = 1.0;`;
 
 //diceLabelLight is the light on the die, dsnLabelGlow what blooms
 //light is the field of the numbers at a mip level: a small one is blurred, it is the light that leaves the groove, in the shape of the number
@@ -59,6 +61,7 @@ if (gluGlow.x > 0.0) {
     gluOn *= gluGlow.x * (1.0 - smoothstep(gluGlow.z - 0.35, gluGlow.z, gluFar));
     diffuseColor.rgb *= 1.0 - min(gluGlow.x, 1.0) * mix(0.12, 0.35, gluBright);
     diffuseColor.rgb *= 1.0 - gluOn * mix(0.1, 0.86, gluBright) * exp(-gluFar * gluFar * 1.1);
+    gluShade = (1.0 - 0.2 * min(gluGlow.x, 1.0)) * (1.0 - gluOn * 0.82 * exp(-gluFar * gluFar * 1.1));
     //the texels of the labels along the radius of the face: the light has the same size on every die, at every quality
     vec2 gluTexels = ${size};
     float gluLod = log2(max(length(gluTexels) / max(length(dFdx(vGluPosition)), 1e-7) * abs(gluFace.w), 32.0) / 128.0);
