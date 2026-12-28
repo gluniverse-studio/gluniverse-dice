@@ -49,7 +49,8 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
             flipPicture: DiceEditor._onFlipPicture,
             relief: DiceEditor._onRelief,
             textureFile: DiceEditor._onTextureFile,
-            clearTexture: DiceEditor._onClearTexture
+            clearTexture: DiceEditor._onClearTexture,
+            lookSettings: DiceEditor._onLookSettings
         }
     };
 
@@ -131,8 +132,10 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
                         edge: base.edgeColor || "",
                         texture: base.texture || "none",
                         material: base.material || "plastic",
+                        materialSettings: base.materialSettings,
                         font: base.font || "auto",
                         labelInk: base.labelInk,
+                        labelInkSettings: base.labelInkSettings,
                         textureRelief: base.textureRelief,
                         labelRelief: base.labelRelief,
                         system: base.system || "standard",
@@ -179,10 +182,14 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
                 if (texData && texData.material) effectiveMaterial = texData.material;
             }
             this.libraryDie.baseAppearance.material = effectiveMaterial;
+            if (effectiveMaterial === resolved.material && !foundry.utils.isEmpty(resolved.materialSettings))
+                this.libraryDie.baseAppearance.materialSettings = foundry.utils.deepClone(resolved.materialSettings);
             this.libraryDie.baseAppearance.font = resolved.font || "auto";
             const themeInk = resolved.colorset && resolved.colorset !== "custom" ? DiceColors.themeInk(DiceColors.getColorSet(resolved.colorset)) : null;
             const labelInk = resolved.labelInk && resolved.labelInk !== "auto" ? resolved.labelInk : themeInk;
             if (labelInk) this.libraryDie.baseAppearance.labelInk = labelInk;
+            if (labelInk && labelInk === resolved.labelInk && !foundry.utils.isEmpty(resolved.labelInkSettings))
+                this.libraryDie.baseAppearance.labelInkSettings = foundry.utils.deepClone(resolved.labelInkSettings);
             //namedSystem first: a pack that doesn't have this die still gives its mesh
             this.libraryDie.baseAppearance.system = resolved.namedSystem || resolved.system || "standard";
 
@@ -201,6 +208,7 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
 
         this.selectedFaces = new Set();
         this.preview = null;
+        this._settingsDialogs = new Map();
         this._undoSteps = [];
         this._undoBase = foundry.utils.deepClone(this.libraryDie);
     }
@@ -349,7 +357,12 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
             const base = die.baseAppearance;
             if (name === "outlineWidth") base.outlineWidth = value / 100;
             else if (name === "texture") Object.assign(base, { texture: value, textureComposite: DiceEditor._ownComposite(value) });
-            else base[DiceEditor.ROWS[name].base] = value;
+            else {
+                const look = DiceConfig.LOOK_SETTINGS[name];
+                //null and not delete, see _writeFaces
+                if (look && base[look.values] && value !== base[name]) base[look.values] = null;
+                base[DiceEditor.ROWS[name].base] = value;
+            }
         } else {
             this._writeFaces(face => this._faceFields(name, value, face), die);
         }
@@ -396,10 +409,12 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
 
     _refreshUndoButton() {
         const button = this.element?.querySelector('.form-footer [data-action="undo"]');
-        if (button) button.disabled = !this._undoSteps.length;
+        if (button) button.disabled = !this._undoSteps.length && JSON.stringify(this.libraryDie) === JSON.stringify(this._undoBase);
     }
 
     static _onUndo() {
+        this._recordUndo();
+        this._closeSettings();
         const step = this._undoSteps.pop();
         if (!step) return;
         this.libraryDie = foundry.utils.deepClone(step.die);
@@ -491,6 +506,12 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
         const texture = this._rowState("texture");
         el.querySelector('[data-action="clearTexture"]').hidden = !!texture.mixed || !!texture.follows || !texture.value.startsWith("custom:");
         this._lockRows(faces);
+        for (const button of el.querySelectorAll("[data-look-field]")) {
+            const owner = this._settingsOwner(button.dataset.lookField);
+            button.hidden = onFaces || !owner?.settings.length;
+            const open = this._settingsDialogs.get(button.dataset.lookField);
+            if (open && open.owner !== owner) open.dialog.close();
+        }
 
         const own = this._ownRows(faces);
         for (const label of el.querySelectorAll(".dice-editor-rows .form-group > label")) {
@@ -844,6 +865,7 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
             ...this._blendedSurface(),
             system: base.system || "standard",
             material: base.material || "auto",
+            materialSettings: base.materialSettings ?? {},
             edgeColor: base.edgeColor || "",
             textureComposite: this._rowState("textureComposite").value,
             labelInk: this._rowState("labelInk").value
@@ -876,6 +898,64 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
         const ink = [this._preset()?.labelInk, base.labelInk].find(id => id && id != "auto");
         if (ink && DiceLabelInk.inks.has(ink)) return ink;
         return base.emissive && !ink ? "glowing" : this._materialInk();
+    }
+
+    _settingsOwner(field) {
+        const id = field === "material" ? DiceLibrary.materialOf(this.libraryDie.baseAppearance) : this._baseInk();
+        return DiceConfig.LOOK_SETTINGS[field].registry.get(id);
+    }
+
+    static _onLookSettings(event, target) {
+        const field = target.dataset.lookField;
+        const open = this._settingsDialogs.get(field);
+        if (open) return open.dialog.bringToFront();
+        const { values, title } = DiceConfig.LOOK_SETTINGS[field];
+        const owner = this._settingsOwner(field);
+        const draw = (element, current) => {
+            const holder = element.querySelector(".dsn-settings-dialog");
+            holder.innerHTML = DiceConfig._renderLookSettings(field, owner.id, this.dieType, current);
+            DiceConfig._fillSettings(holder);
+            DiceConfig._activateSettings(holder);
+            DiceConfig._refreshShownSettings(holder);
+        };
+        const picked = () => this.libraryDie.baseAppearance[field] === owner.id;
+        const write = element => {
+            //the settings are only used when the material or the ink is set on the die, so we set the one that comes from the texture or the material
+            if (!picked()) DiceEditor.flash(this.element.querySelector(`[name=${field}]`));
+            Object.assign(this.libraryDie.baseAppearance, { [field]: owner.id, [values]: DiceConfig._readLookSettings(field, element, owner.id) });
+            this._refreshUndoButton();
+            this._showRows();
+            this._refreshPreview();
+        };
+        foundry.applications.api.DialogV2.wait({
+            window: { title: `${game.i18n.localize(title)} - ${this.libraryDie.name} - ${game.i18n.localize(owner.name)}` },
+            position: { width: 550 },
+            content: `<div class="dsn-settings-dialog"></div>`,
+            buttons: [
+                { action: "reset", type: "button", icon: "fa-solid fa-arrow-rotate-left", label: "DICESONICE.Reset" },
+                { action: "ok", icon: "fa-solid fa-check", label: "OK", default: true }
+            ],
+            render: (event, dialog) => {
+                this._settingsDialogs.set(field, { dialog, owner });
+                const element = dialog.element;
+                element.querySelector('.form-footer [data-action="reset"]').addEventListener("click", ev => {
+                    ev.stopPropagation();
+                    draw(element, {});
+                    if (picked()) write(element);
+                });
+                draw(element, picked() ? this.libraryDie.baseAppearance[values] : {});
+                DiceConfig._listenSettings(element);
+                element.addEventListener("change", () => write(element));
+            },
+            close: () => {
+                this._settingsDialogs.delete(field);
+                this._recordUndo();
+            }
+        });
+    }
+
+    _closeSettings() {
+        for (const { dialog } of this._settingsDialogs.values()) dialog.close();
     }
 
     _materialInk() {
@@ -952,6 +1032,7 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     close(options) {
+        this._closeSettings();
         for (const select of this.element?.querySelectorAll(".dsn-picker-select") ?? []) PicturePicker.of(select)?.destroy();
         if (this.preview) {
             this.preview.dispose();

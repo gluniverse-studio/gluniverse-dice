@@ -79,11 +79,11 @@ Note that the settings and the callbacks of your material are not used when the 
 
 A material can have its own settings, like a dice system. The methods are the same (`addSettingBoolean`, `addSettingColor`, `addSettingRange`, `addSettingSelect`, `addSettingString` and `addSettingFile`), see [System Settings](/foundryvtt-dice-so-nice/api/system-settings/).
 
-Players change them with the cog button next to the **Material** field. The values are saved with their appearance, so they are shared with the other players.
+Players change them with the cog button next to the **Material** field, in the Appearance tab or in the Dice Editor. The values are saved with their appearance or with their custom die, so they are shared with the other players.
 
 Your callbacks can read the values in `appearance.materialSettings`. To use a value in your shader, give the setting the `uniform` option, see [Sending a setting to your shader](/foundryvtt-dice-so-nice/api/system-settings/#sending-a-setting-to-your-shader).
 
-If the player did not select your material directly (it comes from a colorset, a texture or a Dice Library die), the default values are used.
+If the player did not select your material directly (it comes from a colorset or a texture), the default values are used.
 
 ## Custom shaders
 

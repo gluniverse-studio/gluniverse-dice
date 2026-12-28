@@ -2802,6 +2802,7 @@ export class DiceFactory {
 		}
 
 		let ink = appearance.labelInk;
+		let picked = appearance;
 		//per-face overrides from dice library
 		if(appearance.libraryDieId) {
 			const libraryDie = this.findLibraryDie(appearance, diceLibrary);
@@ -2813,6 +2814,7 @@ export class DiceFactory {
 				materialData.outline = base.outlineColor || "";
 				materialData.outlineWidth = diceobj.outlineWidth ?? base.outlineWidth;
 				ink = base.labelInk;
+				picked = base;
 				if(base.fontScale) materialData.dieFontScale = base.fontScale;
 				materialData.edge = base.edgeColor || "";
 				materialData.textureRelief = base.textureRelief !== false;
@@ -2884,14 +2886,14 @@ export class DiceFactory {
 
 		let cacheExtra = materialData.libraryDieId ? (appearance.libraryDieOwner || "") + materialData.libraryDieId + materialData.libraryDieUpdatedAt : "";
 
-		//saved values only when the player picked this material for this slot. From a colorset, a texture or a library die, the defaults are used
+		//saved values are only used when the player picked this material, for this slot or for this library die. If it comes from a colorset or a texture, the defaults are used
 		//the values go in the cache key (cacheExtra), so each combination gets its own material
 		materialData.materialSettings = {};
 		const materialEntry = this.material_options[materialData.material];
 		const registered = materialEntry?.registered && !materialEntry.fallback ? DiceMaterial.materials.get(materialData.material) : null;
 		const settings = registered?.settings;
 		if(settings?.length){
-			const slotSettings = materialData.material === appearance.material && !materialData.libraryDieId ? appearance.materialSettings : null;
+			const slotSettings = materialData.material === picked.material ? picked.materialSettings : null;
 			for(const setting of settings)
 				materialData.materialSettings[setting.id] = slotSettings?.[setting.id] ?? setting.defaultValue;
 			cacheExtra += JSON.stringify(materialData.materialSettings);
@@ -2901,7 +2903,7 @@ export class DiceFactory {
 		materialData.labelInkSettings = {};
 		const inkSettings = DiceLabelInk.inks.get(materialData.labelInk).settings;
 		if(inkSettings.length){
-			const slotSettings = materialData.labelInk === appearance.labelInk && !materialData.libraryDieId ? appearance.labelInkSettings : null;
+			const slotSettings = materialData.labelInk === picked.labelInk ? picked.labelInkSettings : null;
 			for(const setting of inkSettings)
 				materialData.labelInkSettings[setting.id] = slotSettings?.[setting.id] ?? setting.defaultValue;
 			cacheExtra += JSON.stringify(materialData.labelInkSettings);

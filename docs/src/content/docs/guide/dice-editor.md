@@ -40,6 +40,8 @@ A field with its own value on a face has a small dot next to its name. Hover the
 - **Blend Mode** - How the texture combines with the dice color. Each texture has a default blend mode. **Hue Shift** recolors the texture with the dice color.
 - **Material** and **Edge Color** - For the whole die only.
 
+Some inks and materials have their own settings. Use the cog button next to the field to change them. They are for the whole die, so if you set another ink on a single face, its default settings are used.
+
 The stamp buttons next to **Font** and **Texture** turn the relief of the numbers and of the texture on or off.
 
 On a d4, **Dice Color**, **Texture** and **Blend Mode** are for the whole die only.

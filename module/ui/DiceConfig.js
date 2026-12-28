@@ -72,6 +72,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         labelInk: { registry: DiceLabelInk.inks, values: "labelInkSettings", title: "DICESONICE.InkOptions" }
     };
     static COLOR_SETTLE = 300;
+    static _customSettings = new WeakMap();
     static SFX_MOMENTS = { throw: "DICESONICE.sfxMomentThrow", collide: "DICESONICE.sfxMomentCollide", result: "DICESONICE.sfxMomentResult", disappear: "DICESONICE.sfxMomentDisappear" };
 
     static PREVIEW_MIN_HEIGHT = 245;
@@ -586,7 +587,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         const look = roleMode ? this._resolveRoleLook(role, diceType, buffer ?? { global: {} }) : appearance;
         const [materialSettingsHtml, labelInkSettingsHtml] = Object.entries(DiceConfig.LOOK_SETTINGS).map(([field, { values }]) => {
             const id = this._lookSettingsOwner(field, appearance[field], look);
-            return this._renderLookSettings(field, id, diceType, id === appearance[field] ? appearance[values] : {});
+            return DiceConfig._renderLookSettings(field, id, diceType, id === appearance[field] ? appearance[values] : {});
         });
         let html = await foundry.applications.handlebars.renderTemplate("modules/dice-so-nice/templates/partial-appearance.hbs", {
             dicetype: diceType,
@@ -642,7 +643,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         return field == "material" ? material : this.diceFactory.resolveInk(null, theme, material);
     }
 
-    _renderLookSettings(field, id, diceType, values = {}) {
+    static _renderLookSettings(field, id, diceType, values = {}) {
         const { registry, values: group } = DiceConfig.LOOK_SETTINGS[field];
         const owner = registry.get(id);
         if (!owner?.settings.length) return '';
@@ -712,7 +713,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             if (systemSettings) appearance[tab].systemSettings = systemSettings;
 
             for (const [field, { values }] of Object.entries(DiceConfig.LOOK_SETTINGS)) {
-                const read = this._readLookSettings(field, element);
+                const read = DiceConfig._readLookSettings(field, element);
                 if (read) appearance[tab][values] = read;
             }
         });
@@ -736,7 +737,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         return Object.fromEntries(Object.entries(systemSettingsRaw).filter(([key]) => systemSettingsIDs.includes(key)));
     }
 
-    _readLookSettings(field, element, id = element.querySelector(`[data-${field}]`)?.value) {
+    static _readLookSettings(field, element, id = element.querySelector(`[data-${field}]`)?.value) {
         const { registry, values: group } = DiceConfig.LOOK_SETTINGS[field];
         const owner = registry.get(id);
         const container = element.querySelector(`[data-${group}]`);
@@ -759,12 +760,11 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         return ["number", "range"].includes(field.type) || field.dataset.dtype === "Number" ? Number(value) : value;
     }
 
-    _fillSettings(root) {
-        this._customSettings ??= new WeakMap();
+    static _fillSettings(root) {
         for (const field of root.querySelectorAll("[data-setting-field]")) {
             const group = field.dataset.settingField;
             const ownerId = field.closest(`[data-${group}]`)?.getAttribute(`data-${group}`);
-            const owner = group === "systemSettings" ? this.diceFactory.systems.get(ownerId) : Object.values(DiceConfig.LOOK_SETTINGS).find(kind => kind.values === group)?.registry.get(ownerId);
+            const owner = group === "systemSettings" ? game.dice3d.DiceFactory.systems.get(ownerId) : Object.values(DiceConfig.LOOK_SETTINGS).find(kind => kind.values === group)?.registry.get(ownerId);
             const name = field.dataset.settingName;
             const setting = owner?.settings.find(one => one.id === name.substring(name.lastIndexOf("[") + 1, name.lastIndexOf("]")));
             delete field.dataset.settingField;
@@ -772,15 +772,15 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             const drawn = owner.renderSetting(setting, { name, value: JSON.parse(field.dataset.settingValue), label: game.i18n.localize(setting.name) });
             if (drawn instanceof Element) field.append(drawn);
             else if (drawn) field.insertAdjacentHTML("beforeend", drawn);
-            this._customSettings.set(field, [owner, setting]);
+            DiceConfig._customSettings.set(field, [owner, setting]);
         }
     }
 
-    _activateSettings(root) {
+    static _activateSettings(root) {
         for (const field of root.querySelectorAll("[data-setting-name]")) {
-            const custom = this._customSettings?.get(field);
+            const custom = DiceConfig._customSettings.get(field);
             if (!custom) continue;
-            this._customSettings.delete(field);
+            DiceConfig._customSettings.delete(field);
             custom[0].activateSetting(custom[1], field);
         }
     }
@@ -836,7 +836,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
 
         this._closePickers();
         this.element.querySelector("#dsn-appearance-content").innerHTML = built;
-        this._fillSettings(this.element);
+        DiceConfig._fillSettings(this.element);
 
         this.changeTab("global", "dsn-dice", { force: true });
         this.toggleCustomization();
@@ -1195,7 +1195,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                     if (html) {
                         if (optionsBtn) optionsBtn.classList.remove("dsn-hidden");
                         systemSettingsContainer.insertAdjacentHTML("beforeend", html);
-                        this._fillSettings(systemSettingsContainer);
+                        DiceConfig._fillSettings(systemSettingsContainer);
                     } else {
                         if (optionsBtn) optionsBtn.classList.add("dsn-hidden");
                     }
@@ -1429,7 +1429,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                     const { registry, values, title } = DiceConfig.LOOK_SETTINGS[field];
                     const container = tabAppearance.querySelector(`[data-${values}-hidden]`);
                     const owner = registry.get(container.firstElementChild.getAttribute(`data-${values}`));
-                    this._openSettingsDialog(title, game.i18n.localize(owner.name), container, { field, defaults: () => this._renderLookSettings(field, owner.id, tabAppearance.dataset.tab) });
+                    this._openSettingsDialog(title, game.i18n.localize(owner.name), container, { field, defaults: () => DiceConfig._renderLookSettings(field, owner.id, tabAppearance.dataset.tab) });
                 } else if (target.closest("[data-saveas]")) {
                     this._onSaveAs();
                 } else if (target.closest("[data-load]")) {
@@ -1456,7 +1456,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             });
         }
 
-        this._fillSettings(this.element);
+        DiceConfig._fillSettings(this.element);
         this.activateDialogListeners(this.element);
         this._resetUndo();
         if (options.parts.includes("tray")) this.trayTab.activate(this.element.querySelector('.tab[data-tab="tray"]'));
@@ -1684,12 +1684,12 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         const reset = dialog => {
             const holder = document.createElement("div");
             holder.innerHTML = defaults();
-            this._fillSettings(holder);
+            DiceConfig._fillSettings(holder);
             const fresh = holder.firstElementChild;
             settingsElement.replaceWith(fresh);
             settingsElement = fresh;
-            this._activateSettings(fresh);
-            this._refreshShownSettings(dialog.element);
+            DiceConfig._activateSettings(fresh);
+            DiceConfig._refreshShownSettings(dialog.element);
         };
         const tab = this.lastActiveAppearanceTab;
         const die = tab === "global" ? game.i18n.localize("DICESONICE.AllDice") : tab.toUpperCase();
@@ -1710,8 +1710,8 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                 this.systemSettingsDialogList.push(dialog);
                 this._settingsDialogs.set(container, { dialog, giveBack });
                 dialog.element.querySelector(".dsn-settings-dialog").append(settingsElement);
-                this._activateSettings(settingsElement);
-                this._refreshShownSettings(dialog.element);
+                DiceConfig._activateSettings(settingsElement);
+                DiceConfig._refreshShownSettings(dialog.element);
                 this.activateDialogListeners(dialog.element);
                 if (field) dialog.element.addEventListener("change", () => this._claimLookSettings(block, field, settingsElement));
             },
@@ -1757,7 +1757,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         });
     }
 
-    _refreshShownSettings(el) {
+    static _refreshShownSettings(el) {
         for (const line of el.querySelectorAll("[data-show-if]")) {
             line.hidden = !Object.entries(JSON.parse(line.dataset.showIf)).every(([id, wanted]) => {
                 const input = line.parentElement.querySelector(`[name$="[${id}]"]`);
@@ -1768,8 +1768,12 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     activateDialogListeners(el) {
+        DiceConfig._listenSettings(el, () => this._refreshInheritPreviews());
+    }
+
+    static _listenSettings(el, onColor = null) {
         el.addEventListener("change", (event) => {
-            this._refreshShownSettings(el);
+            DiceConfig._refreshShownSettings(el);
             const target = event.target;
             if (target.matches("input[type=range]:not([data-outlineWidth])") && target.nextElementSibling?.matches("span.range-value")) {
                 target.nextElementSibling.textContent = target.value;
@@ -1778,7 +1782,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             } else if (target.matches("input[type=color][data-edit]")) {
                 target.previousElementSibling.value = target.value;
                 target.classList.remove("dsn-inherit");
-                this._refreshInheritPreviews();
+                onColor?.();
             } else if (target.matches("[data-colorpicker]")) {
                 target.nextElementSibling.value = target.value;
             }
@@ -2061,7 +2065,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         const next = [...this.element.querySelectorAll(".tabAppearance")].find(block => this.navOrder[block.dataset.tab] >= this.navOrder[diceType]);
         const block = template.content.firstElementChild;
         this.element.querySelector("#dsn-appearance-content").insertBefore(block, next ?? null);
-        this._fillSettings(block);
+        DiceConfig._fillSettings(block);
         this.toggleCustomization(diceType);
         this.filterSystems(diceType);
         this._attachPickers(block);
@@ -2359,11 +2363,11 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
 
     _refreshLookSettings(block, field) {
         const select = block.querySelector(`[data-${field}]`);
-        const html = this._renderLookSettings(field, this._lookSettingsOwner(field, select.value, this._shownLook(block)), select.dataset.dicetype);
+        const html = DiceConfig._renderLookSettings(field, this._lookSettingsOwner(field, select.value, this._shownLook(block)), select.dataset.dicetype);
         const holder = block.querySelector(`[data-${DiceConfig.LOOK_SETTINGS[field].values}-hidden]`);
         this._takeBackSettings(holder);
         holder.innerHTML = html;
-        this._fillSettings(holder);
+        DiceConfig._fillSettings(holder);
         block.querySelector(`[data-${field}-options]`)?.classList.toggle("dsn-hidden", !html);
     }
 
@@ -2422,12 +2426,12 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             const colors = value == "custom" ? this._customColors[tab] : DiceColors.getCustomCopy(value);
             if (colors) for (const name of [...DiceConfig.COLOR_FIELDS, "outlineWidth"]) slot[name] = colors[name];
         } else if (DiceConfig.LOOK_SETTINGS[field]) {
-            holder.innerHTML = this._renderLookSettings(field, value, tab);
-            this._fillSettings(holder);
-            slot[DiceConfig.LOOK_SETTINGS[field].values] = this._readLookSettings(field, holder, value);
+            holder.innerHTML = DiceConfig._renderLookSettings(field, value, tab);
+            DiceConfig._fillSettings(holder);
+            slot[DiceConfig.LOOK_SETTINGS[field].values] = DiceConfig._readLookSettings(field, holder, value);
         } else if (field == "system") {
             holder.innerHTML = this._renderSystemSettings(value, tab, this.currentRole);
-            this._fillSettings(holder);
+            DiceConfig._fillSettings(holder);
             slot.systemSettings = this._readSystemSettings(holder, value);
         }
         return appearance;
@@ -3989,7 +3993,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                     const holder = block.querySelector("[data-materialSettings-hidden]");
                     const shown = this._settingsDialogs.get(holder)?.dialog.element ?? holder;
                     const id = shown.querySelector("[data-materialSettings]")?.getAttribute("data-materialSettings");
-                    add(role, block.dataset.tab, id, this._readLookSettings("material", shown, id));
+                    add(role, block.dataset.tab, id, DiceConfig._readLookSettings("material", shown, id));
                 }
                 continue;
             }
