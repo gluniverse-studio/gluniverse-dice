@@ -753,7 +753,6 @@
     "DICESONICE.editorNotPerValue": "Can't be customized per value. Clear your selection.",
     "DICESONICE.editorSetPerFace": "Set face by face",
     "DICESONICE.editorNeedsTexture": "Pick a texture first",
-    "DICESONICE.editorPictureOnly": "For a picture label",
     "DICESONICE.editorPickPicture": "Pick a picture",
     "DICESONICE.editorRemovePicture": "Remove the picture",
     "DICESONICE.editorFlipPicture": "Flip the picture",

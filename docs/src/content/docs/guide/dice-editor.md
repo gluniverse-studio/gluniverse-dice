@@ -33,6 +33,7 @@ A field with its own value on a face has a small dot next to its name. Hover the
 - **Die Name** - The name of the die in your library.
 - **Label** - The text of the selected faces. It can also be an [icon, an emoji](#icons-and-emoji) or a [picture](#pictures).
 - **Size** - The size of the numbers, or of the picture.
+- **Vertical Position** - Moves the numbers or the picture up or down. Useful with a font that isn't centered.
 - **Font** - Any font added via Foundry's Font Manager is available here.
 - **Ink** - The ink of the numbers, see [Inks](#inks).
 - **Label Color**, **Outline** and **Dice Color** - They have the same buttons as in the [Appearance tab](/foundryvtt-dice-so-nice/guide/appearance/#color-pickers).

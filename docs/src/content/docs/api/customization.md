@@ -65,6 +65,7 @@ The `data` parameter has the following attributes:
 - (Optional) **colorset** is the name of a colorset (either a custom one or from the DsN colorset list)
 - (Optional) **font** is the name of the font family. This can be a Webfont too. (ex: Arial, monospace, etc). This setting overwrites the colorset font setting
 - (Optional) **fontScale** is the scale of the font size (default: 1). This setting overwrite the colorset fontScale setting
+- (Optional) **fontOffset** is the vertical offset of the text labels. Useful if your font isn't vertically centered. `0.1` moves the labels down by 10% of their size, `-0.1` moves them up. Default: `0`. This setting overwrites the colorset fontOffset setting
 - (Optional) **outlineWidth** is the width of the label outline, as a multiple of the default width: `2` is twice as wide, `0` draws no outline. This setting overwrites the outline width of the colorset and of the player
 - (Optional) **labelInk** is the id of the [ink](/foundryvtt-dice-so-nice/api/inks/) of the labels. This setting overwrites the ink of the colorset and of the player
 - (Optional) **bumpMaps** is an array of bumpMap textures that should follow the exact same order as labels
@@ -328,6 +329,7 @@ export const DICE_SCALE = {
     d100: 0.75
 };
 ```
+- **fontOffset** (Optional) Vertical offset of the text labels, for all the dice types. Useful if your font isn't vertically centered. `0.1` moves the labels down by 10% of their size, `-0.1` moves them up. Default: `0`. It is ignored if the player selects another font
 - **visibility** Set to 'hidden' if you do not want this colorset to be visible in the players' theme list. Useful for internal colorsets.
 - **labelComposite** (Optional) Canvas composite mode applied when drawing label images. Default: `'source-over'` (no recoloring). Supported values: `'source-over'`, `'hueshift'`, `'tint'`, `'multiply'`. The driving color is the colorset's **foreground** (label color). Only affects image-based labels, not text labels.
 - **backgroundComposite** (Optional) Canvas composite mode applied when drawing per-face background images. Default: `'source-over'`. Same supported values as `labelComposite`. The driving color is the colorset's **background** (dice color).

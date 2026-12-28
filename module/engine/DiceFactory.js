@@ -906,6 +906,7 @@ export class DiceFactory {
 		preset.system = dice.system;
 		preset.font = dice.font;
 		preset.fontScale = dice.fontScale || null;
+		preset.fontOffset = dice.fontOffset ?? null;
 		preset.outlineWidth = dice.outlineWidth ?? null;
 		preset.labelInk = dice.labelInk ?? null;
 		preset.colorset = dice.colorset || null;
@@ -2045,6 +2046,16 @@ export class DiceFactory {
 		return diceobj.font || materialData.font;
 	}
 
+	//fontOffset is made for a specific font, so we ignore it if the die uses another one
+	static themeOffset(labelFont, font, appearance, colorsetData) {
+		return (labelFont === font ? appearance.fontOffset : null) ?? (labelFont === colorsetData.font ? colorsetData.fontOffset : null);
+	}
+
+	//the font size is in pt but the canvas is in pixels (1pt = 4/3px)
+	static offsetInPixels(offset, fontSize) {
+		return offset * fontSize * 4 / 3;
+	}
+
 	createTextMaterial(context, contextBump, contextEmissive, layout, face, diceobj, labels, font, materialData, contextLabel = DicePainter.NOTHING, contextMask = null) {
 		const index = face.label;
 		if (labels[index] === undefined) return null;
@@ -2236,6 +2247,7 @@ export class DiceFactory {
 					else
 						textlines.shift();
 				}
+				textstarty += DiceFactory.offsetInPixels(materialData.fontOffset, fontsize);
 
 				for(let i = 0, l = textlines.length; i < l; i++){
 					let textline = textlines[i].trim();
@@ -2336,6 +2348,7 @@ export class DiceFactory {
 					const [wShift, hShift] = corners[Math.min(i, corners.length - 1)];
 					let destX = hw*wShift+x;
 					let destY = (hh - h * cornerOffset)*hShift+y;
+					let textY = destY;
 
 					//d4 per-vertex override lookup: font, image options, glow gating.
 					//overrides are keyed by the value the vertex originally shows, so every
@@ -2357,6 +2370,7 @@ export class DiceFactory {
 						contextBump.font = vertexFontStr;
 						contextEmissive.font = vertexFontStr;
 						contextLabel.font = vertexFontStr;
+						textY += DiceFactory.offsetInPixels(vertexOv?.fontOffset ?? materialData.fontOffset, vertexFontSize);
 					}
 					//custom texture face
 					if(text[i].source instanceof HTMLImageElement){
@@ -2426,29 +2440,29 @@ export class DiceFactory {
 							context.strokeStyle = vertexOutlinecolor;
 
 							context.lineWidth = 5 * tileScale * vertexOutlineWidth;
-							context.strokeText(text[i], destX, destY);
+							context.strokeText(text[i], destX, textY);
 
 							contextBump.strokeStyle = "#555555";
 							contextBump.lineWidth = 5 * tileScale * vertexOutlineWidth;
-							contextBump.strokeText(text[i], destX, destY);
+							contextBump.strokeText(text[i], destX, textY);
 
 							if (vertexDrawEmissive) {
 								contextEmissive.strokeStyle = "#999999";
 								contextEmissive.lineWidth = 5 * tileScale * vertexOutlineWidth;
-								contextEmissive.strokeText(text[i], destX, destY);
+								contextEmissive.strokeText(text[i], destX, textY);
 							}
 						}
 
 						//draw label in top middle section
 						context.fillStyle = vertexForecolor;
-						context.fillText(text[i], destX, destY);
+						context.fillText(text[i], destX, textY);
 						contextBump.fillStyle = "#555555";
-						contextBump.fillText(text[i], destX, destY);
+						contextBump.fillText(text[i], destX, textY);
 						if (vertexDrawEmissive) {
 							contextEmissive.fillStyle = "#999999";
-							contextEmissive.fillText(text[i], destX, destY);
+							contextEmissive.fillText(text[i], destX, textY);
 						}
-						contextLabel.fillText(text[i], destX, destY);
+						contextLabel.fillText(text[i], destX, textY);
 						//var img    = canvas.toDataURL("image/png");
 						//document.write('<img src="'+img+'"/>');
 					}
@@ -2614,6 +2628,7 @@ export class DiceFactory {
 				const previousSystem = appearance.system;
 				const previousMaterial = appearance.material;
 				const previousInk = appearance.labelInk;
+				const previousFont = appearance.font;
 				foundry.utils.mergeObject(appearance, dicenotation.options.appearance,{applyOperators:true});
 				if(this.systems.has(dicenotation.options.appearance.system))
 					named = dicenotation.options.appearance.system;
@@ -2638,6 +2653,9 @@ export class DiceFactory {
 				}
 				if(appearance.labelInk !== previousInk && !dicenotation.options.appearance.labelInkSettings)
 					appearance.labelInkSettings = {};
+				const { font, fontOffset } = dicenotation.options.appearance;
+				if(font && font !== previousFont && fontOffset == null)
+					delete appearance.fontOffset;
 			}
 			if(dicenotation.options.ghost){
 				appearance.isGhost = true;
@@ -2663,6 +2681,8 @@ export class DiceFactory {
 		//the width goes with the outline color, also when the theme sets no width
 		if("outline" in colorsetData)
 			appearance.outlineWidth = colorsetData.outlineWidth;
+		if("font" in colorsetData)
+			appearance.fontOffset = colorsetData.fontOffset;
 		appearance.labelInk = DiceColors.themeInk(colorsetData) ?? appearance.labelInk;
 		foundry.utils.mergeObject(appearance, colorsetData,{applyOperators:true});
 		appearance.colorset = colorset;
@@ -2798,6 +2818,8 @@ export class DiceFactory {
 			materialData.fontScale = colorsetData.fontScale;
 		}
 
+		materialData.fontOffset = diceobj.fontOffset ?? DiceFactory.themeOffset(DiceFactory.labelFont(diceobj, materialData), materialData.font, appearance, colorsetData) ?? 0;
+
 		materialData.isGhost = appearance.isGhost?appearance.isGhost:false;
 		materialData.textureRelief = appearance.textureRelief !== false;
 		materialData.labelRelief = appearance.labelRelief !== false;
@@ -2829,7 +2851,10 @@ export class DiceFactory {
 				materialData.edge = base.edgeColor || "";
 				materialData.textureRelief = base.textureRelief !== false;
 				materialData.labelRelief = base.labelRelief !== false;
-				materialData.font = (base.font && base.font !== "auto") ? base.font : colorsetData.font;
+				const ownFont = base.font && base.font !== "auto";
+				materialData.font = ownFont ? base.font : colorsetData.font;
+				const startOffset = diceobj.fontOffset ?? (!ownFont && DiceFactory.labelFont(diceobj, materialData) === colorsetData.font ? colorsetData.fontOffset : null) ?? 0;
+				materialData.fontOffset = startOffset + (base.fontOffset ?? 0);
 				materialData.texture = DiceColors.getTexture(base.texture || "none");
 				if (base.textureComposite && materialData.texture.name) {
 					materialData.texture = Object.assign({}, materialData.texture, { composite: base.textureComposite });
@@ -2856,7 +2881,7 @@ export class DiceFactory {
 								override.labelImageScale = faceData.labelImageScale ?? base.fontScale ?? 100;
 								override.labelImageFlip = !!faceData.labelImageFlip;
 								override.labelImageTint = !!faceData.labelImageTint;
-								override.labelImagePosition = faceData.labelImagePosition ?? 50;
+								override.labelImagePosition = faceData.labelImagePosition ?? 50 + (base.fontOffset ?? 0) * 100;
 							}
 						}
 						if(faceData.backgroundTexture !== null && faceData.backgroundTexture !== undefined) {
@@ -2866,6 +2891,7 @@ export class DiceFactory {
 							}
 						}
 						if(faceData.fontScale !== null && faceData.fontScale !== undefined) override.fontScale = faceData.fontScale;
+						if(faceData.fontOffset !== null && faceData.fontOffset !== undefined) override.fontOffset = startOffset + faceData.fontOffset;
 						for(const field of ["textureRelief", "labelRelief"])
 							if(typeof faceData[field] == "boolean") override[field] = faceData[field];
 						if(Object.keys(override).length > 0) {
@@ -2922,7 +2948,7 @@ export class DiceFactory {
 		appearance.labelInkSettings = materialData.labelInkSettings;
 
 		materialData.mesh = this.resolveMesh(diceobj.shape, appearance)?.name;
-		materialData.cacheString = materialData.mesh+appearance.system+materialData.background+materialData.foreground+materialData.outline+materialData.texture.name+(materialData.texture.composite||'')+materialData.edge+materialData.material+materialData.font+materialData.isGhost+materialData.emissiveLabels+materialData.labelComposite+materialData.backgroundComposite+cacheExtra+(materialData.textureRelief ? "" : "flatTexture")+(materialData.labelRelief ? "" : "flatLabels")+((materialData.outlineWidth ?? 1) != 1 ? "|outline"+Number(materialData.outlineWidth) : "")+(materialData.labelInk != materialInk ? "|ink"+materialData.labelInk : "");
+		materialData.cacheString = materialData.mesh+appearance.system+materialData.background+materialData.foreground+materialData.outline+materialData.texture.name+(materialData.texture.composite||'')+materialData.edge+materialData.material+materialData.font+materialData.isGhost+materialData.emissiveLabels+materialData.labelComposite+materialData.backgroundComposite+cacheExtra+(materialData.textureRelief ? "" : "flatTexture")+(materialData.labelRelief ? "" : "flatLabels")+((materialData.outlineWidth ?? 1) != 1 ? "|outline"+Number(materialData.outlineWidth) : "")+(materialData.fontOffset ? "|offset"+materialData.fontOffset : "")+(materialData.labelInk != materialInk ? "|ink"+materialData.labelInk : "");
 		return materialData;
 	}
 

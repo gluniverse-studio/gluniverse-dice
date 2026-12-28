@@ -80,6 +80,7 @@ export class BoardDie {
 			material: drawn.material,
 			labelInk: drawn.labelInk,
 			font: drawn.font,
+			fontOffset: drawn.fontOffset,
 			materialSettings: { ...drawn.materialSettings },
 			labelInkSettings: { ...drawn.labelInkSettings }
 		});

@@ -50,6 +50,7 @@ export class DicePreset {
 		this.internalAdd = false;
 		this.atlas = null;
 		this.outlineWidth = null;
+		this.fontOffset = null;
 		this.labelInk = null;
 
 		//todo : check if this is useful

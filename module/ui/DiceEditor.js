@@ -69,7 +69,7 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
     static ROWS = {
         labelText: { face: "labelText" },
         size: { base: "fontScale", face: "fontScale" },
-        imagePosition: { face: "labelImagePosition" },
+        imagePosition: { base: "fontOffset", face: "fontOffset" },
         font: { base: "font", face: "font" },
         labelInk: { base: "labelInk", face: "labelInk" },
         labelColor: { base: "labelColor", face: "foreground" },
@@ -135,6 +135,7 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
                         material: base.material || "plastic",
                         materialSettings: base.materialSettings,
                         font: base.font || "auto",
+                        fontOffset: base.fontOffset,
                         labelInk: base.labelInk,
                         labelInkSettings: base.labelInkSettings,
                         textureRelief: base.textureRelief,
@@ -198,6 +199,13 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
             //a copy of a library die keeps the width it saved. The preset of its pack is still used instead when it is drawn
             const outlineWidth = fromLibrary ? resolved.outlineWidth : (diceobj?.outlineWidth ?? resolved.outlineWidth);
             if (outlineWidth !== null && outlineWidth !== undefined) this.libraryDie.baseAppearance.outlineWidth = outlineWidth;
+            let fontOffset = resolved.fontOffset;
+            if (!fromLibrary) {
+                //these offsets are added when the die is drawn, so we don't save them
+                const added = diceobj?.fontOffset != null || this.libraryDie.baseAppearance.font === "auto";
+                fontOffset = added ? null : DiceFactory.themeOffset(diceobj?.font || resolved.font, resolved.font, resolved, DiceColors.getColorSet(resolved.colorset));
+            }
+            if (fontOffset) this.libraryDie.baseAppearance.fontOffset = fontOffset;
 
             for (const field of Object.keys(DiceEditor.RELIEFS)) if (resolved[field] === false) this.libraryDie.baseAppearance[field] = false;
 
@@ -357,6 +365,7 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
         if (!this.selectedFaces.size) {
             const base = die.baseAppearance;
             if (name === "outlineWidth") base.outlineWidth = value / 100;
+            else if (name === "imagePosition") base.fontOffset = (value - 50) / 100;
             else if (name === "texture") Object.assign(base, { texture: value, textureComposite: DiceEditor._ownComposite(value) });
             else {
                 const look = DiceConfig.LOOK_SETTINGS[name];
@@ -374,7 +383,10 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
             //a face at the width or the size it follows keeps none of its own
             case "outlineWidth": return { outlineWidth: value === Math.round(this._dieOutlineWidth() * 100) ? null : value / 100 };
             case "size": return { [face.labelImage ? "labelImageScale" : "fontScale"]: value === (this.libraryDie.baseAppearance.fontScale ?? 100) ? null : value };
-            case "imagePosition": return { labelImagePosition: value };
+            case "imagePosition": {
+                const own = value === this._baseValue(name) ? null : value;
+                return face.labelImage ? { labelImagePosition: own } : { fontOffset: own === null ? null : (own - 50) / 100 };
+            }
             case "texture": return { backgroundTexture: value || null, backgroundTextureComposite: DiceEditor._ownComposite(value) };
             default: return { [DiceEditor.ROWS[name].face]: value || null };
         }
@@ -443,7 +455,7 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
         switch (name) {
             case "labelText": return "";
             case "size": return base.fontScale ?? 100;
-            case "imagePosition": return 50;
+            case "imagePosition": return DiceEditor._positionOf(base.fontOffset ?? 0);
             case "font": return base.font || "auto";
             case "labelInk": return this._baseInk();
             case "outlineWidth": return this._dieOutlineWidth();
@@ -454,8 +466,13 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
         }
     }
 
+    static _positionOf(offset) {
+        return Math.round(50 + offset * 100);
+    }
+
     _faceValue(name, face) {
         if (name === "labelInk") return this._shownInk(face) || null;
+        if (name === "imagePosition") return (face.labelImage ? face.labelImagePosition : face.fontOffset != null ? DiceEditor._positionOf(face.fontOffset) : null) ?? null;
         const value = face[name === "size" && face.labelImage ? "labelImageScale" : DiceEditor.ROWS[name].face];
         return value === undefined || value === "" ? null : value;
     }
@@ -661,8 +678,7 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
         const percent = control.name === "outlineWidth" ? Math.round(value * 100) : value;
         control.value = percent;
         control.classList.toggle("dsn-inherit", !!follows);
-        //Vertical Position has no value on All faces: a face without its own shows the default
-        const shown = mixed ? "DICESONICE.editorMixed" : follows && DiceEditor.ROWS[control.name].base ? "DICESONICE.Inherit" : null;
+        const shown = mixed ? "DICESONICE.editorMixed" : follows ? "DICESONICE.Inherit" : null;
         control.nextElementSibling.textContent = shown ? game.i18n.localize(shown) : `${percent}%`;
     }
 
@@ -716,11 +732,10 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
         const el = this.element;
         const reasons = {};
         if (!faces.length) {
-            reasons.labelText = reasons.imagePosition = "DICESONICE.editorSetPerFace";
+            reasons.labelText = "DICESONICE.editorSetPerFace";
         } else {
             const d4 = this._isD4();
             reasons.material = reasons.edgeColor = d4 ? "DICESONICE.editorNotPerValue" : "DICESONICE.editorNotPerFace";
-            if (!faces.every(face => face.labelImage)) reasons.imagePosition = "DICESONICE.editorPictureOnly";
             if (faces.every(face => face.labelImage && !face.labelImageTint)) reasons.labelColor = "DICESONICE.editorPictureOwnColors";
             //a value of a d4 is printed on three faces and has no surface of its own
             if (d4) for (const [name, row] of Object.entries(DiceEditor.ROWS)) if (row.surface) reasons[name] = "DICESONICE.editorNotPerValue";
@@ -795,6 +810,7 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
         switch (name) {
             case "labelText": return Object.fromEntries(["labelText", ...DiceEditor.PICTURE_FIELDS].map(field => [field, null]));
             case "size": return { [face.labelImage ? "labelImageScale" : "fontScale"]: null };
+            case "imagePosition": return { [face.labelImage ? "labelImagePosition" : "fontOffset"]: null };
             case "texture": return { backgroundTexture: null, backgroundTextureComposite: null, textureRelief: null };
             case "font": return { font: null, labelRelief: null };
             default: return { [DiceEditor.ROWS[name].face]: null };
