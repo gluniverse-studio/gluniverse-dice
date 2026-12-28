@@ -60,7 +60,8 @@ const config = {
         const compatibilityVerified = moduleJson.compatibility.verified;
         if(moduleJson.version !== packageJson.version) {
           moduleJson.version = packageJson.version;
-          moduleJson.download = `https://gitlab.com/riccisi/foundryvtt-dice-so-nice/-/jobs/artifacts/${packageJson.version}/raw/dist/dice-so-nice.zip?job=build`;
+          //package registry: gitlab does not count these downloads in its hourly limit per ip, artifacts are counted
+          moduleJson.download = `https://gitlab.com/api/v4/projects/18277492/packages/generic/dice-so-nice/${packageJson.version}/dice-so-nice.zip`;
 
           writeFileSync('./module/module.json', JSON.stringify(moduleJson, null, 4));
           console.log(`[Dice So Nice] Module version set to ${packageJson.version}`);

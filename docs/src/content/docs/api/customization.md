@@ -65,6 +65,7 @@ The `data` parameter has the following attributes:
 - (Optional) **colorset** is the name of a colorset (either a custom one or from the DsN colorset list)
 - (Optional) **font** is the name of the font family. This can be a Webfont too. (ex: Arial, monospace, etc). This setting overwrites the colorset font setting
 - (Optional) **fontScale** is the scale of the font size (default: 1). This setting overwrite the colorset fontScale setting
+- (Optional) **fontOffset** is the vertical offset of the text labels. Useful if your font isn't vertically centered. `0.1` moves the labels down by 10% of their size, `-0.1` moves them up. Default: `0`. This setting overwrites the colorset fontOffset setting
 - (Optional) **outlineWidth** is the width of the label outline, as a multiple of the default width: `2` is twice as wide, `0` draws no outline. This setting overwrites the outline width of the colorset and of the player
 - (Optional) **labelInk** is the id of the [ink](/foundryvtt-dice-so-nice/api/inks/) of the labels. This setting overwrites the ink of the colorset and of the player
 - (Optional) **bumpMaps** is an array of bumpMap textures that should follow the exact same order as labels
@@ -185,7 +186,7 @@ This only works with Foundry VTT v14+ which bundles Font Awesome 7 Pro. For olde
 The development of this feature was sponsored by [Metamorphic Digital](https://www.metamorphic-digital.com/). Thank you!
 :::
 
-By default, a DicePreset with a custom 3D model inherits the collision shape of its die type: a rhombic dodecahedron model would still tumble and land like the standard d12. `addDiceShape` registers a named collision shape, and a preset can reference it through the `shape` argument of `addDicePreset`. The die then rolls on its own collider, lands flush on its own faces, and reads results from them. A preset with a `modelFile` draws its model; a preset without one is drawn from the shape itself (see [Shapes without a 3D model](#shapes-without-a-3d-model)).
+By default, a DicePreset with a custom 3D model inherits the collision shape of its die type: a rhombic dodecahedron model would still tumble and land like the standard d12. `addDiceShape` registers a named collision shape, and a preset can reference it through the `shape` argument of `addDicePreset`. The die then rolls on its own collider, lands flush on its own faces, and reads results from them. If the preset has no `modelFile`, the die is drawn from the shape itself, see [Shapes without a 3D model](#shapes-without-a-3d-model).
 
 ```javascript
 /**
@@ -202,10 +203,9 @@ The `bundle` parameter has the following attributes:
 - **vertices** is an array of `[x, y, z]` vertex coordinates
 - **faces** is an array of faces, each an array of vertex indices wound **counter-clockwise seen from outside** (face normals must point outward)
 - (Optional) **skipLastFaceIndex** set to true if each face entry carries a trailing face id that should be ignored (usually false, exist because of DsN historic)
-- **faceValues** is the value shown by each face, in face order, read from the **top** face when the die lands. `0` marks a non-scoring face the die can never rest on; do not duplicate the other values
+- **faceValues** is the value shown by each face, in face order, read from the **top** face when the die lands. Use `0` for a face without a result. The die must not be able to land on it. Do not use the other values twice
 - **rotationCombinations** is the rotation table: for every pair of face values, the Euler angles `[x, y, z]` (in degrees) that rotate one face onto the other, keyed `"low,high"`. Every pair of distinct face values must be covered
 - (Optional) **mass**, **inertia**, **scaleModifier** override the physics values inherited from the die type
-- (Optional) **labelUp** is the `[x, y, z]` direction labels stand along on a preset without a 3D model, wherever it lies across the face (default: the Y axis)
 
 ```javascript
 dice3d.addDiceShape({
@@ -233,7 +233,11 @@ dice3d.addDicePreset({
 
 ### Shapes without a 3D model
 
-A preset that references a custom shape and has no `modelFile` is drawn from the shape itself: flat faces on the collider's vertices, the same size as the collider. Its numbered faces take the preset's `labels` and every appearance a standard die takes (colorset, texture, material, font, player colors...). Faces of value `0` stay blank in the edge color. A label is sized to its face, so on a face narrower than it is tall the label shrinks to fit across it.
+If you do not set a `modelFile`, the die is drawn from the custom shape itself, with flat faces. This is useful if you want a special shape that still uses the appearance selected by the player (colorset, texture, material, font...), like a standard die.
+
+The faces with a value of `0` have no label and use the edge color. All the labels of a die have the same size, based on its smallest face, so they will be small if your shape has a narrow face. The top of the labels points along the Y axis of your shape.
+
+If you don't want flat faces, you can add [your own mesh](#adding-a-custom-mesh) for this shape.
 
 ```javascript
 dice3d.addDiceShape({
@@ -242,8 +246,7 @@ dice3d.addDiceShape({
     vertices: [/* ... */],
     faces: [/* ... */],
     faceValues: [1, 2, 3, 4, 8, 7, 6, 5, 0, 0 /* the caps */],
-    rotationCombinations: { /* ... */ },
-    labelUp: [0, 1, 0]
+    rotationCombinations: { /* ... */ }
 });
 
 dice3d.addDicePreset({
@@ -254,6 +257,66 @@ dice3d.addDicePreset({
 ```
 
 See also [models with a non-standard physical shape](/foundryvtt-dice-so-nice/api/3d-models/#models-with-a-non-standard-physical-shape).
+
+## Adding a custom mesh
+
+A mesh is used to draw a dice shape. With your own mesh, you can change the edges and the corners of a die and still let your users choose its appearance. The physics of the die are not changed. A shape can have several meshes.
+
+`addDiceMesh` adds a mesh to a shape of Dice So Nice or to a [custom physics shape](#adding-a-custom-physics-shape). You need to provide the geometry and the UVs, and also the layout if you want edge blending. We use a Blender script to create ours.
+
+```javascript
+dice3d.addDiceMesh({
+    name: "mymodule.sharp",
+    shape: "d20",
+    position: [/* x, y, z per vertex */],
+    normal: [/* x, y, z per vertex */],
+    uv: [/* u, v per vertex */],
+    index: [/* 3 vertices per triangle */],
+    layout: {
+        width: 1024,
+        height: 1024,
+        smooth: true,
+        labelFactor: 0.9,
+        faces: [
+            {
+                value: 1,
+                frame: [0, 0, 256, 256],
+                island: [x, y, /* ... */],
+                flat: [x, y, /* ... */],
+                seams: [{ face: 4, here: [x, y, /* ... */], there: [x, y, /* ... */] }]
+            },
+            // ... one per face
+        ]
+    }
+});
+
+pack.setMesh("mymodule.sharp");
+```
+
+- **name** is the name to use with [`setMesh`](/foundryvtt-dice-so-nice/api/dice-systems/#the-mesh-of-your-dice). Prefix it with your module or system id. If you have a mesh for multiple shapes, call `addDiceMesh` for each shape with the same name
+- **shape** is the shape drawn by this mesh (`d4`, `d6`, `d20`...), or the name of your custom physics shape
+- **position** and **normal** use the same units and axes as the `vertices` of the shape
+- **uv** goes from 0 to 1. `0, 0` is the top left of the texture
+- **index** is **counter-clockwise seen from outside**
+- (Optional) **layout** is where each face is on the texture. If you omit it, there is no edge blending and the texture is a grid of 256x256 tiles. The first tile is the edge color, the second one is empty (d2 and d10 don't have this one), then there is one tile for each value. Each line has `ceil(sqrt(tiles))` tiles and the size of the texture is the next power of two. Ex: a d20 has 22 tiles, 5 on each line, and a texture of 2048x2048
+
+All the numbers of the layout are in pixels, from the top left of the texture. An outline is a flat list of points: `[x, y, x, y...]`.
+
+- **width** and **height** are the size of the texture. Use multiples of 8
+- (Optional) **smooth** set to true for rounded edges: the edge color fades into the face. By default, it stops at the flat part of the face
+- (Optional) **labelFactor** is the size of the labels. Default: `1`
+- **faces** is the list of faces:
+  - **value** is the value of the face in the `faceValues` of the shape. Omit it for a face without a result
+  - **frame** is the `[x, y, width, height]` of the square where the label and the background of the face are drawn, with the top of the label at the top. It can be bigger than the face
+  - **island** is the outline of the face, including its rounded or beveled edges
+  - (Optional) **flat** is the outline of the flat part of the face. The rest of the island uses the edge color. Default: the whole island
+  - (Optional) **seams** is used to blend the texture with the faces next to this one. **face** is the index of the other face in `faces`, **here** is the edge they share, on this island, and **there** is the same edge on the other island. Both need the same points in the same order
+
+Keep at least 16 pixels between two islands horizontally and 32 pixels vertically. If you don't, the color of a face can be visible on the edges of another one.
+
+Our own `chamfered` and `rounded` meshes use the same format. See [chamfered.js](https://gitlab.com/riccisi/foundryvtt-dice-so-nice/-/blob/master/module/engine/meshes/chamfered.js) and [rounded.js](https://gitlab.com/riccisi/foundryvtt-dice-so-nice/-/blob/master/module/engine/meshes/rounded.js). In these files, the arrays are encoded in base64 and `uv` goes from 0 to 65535.
+
+If your mesh is for one of our shapes, you should start from `chamfered.js` to have the correct size, axes and face values. Keep the direction of the labels too, especially on a d4 where it changes which number is in each corner.
 
 ## Adding a custom texture
 A background texture is displayed on every face of a die on top of the dice color.
@@ -326,6 +389,7 @@ export const DICE_SCALE = {
     d100: 0.75
 };
 ```
+- **fontOffset** (Optional) Vertical offset of the text labels, for all the dice types. Useful if your font isn't vertically centered. `0.1` moves the labels down by 10% of their size, `-0.1` moves them up. Default: `0`. It is ignored if the player selects another font
 - **visibility** Set to 'hidden' if you do not want this colorset to be visible in the players' theme list. Useful for internal colorsets.
 - **labelComposite** (Optional) Canvas composite mode applied when drawing label images. Default: `'source-over'` (no recoloring). Supported values: `'source-over'`, `'hueshift'`, `'tint'`, `'multiply'`. The driving color is the colorset's **foreground** (label color). Only affects image-based labels, not text labels.
 - **backgroundComposite** (Optional) Canvas composite mode applied when drawing per-face background images. Default: `'source-over'`. Same supported values as `labelComposite`. The driving color is the colorset's **background** (dice color).
@@ -502,7 +566,7 @@ The `options` parameter has the following attributes:
 Pictures are kept for the session, so asking again for the same picture is instant. Each new picture builds the material of its look and frees it once drawn, so a grid of many different looks builds a material for every picture.
 
 ## Showing a live die
-To let the player look at a die from every side, for example in the editor of your themes, show it live in an element of your window. The player turns it by dragging it, it keeps turning a moment when let go, and it turns slowly on its own until it is dragged.
+You can show a die that the player can turn by dragging it, for example if your module has its own theme editor. The die turns slowly on its own until the player drags it.
 
 ```js
 /**
@@ -518,12 +582,12 @@ await preview?.update('d12', { global: { colorset: 'ice' } });
 preview?.dispose();
 ```
 
-The die is drawn at the size of the element, so give it a width and a height. The `appearance` parameter is the one of `renderDieImage`.
+The die is drawn at the size of the element, so the element needs a width and a height. The `appearance` parameter is the same as for `renderDieImage`.
 
-`update(dieType, appearance)` shows another die or another look, and keeps how the die is turned. Call `dispose()` when your window closes: it frees what the die uses.
+`update(dieType, appearance)` changes the die or its look. The die keeps the rotation the player gave it. Call `dispose()` when your window is closed, to free the memory used by the die.
 
 The `options` parameter has the following attributes:
-- (Optional) **idleSpin**: the die turns slowly on its own until it is dragged. Default: `true`. It never does when the player asks for reduced motion
+- (Optional) **idleSpin** set to false if you do not want the die to turn on its own. Default: `true`. Always disabled for players who use the reduced motion setting of their system
 
 ## Dice roles
 See [Dice Roles](/foundryvtt-dice-so-nice/api/roles/).

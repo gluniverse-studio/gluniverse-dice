@@ -130,7 +130,6 @@ export class DiePictures {
 		return factory.getAppearanceForDice(DsnSettings.APPEARANCE(game.user), dieType, DsnSettings._roleNotation("picture"), roleContext);
 	}
 
-	//the preview keeps working when the board is rebuilt: the new board has the same dice factory
 	async preview(container, dieType, look, { idleSpin = true } = {}) {
 		await this.startup;
 		if (!this.box?.ready) return null;
@@ -537,14 +536,27 @@ export class DiePictures {
 		this._programs.clear();
 	}
 
-	_turn(holder, dicemesh, factory, dieType, appearance, value) {
+	//a die of the player lying on the table with its highest number up, turned by yaw in degrees
+	async lyingDie(factory, textureCache, dieType, yaw) {
+		const appearance = factory.getAppearanceForDice(DsnSettings.APPEARANCE(game.user), dieType);
+		if (appearance.libraryDieId) await this._preloadLibraryDie(appearance);
+		const dicemesh = await factory.create(textureCache, dieType, appearance, DiceLibrary.getLibraryForUser(game.user));
+		dicemesh.mixer?.update(0);
+		const holder = new Group();
+		holder.scale.setScalar(dicemesh.userData.modelScale ?? 1);
+		holder.add(dicemesh);
+		this._turn(holder, dicemesh, factory, dieType, appearance, Math.max(...factory.get(dieType).values), { yaw });
+		return holder;
+	}
+
+	_turn(holder, dicemesh, factory, dieType, appearance, value, view = null) {
 		const diceobj = factory.resolvePreset(dieType, appearance);
 		const faceValue = DiePictures._shapeValue(factory.get(dieType), diceobj.shape, value);
 		const faces = DiceShapeLibrary.faceNormals(diceobj.shape);
 		const normal = faces?.find(face => face.value === faceValue)?.normal;
-		const view = DiePictures.VIEWS[!normal && diceobj.modelFile ? "model" : diceobj.shape] ?? DiePictures.VIEWS.default;
+		view ??= DiePictures.VIEWS[!normal && diceobj.modelFile ? "model" : diceobj.shape] ?? DiePictures.VIEWS.default;
 		const standard = diceobj.modelFile ? this._standardGeometry(factory, diceobj.shape) : null;
-		const legacy = diceobj.modelFile ? null : this._legacySphere(factory, dicemesh, diceobj.shape, appearance);
+		const legacy = diceobj.modelFile ? null : this._legacySphere(factory, dicemesh, diceobj, appearance);
 		if (!normal) return { view, standard, legacy };
 		const isD4 = diceobj.shape == "d4";
 		holder.quaternion.setFromUnitVectors(normal, new Vector3(0, isD4 ? -1 : 1, 0));
@@ -576,13 +588,13 @@ export class DiePictures {
 	}
 
 	//a die on another mesh is framed like the legacy die of its shape, so that all the pictures of a shape have the same size
-	_legacySphere(factory, dicemesh, shape, appearance) {
+	_legacySphere(factory, dicemesh, { shape, scale: typeScale, scaleModifier }, appearance) {
 		const mesh = factory.resolveMesh(shape, appearance);
 		const legacy = this._standardGeometry(factory, shape);
 		if (!legacy || mesh === DiceMeshLibrary.get(shape, "legacy")) return null;
 		const key = `${shape}|${mesh.name}`;
 		if (!this._shapes.has(key)) {
-			const own = factory.loadGeometry(shape, 100, mesh);
+			const own = factory.loadGeometry(shape, 100, mesh, typeScale / scaleModifier);
 			own.computeBoundingSphere();
 			this._shapes.set(key, own);
 		}

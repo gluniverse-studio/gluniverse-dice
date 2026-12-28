@@ -1,4 +1,5 @@
 import { DiceFactory } from './engine/DiceFactory.js';
+import { DiceMeshLibrary } from './engine/DiceMeshLibrary.js';
 import { DsnSettings } from './settings/DsnSettings.js';
 import { DiceBox } from './rendering/DiceBox.js';
 import { DiceColors, TEXTURELIST, COLORSETS } from './engine/DiceColors.js';
@@ -75,8 +76,7 @@ export class Dice3D {
      * Register a custom physics shape under a name. Presets can then reference it
      * through the `shape` argument of `addDicePreset`, so the die tumbles, lands, and
      * reads on its own collision geometry instead of the standard shape of its die type.
-     * A preset with a 3D model draws its model; a preset without one is drawn from the
-     * shape itself, with flat faces that take labels and every appearance like a standard die.
+     * If the preset has no modelFile, the die is drawn from the shape itself.
      *
      * @param {Object} bundle - the shape bundle
      * @param {String} bundle.name - unique shape name (prefix with your module id, e.g. "mymodule.rhombic_d12")
@@ -84,16 +84,32 @@ export class Dice3D {
      * @param {Array<Array<Number>>} bundle.vertices - [x, y, z] per vertex, as-authored coordinates
      * @param {Array<Array<Number>>} bundle.faces - vertex indices per face, counter-clockwise from outside
      * @param {Boolean} [bundle.skipLastFaceIndex] - true if each face entry carries a trailing face id to ignore
-     * @param {Array<Number>} bundle.faceValues - value shown by each face (top read), no 0
+     * @param {Array<Number>} bundle.faceValues - value shown by each face (top read), 0 for a face without a result
      * @param {Object} bundle.rotationCombinations - Euler degrees [x, y, z] keyed "low,high" for every pair of face values
      * @param {Number} [bundle.mass] - overrides the mass inherited from the die type
      * @param {Number} [bundle.inertia] - overrides the inertia inherited from the die type
      * @param {Number} [bundle.scaleModifier] - overrides the default scale modifier of presets using this shape
-     * @param {Array<Number>} [bundle.labelUp] - [x, y, z] direction the labels stand along on a preset without a model, where it lies across the face (default: Y)
      * @returns {Boolean} true if the shape was registered, false if the bundle was rejected (see console)
      */
     addDiceShape(bundle) {
         return this.DiceFactory.addDiceShape(bundle);
+    }
+
+    /**
+     * Register a mesh. It is used to draw the dice of a shape instead of the standard one, for each DiceSystem
+     * that selects it with setMesh(name). A shape can have several meshes.
+     *
+     * @param {Object} mesh
+     * @param {String} mesh.name - name of the mesh (prefix with your module id, e.g. "mymodule.sharp"). Use the same name for each shape
+     * @param {String} mesh.shape - a shape of Dice So Nice ("d6", "d20"...) or a name registered with addDiceShape
+     * @param {Array<Number>|Float32Array} mesh.position - x, y, z of each vertex, in the units of the vertices of the shape
+     * @param {Array<Number>|Float32Array} mesh.normal - x, y, z of each vertex normal
+     * @param {Array<Number>|Float32Array} mesh.uv - u, v of each vertex, from 0 to 1, with 0, 0 at the top left of the texture
+     * @param {Array<Number>|Uint16Array} mesh.index - three vertices for each triangle, counter-clockwise from outside
+     * @param {Object} [mesh.layout] - where each face is on the texture, see the documentation. Default: the same grid as the legacy meshes
+     */
+    addDiceMesh(mesh) {
+        DiceMeshLibrary.addMesh(mesh);
     }
 
     /**
@@ -759,8 +775,6 @@ export class Dice3D {
     }
 
     _diceSizeReference() {
-        const { rect } = this.rollArea;
-        if (rect && DsnSettings.CONFIG().diceSizeFollowsRollArea) return { width: rect.width, height: rect.height, area: true };
         return this._canvasWindow() === window ? null : { width: window.innerWidth, height: window.innerHeight - 1 };
     }
 
@@ -807,7 +821,6 @@ export class Dice3D {
         this.box.updateBoundaries(this._computeDimensions());
     }
 
-    //the dice size follows the settings, so a move of the window changes it once, when the place is saved
     _applyRollArea() {
         const tray = this._trayPreview ?? DsnSettings.TRAY();
         let area = DsnSettings.ROLL_AREA(this.tray.livePlace, tray);
@@ -827,8 +840,8 @@ export class Dice3D {
 
     //dice already made keep their size, a new size needs a new box
     _followDiceSize() {
-        const changed = () => !foundry.utils.equals(this._diceSizeReference(), this.box.config.dimensions.sizeReference);
-        if (changed()) this._rebuildBox(changed);
+        const changed = () => DsnSettings.CONFIG().diceSize !== this.box.config.diceSize || !foundry.utils.equals(this._diceSizeReference(), this.box.config.dimensions.sizeReference);
+        if (changed()) this._rebuildBox(changed).then(() => this.tray.fitDice());
     }
 
     _moveRollArea(rect) {
@@ -1135,6 +1148,7 @@ export class Dice3D {
             this.rollAreaTray.layout();
             this.box.requestDraw();
         });
+        this._followDiceSize();
     }
 
     /**
@@ -1297,13 +1311,13 @@ export class Dice3D {
     }
 
     /**
-     * Show a live die in an element of your own window, as the dice of this player look on the board: the player turns it by dragging it, and it turns slowly on its own until then
-     * @param {HTMLElement} container - the element the die is drawn in, at its size. Give it a width and a height
+     * Show a live die in an element of your own window, as the dice of this player look on the board. The player can turn it by dragging it
+     * @param {HTMLElement} container - the element the die is drawn in. It needs a width and a height
      * @param {String} dieType - a die type, ex: "d20"
      * @param {Object} [appearance] - same as renderDieImage: `{ global?: {...}, d20?: {...} }`. The fields you omit come from the global look of the player
      * @param {Object} [options]
-     * @param {Boolean} [options.idleSpin] - the die turns slowly on its own until it is dragged (default: true). Never with reduced motion
-     * @returns {Promise<{update: Function, dispose: Function}|null>} `update(dieType, appearance)` shows another die or look, keeping how it is turned. `dispose()` frees it once your window closes. null when the 3D dice are hidden on this client
+     * @param {Boolean} [options.idleSpin] - the die turns slowly on its own until the player drags it (default: true). Always disabled with reduced motion
+     * @returns {Promise<{update: Function, dispose: Function}|null>} `update(dieType, appearance)` changes the die or its look. `dispose()` has to be called when your window is closed. null when the 3D dice are hidden on this client
      */
     createDiePreview(container, dieType = "d20", appearance = {}, options = {}) {
         return this.pictures.preview(container, dieType, appearance, options);

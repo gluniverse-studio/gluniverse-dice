@@ -131,6 +131,10 @@
     line-height: 1;
 }
 
+.dice-roles-config .dice-roles-unused {
+    visibility: hidden;
+}
+
 .dice-roles-config .dice-roles-config-actions {
     display: flex;
     justify-content: flex-start;

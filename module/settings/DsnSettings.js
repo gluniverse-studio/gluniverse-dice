@@ -1,5 +1,6 @@
 import { Utils } from '../Utils.js';
 import { DiceLibrary } from '../engine/DiceLibrary.js';
+import { CustomDiceTerms } from '../engine/CustomDiceTerms.js';
 import { DiceSFXManager } from '../sfx/DiceSFXManager.js';
 import { SFXPacks } from '../sfx/SFXPacks.js';
 import { RollArea } from '../engine/RollArea.js';
@@ -19,8 +20,6 @@ export class DsnSettings {
             hideAfterRoll: true,
             timeBeforeHide: 2000,
             hideFX: 'fadeOut',
-            autoscale: true,
-            scale: 75,
             speed: 1,
             imageQuality: "auto",
             shadowQuality: quality.shadowQuality,
@@ -43,16 +42,16 @@ export class DsnSettings {
             trayAppearanceFrom: "table",
             trayAppearance: { ...RollArea.DEFAULT_APPEARANCE },
             trayShow: "always",
-            diceSizeFollowsRollArea: null,
+            diceSize: null,
             persistentDiceSpawnLocation: "center",
             interactiveThrowsUser: "default",
             interactiveThrowsAutoSpawn: false
         };
     }
 
-    //world setting tableTray: the table tray switch, how it shows ("always" or "rolling"), and what the players who follow the table get: the appearance, the dice size switch, the dice sound
+    //world setting tableTray: the table tray switch, how it shows ("always" or "rolling"), and what the players who follow the table get: the appearance, the dice size in percent, the dice sound
     static get DEFAULT_TABLE_TRAY() {
-        return { enabled: false, show: "always", appearance: { ...RollArea.DEFAULT_APPEARANCE }, diceSizeFollowsRollArea: false, soundsSurface: "auto" };
+        return { enabled: false, show: "always", appearance: { ...RollArea.DEFAULT_APPEARANCE }, diceSize: 100, soundsSurface: "auto" };
     }
 
     //client setting trayWindow: state is "follow" until the player opens or closes the tray on this device, position is the tray window in css pixels { left, top, width, height }
@@ -62,10 +61,10 @@ export class DsnSettings {
 
     static QUALITY_KEYS = ["bumpMapping", "shadowQuality", "glow", "antialiasing", "useHighDPI", "advancedGlass"];
 
-    static TRAY_KEYS = ["trayAppearanceFrom", "trayAppearance", "trayShow", "diceSizeFollowsRollArea"];
+    static TRAY_KEYS = ["trayAppearanceFrom", "trayAppearance", "trayShow"];
 
     //options a player leaves to the table's tray while they are null
-    static TABLE_OPTIONS = ["diceSizeFollowsRollArea", "soundsSurface"];
+    static TABLE_OPTIONS = ["diceSize", "soundsSurface"];
 
     static BOARD_KEYS = [...new Set([...DsnSettings.TRAY_KEYS, ...DsnSettings.TABLE_OPTIONS])];
 
@@ -231,8 +230,7 @@ export class DsnSettings {
 
     //what a player without a saved setup gets, shown by the settings reset
     static ALL_DEFAULT_OPTIONS(user = game.user) {
-        let options = foundry.utils.mergeObject(DsnSettings.DEFAULT_OPTIONS, { appearance: DsnSettings.DEFAULT_APPEARANCE(user) }, { applyOperators: true });
-        foundry.utils.mergeObject(options.appearance, DsnSettings.PACKAGE_APPEARANCE(user), { applyOperators: true });
+        let options = foundry.utils.mergeObject(DsnSettings.DEFAULT_OPTIONS, { appearance: DsnSettings.START_APPEARANCE(user) }, { applyOperators: true });
         options.specialEffects = DsnSettings.DEFAULT_SFX();
         return DsnSettings._resolveAutoQuality(options, {});
     }
@@ -254,6 +252,39 @@ export class DsnSettings {
         const defaults = game.dice3d?.DiceFactory?.getRole("basic")?.defaults;
         if (!defaults || foundry.utils.isEmpty(defaults)) return {};
         return Utils.sanitizeAppearance(foundry.utils.duplicate(defaults), user);
+    }
+
+    static WORLD_APPEARANCE() {
+        return Utils.sanitizeAppearance(foundry.utils.deepClone(game.settings.get("dice-so-nice", "roleScopes")?.basic ?? {}));
+    }
+
+    static START_APPEARANCE(user = game.user, world = DsnSettings.WORLD_APPEARANCE()) {
+        const appearance = foundry.utils.mergeObject(DsnSettings.DEFAULT_APPEARANCE(user), DsnSettings.PACKAGE_APPEARANCE(user), { applyOperators: true });
+        const { global = {}, ...dice } = world;
+        for (const slot of Object.values(appearance)) Object.assign(slot, foundry.utils.deepClone(global));
+        for (const [dieType, fields] of Object.entries(dice)) {
+            const slot = appearance[dieType] = { ...appearance[dieType], ...foundry.utils.deepClone(fields) };
+            //getAppearanceForDice doesn't fall back to the global outline and edge for a die with custom colors
+            for (const field of ["outlineColor", "edgeColor"]) slot[field] ??= appearance.global[field];
+        }
+        return appearance;
+    }
+
+    //we don't read getRole("basic") here because a package can register it as not customizable, and only the GM can lock
+    static isLookLocked(user = game.user) {
+        return !user.isGM && game.settings.get("dice-so-nice", "roles")?.basic?.customizable === false;
+    }
+
+    static canCustomizeDice() {
+        return !DsnSettings.isLookLocked() || DsnSettings.customizableRoles().length > 0;
+    }
+
+    static customizableRoles() {
+        return game.dice3d.DiceFactory.getRoles({ customizable: true }).filter(role => role.id !== "basic");
+    }
+
+    static PROFILE_APPEARANCE(user = game.user) {
+        return DsnSettings.SAVED(user).appearance ? user.getFlag("dice-so-nice", "appearance") : DsnSettings.APPEARANCE(user);
     }
 
     static DEFAULT_SFX() {
@@ -309,21 +340,16 @@ export class DsnSettings {
         return DsnSettings.TRAY_WINDOW().position ?? TrayFrame.defaultPosition();
     }
 
-    static APPEARANCE(user = game.user, actor = null) {
-        let userAppearance = user.getFlag("dice-so-nice", "appearance") ? foundry.utils.duplicate(user.getFlag("dice-so-nice", "appearance")) : {};
-        let appearance = DsnSettings.DEFAULT_APPEARANCE(user);
-        //a player who never saved their look starts from the package defaults
-        if (!DsnSettings.SAVED(user).appearance)
-            appearance = foundry.utils.mergeObject(appearance, DsnSettings.PACKAGE_APPEARANCE(user), { applyOperators: true });
+    static APPEARANCE(user = game.user, actor = null, world = DsnSettings.WORLD_APPEARANCE()) {
+        const actorAppearance = foundry.utils.deepClone(actor?.getFlag("dice-so-nice", "appearance") ?? {});
+        //or the d20 of the GM would replace the one of a character with its own look
+        if (actorAppearance.global) world = { global: world.global };
+        const locked = DsnSettings.isLookLocked(user);
+        const userAppearance = locked ? CustomDiceTerms.defaultAppearances() : foundry.utils.deepClone(user.getFlag("dice-so-nice", "appearance") ?? {});
+        let appearance = DsnSettings.SAVED(user).appearance && !locked ? DsnSettings.DEFAULT_APPEARANCE(user) : DsnSettings.START_APPEARANCE(user, world);
         appearance = foundry.utils.mergeObject(appearance, userAppearance, { applyOperators: true });
         delete appearance.dimensions;
-        if (actor) {
-            let actorAppearance = actor.getFlag("dice-so-nice", "appearance");
-            if (actorAppearance) {
-                actorAppearance = foundry.utils.duplicate(actorAppearance);
-                appearance = foundry.utils.mergeObject(appearance, actorAppearance, { applyOperators: true });
-            }
-        }
+        appearance = foundry.utils.mergeObject(appearance, actorAppearance, { applyOperators: true });
         return Utils.sanitizeAppearance(appearance, user);
     }
 

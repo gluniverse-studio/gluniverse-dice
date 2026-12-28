@@ -28,10 +28,8 @@ Some modules put objects on the tabletop, like a mascot or a dice tower. Dice bo
 
 The surface your dice sound on, **Board collision sounds**, is in the [Dice Board](/foundryvtt-dice-so-nice/guide/dice-board/#dice-sound) tab.
 
-## Scale and Speed
+## Speed
 
-- **Auto Scale** - Automatically scales dice size based on your display dimensions.
-- **Manual Scale** - Set a custom dice size (only when Auto Scale is off).
 - **Animation Speed** - How fast the dice roll and settle (Normal, 2x, 3x). The GM can set one speed for everyone instead.
 
 ## Display
@@ -79,6 +77,10 @@ Each row of the table is a role and shows:
 - **Dice Pack** and **Theme** - quick pick of the world-wide look of the role. *Inherit* leaves the field to the registering package defaults, then to each player's basic dice.
 - **Appearance...** - opens the full dice settings editor targeted at the world appearance of this role.
 - **Reset to default** clears the world appearance of the role, **Delete** removes a custom role (registered and built-in roles are greyed out instead and can be restored).
+
+The **Basic** row is the look of regular dice. It is used for the players who never customized their dice. If you keep the theme on *Inherit*, each player keeps their own color. Players who saved their settings before version 7.1 keep the dice they had.
+
+To give the same dice to every player, open the gear icon of the **Basic** row and uncheck **Players may customize this role**. This applies to every player, even the ones who customized their dice, but not to GMs. A character that already has its own dice keeps them, and only you can change the dice of characters. While the box is unchecked, **Dice of** doesn't list the players. If you check it again, the players get their own dice back.
 
 **Add role** and the gear icon of a row open the role settings: the two player permissions, plus the label, id and type ids of a custom role (the id is derived from the label when left empty). Save the table before opening *Appearance...* on a new role.
 

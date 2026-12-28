@@ -26,6 +26,7 @@
                 <div class="form-fields">
                     <textarea name="labelText" rows="2"></textarea>
                     <span class="dice-editor-picture" data-picture hidden><img alt="" /><span data-picture-name></span></span>
+                    <button type="button" class="icon fa-solid fa-fill-drip" data-action="tintPicture" aria-pressed="false" data-tooltip="{{localize 'DICESONICE.editorTintPicture'}}" aria-label="{{localize 'DICESONICE.editorTintPicture'}}" hidden></button>
                     <button type="button" class="icon fa-solid fa-arrows-up-down" data-action="flipPicture" aria-pressed="false" data-tooltip="{{localize 'DICESONICE.editorFlipPicture'}}" aria-label="{{localize 'DICESONICE.editorFlipPicture'}}" hidden></button>
                     <button type="button" class="icon fa-solid fa-xmark" data-action="removePicture" data-tooltip="{{localize 'DICESONICE.editorRemovePicture'}}" aria-label="{{localize 'DICESONICE.editorRemovePicture'}}" hidden></button>
                     <select data-glyphs></select>
@@ -65,6 +66,7 @@
                     <select name="labelInk">
                         {{selectOptions labelInkList}}
                     </select>
+                    <button type="button" class="icon fa-solid fa-gear" data-action="lookSettings" data-look-field="labelInk" data-tooltip="{{localize 'DICESONICE.Options'}}" aria-label="{{localize 'DICESONICE.Options'}}" hidden></button>
                 </div>
             </div>
 
@@ -125,6 +127,7 @@
                     <select name="material">
                         {{selectOptions materialList}}
                     </select>
+                    <button type="button" class="icon fa-solid fa-gear" data-action="lookSettings" data-look-field="material" data-tooltip="{{localize 'DICESONICE.Options'}}" aria-label="{{localize 'DICESONICE.Options'}}" hidden></button>
                 </div>
             </div>
 

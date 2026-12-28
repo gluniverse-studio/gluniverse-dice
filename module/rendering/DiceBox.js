@@ -202,8 +202,7 @@ export class DiceBox {
 			this.diceScene = new DiceScene(this.container, this.dicefactory, {
 				rendererCacheKey: this.config.boxType,
 				dimensions: this.config.dimensions,
-				scale: this.config.scale,
-				autoscale: this.config.autoscale
+				diceSize: this.config.diceSize
 			});
 			await this.diceScene.initialize();
 			this.outlines = new DiceOutlines(this.diceScene);
@@ -334,12 +333,6 @@ export class DiceBox {
 			volume: config.soundsVolume,
 			soundsSurface: config.soundsSurface
 		});
-
-		this.diceScene.updateScale(config.scale, config.autoscale);
-		if (this.config.boxType == "board") {
-			this.dicefactory.setScale(this.display.scale);
-		}
-		this.tabletopObjects?.layout();
 
 		this.dicefactory.setQualitySettings(config);
 
@@ -536,16 +529,6 @@ export class DiceBox {
 		scene.areaOutline = RollArea.outline(shape, walls);
 		this.physicsWorker.exec('setWallSegments', shape ? { segments: RollArea.wallSegments(shape, walls), outline: scene._areaOutline() } : {});
 	}
-
-	updateScale(scale = 100, autoscale = false) {
-		this.diceScene.updateScale(scale, autoscale);
-		if (this.config.boxType == "board") {
-			this.dicefactory.setScale(this.display.scale);
-		}
-		this.tabletopObjects?.layout();
-		this.requestDraw();
-	}
-
 
 	//spawn a persistent die on the tabletop
 	async spawnPersistentDie(type, appearance, position = null, diceLibrary = null, opts = {}) {

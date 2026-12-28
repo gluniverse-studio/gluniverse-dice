@@ -37,7 +37,7 @@ export class RollAreaTray {
         trayDiceOpacity: { value: new Float32Array(RollAreaTray.MAX_DICE) },
         trayDiceCount: { value: 0 }
     };
-    //the tray of the settings preview has no dice
+    //the shaders of the settings preview get no dice
     static NO_DICE = {
         trayDice: { value: new Float32Array(RollAreaTray.MAX_DICE * 4) },
         trayDiceOpacity: { value: new Float32Array(RollAreaTray.MAX_DICE) },

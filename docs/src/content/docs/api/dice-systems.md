@@ -68,7 +68,7 @@ When two packages set the same field of the same role, the last one wins.
 :::
 
 :::note[Players who already saved their settings]
-The `basic` look is only a starting point: players who already saved their dice settings keep their own look.
+The `basic` look is only a starting point: players who already customized their dice keep their own look, and the GM can set another default in the Dice Roles table.
 :::
 
 To set a role's look without a system of your own, like a colorset from a theme module, use [`addRole`](/foundryvtt-dice-so-nice/api/roles/#registering-a-role): `dice3d.addRole({ id: 'basic', defaults: { global: { colorset: 'my-colorful-theme' } } }, { package: 'my-module' })`.
@@ -128,6 +128,7 @@ Each dice shape (d6, d20...) has several meshes. Choose the one your dice are dr
 - `legacy`: the original mesh of each shape in Dice So Nice until v6.5.0. Default.
 - `chamfered`: same shape as legacy, but better memory management and with edge blending. Recommended over legacy.
 - `rounded`: rounded edges and corners.
+- The name of your own mesh, see [Adding a custom mesh](/foundryvtt-dice-so-nice/api/customization/#adding-a-custom-mesh).
 
 ```javascript
 pack.setMesh('rounded');

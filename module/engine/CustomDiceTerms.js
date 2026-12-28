@@ -67,20 +67,22 @@ export class CustomDiceTerms {
         }
     }
 
-    static async applyDefaultAppearances() {
+    static defaultAppearances() {
         const definitions = game.settings.get("dice-so-nice", "customDiceTerms") ?? {};
-        const appearance = game.user.getFlag("dice-so-nice", "appearance") ?? {};
-        const updates = {};
-
+        const appearances = {};
         for (const [denomination, def] of Object.entries(definitions)) {
             if (!def.defaultDieId || !def.defaultDieOwner) continue;
-            const dieType = "d" + denomination;
-            if (appearance[dieType] !== undefined) continue;
-            updates[dieType] = {
+            appearances["d" + denomination] = {
                 libraryDieId: def.defaultDieId,
                 libraryDieOwner: def.defaultDieOwner
             };
         }
+        return appearances;
+    }
+
+    static async applyDefaultAppearances() {
+        const appearance = game.user.getFlag("dice-so-nice", "appearance") ?? {};
+        const updates = Object.fromEntries(Object.entries(CustomDiceTerms.defaultAppearances()).filter(([dieType]) => appearance[dieType] === undefined));
 
         if (Object.keys(updates).length > 0) {
             const merged = foundry.utils.mergeObject(
