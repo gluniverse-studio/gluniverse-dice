@@ -15,7 +15,7 @@ import {
 } from 'three';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { DiceScene } from '../engine/DiceScene.js';
-import { DiceEditorPreview } from './DiceEditorPreview.js';
+import { DiePreview } from './DiePreview.js';
 import { DiceShapeLibrary } from '../engine/DiceShapeLibrary.js';
 import { DicePreset } from '../engine/DicePreset.js';
 import { DiceMeshLibrary } from '../engine/DiceMeshLibrary.js';
@@ -130,18 +130,18 @@ export class DiePictures {
 		return factory.getAppearanceForDice(DsnSettings.APPEARANCE(game.user), dieType, DsnSettings._roleNotation("picture"), roleContext);
 	}
 
+	//the preview keeps working when the board is rebuilt: the new board has the same dice factory
 	async preview(container, dieType, look, { idleSpin = true } = {}) {
 		await this.startup;
-		if (!this.box) return null;
+		if (!this.box?.ready) return null;
 		await this.box.ready;
-		const box = this.box;
-		const factory = box.dicefactory;
-		const preview = new DiceEditorPreview(container, factory, { pickFaces: false, idleSpin });
+		const factory = this.box.dicefactory;
+		const preview = new DiePreview(container, factory, { idleSpin });
 		await preview.init();
 		let disposed = false;
 		let shown = Promise.resolve();
 		const show = (type, next) => shown = shown.then(async () => {
-			if (disposed || this.box !== box) return;
+			if (disposed) return;
 			const appearance = this._resolve(factory, type, next ?? {});
 			if (appearance.libraryDieId) await this._preloadLibraryDie(appearance);
 			await preview.refresh(type, appearance, DiceLibrary.getLibraryForUser(game.user));
