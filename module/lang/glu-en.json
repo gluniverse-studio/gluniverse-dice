@@ -1,6 +1,6 @@
 {
     "GLUDICE.Settings.SettleGlow.Name": "Glowing result number",
-    "GLUDICE.Settings.SettleGlow.Hint": "When a die stops, the number it shows lights up in the colour of the die, flares, and stays lit while the die is on the table. It only fades in, without the flare, when Foundry's photosensitive mode or your system's reduced motion is on.",
+    "GLUDICE.Settings.SettleGlow.Hint": "When a die stops, the groove of the number it shows fills with white light, flares, and stays lit while the die is on the table. It only fades in, without the flare, when Foundry's photosensitive mode or your system's reduced motion is on.",
     "GLUDICE.Settings.DiceLinger.Name": "Seconds the dice stay on the table",
     "GLUDICE.Settings.DiceLinger.Hint": "How long thrown dice stay after they land, for every player. 0 uses each player's own Dice So Nice setting.",
     "GLUDICE.Settings.BurnAway.Name": "Dice burn away",

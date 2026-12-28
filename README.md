@@ -22,8 +22,8 @@ conflict). Foundry v14 only. Updates arrive through Foundry's normal update chec
 - **Everybody sees the same tumble.** Dice So Nice shows the same result on every screen, but each
   screen tumbles its dice its own way. Here a roll tumbles and lands the same way for every player
   whose window has room for it.
-- **The result lights up.** When a die stops, its number catches light, flares and cools to a steady
-  glow in the colour of the die. Each player can turn it off.
+- **The result lights up.** When a die stops, the groove of its number fills with white light, flares and
+  stays lit. Each player can turn it off.
 - **The dice burn away.** After a time the GM sets for everybody (5 seconds by default), the dice
   burn away in spreading holes with a white edge.
 

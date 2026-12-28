@@ -17,6 +17,7 @@ Changes from Dice So Nice, newest last:
 | 2026-12-27 | Shared tumbles: every client that shows a throw sees the dice tumble and land the same way. See [Shared tumbles](#shared-tumbles). |
 | 2026-12-27 | Result glow: the number a die shows lights up when that die stops. See [Result glow](#result-glow). |
 | 2026-12-27 | Burn away: the dice leave the table by burning away, after a time the GM sets. See [Burn away](#burn-away). |
+| 2026-12-28 | Result glow made again: the groove of the number is a white light, whatever the colours of the die. |
 
 The AGPL requires the corresponding source to be offered to everyone who receives the module. The
 repository is public, so the source is offered next to every release.
@@ -142,19 +143,20 @@ for one die. `tests/diceEffects.test.mjs` fails when Dice So Nice moves the line
 
 ## Result glow
 
-`module/glu/fx/DiceGlow.js`, `GlowLook.js` (colours and timing). Client setting `settleGlow`.
+`module/glu/fx/DiceGlow.js`, `GlowTime.js` (timing), and the glow part of `DiceShader.js`. Client
+setting `settleGlow`.
 
-Each die lights up the moment that die stops, not at the end of the throw: light catches in the
-middle of the face, runs outwards along the strokes, flares white-hot, and cools in 1.8 s to a
-steady light. The strokes are lit from inside, with a halo from the distance field of the labels and
-light falling on the face around them, and the glow pass of Dice So Nice adds the bloom. The colour
-is the one of the numbers, else of the die, else gold. Dark numbers on a bright die stay dark and
-are lit from behind, so they can always be read. A d4 lights the corner that points up.
+The groove of the number a die shows is a white light. It lights up the moment that die stops, not
+at the end of the throw: the light runs through the groove from the middle of the face, flares, and
+settles in 1.4 s. The groove is brightest at its bottom, its edge is a thin dark line, and the light
+that leaves it falls on the face in the shape of the number: the distance field of the labels read
+at small mip levels, so no extra pass or texture. Dice So Nice's glow pass adds the bloom. The die
+goes darker around the number, a bright die the most, so that white light also shows on a white die.
+A d4 lights the corner that points up.
 
-It replaces the overlay mesh, number mask and extra render loop of the 6.4.5 fork: no extra draw
-call, no texture, and no frame drawn once the light is steady. While it moves it is an entry of
-`DiceSFXManager.renderQueue`. Skipped: ghost dice, persistent dice, 3D model dice (no field of
-their labels). With Foundry's photosensitive mode or reduced motion it only fades in.
+It costs no extra draw call, and no frame is drawn once the light is steady. While it moves it is an
+entry of `DiceSFXManager.renderQueue`. Skipped: ghost dice, persistent dice, 3D model dice (no field
+of their labels). With Foundry's photosensitive mode or reduced motion it only fades in.
 
 ## Burn away
 
