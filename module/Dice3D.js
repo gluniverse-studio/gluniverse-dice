@@ -757,8 +757,6 @@ export class Dice3D {
     }
 
     _diceSizeReference() {
-        const { rect } = this.rollArea;
-        if (rect && DsnSettings.CONFIG().diceSizeFollowsRollArea) return { width: rect.width, height: rect.height, area: true };
         return this._canvasWindow() === window ? null : { width: window.innerWidth, height: window.innerHeight - 1 };
     }
 
@@ -805,7 +803,6 @@ export class Dice3D {
         this.box.updateBoundaries(this._computeDimensions());
     }
 
-    //the dice size follows the settings, so a move of the window changes it once, when the place is saved
     _applyRollArea() {
         const tray = this._trayPreview ?? DsnSettings.TRAY();
         let area = DsnSettings.ROLL_AREA(this.tray.livePlace, tray);
@@ -825,8 +822,8 @@ export class Dice3D {
 
     //dice already made keep their size, a new size needs a new box
     _followDiceSize() {
-        const changed = () => !foundry.utils.equals(this._diceSizeReference(), this.box.config.dimensions.sizeReference);
-        if (changed()) this._rebuildBox(changed);
+        const changed = () => DsnSettings.CONFIG().diceSize !== this.box.config.diceSize || !foundry.utils.equals(this._diceSizeReference(), this.box.config.dimensions.sizeReference);
+        if (changed()) this._rebuildBox(changed).then(() => this.tray.fitDice());
     }
 
     _moveRollArea(rect) {
@@ -1133,6 +1130,7 @@ export class Dice3D {
             this.rollAreaTray.layout();
             this.box.requestDraw();
         });
+        this._followDiceSize();
     }
 
     /**

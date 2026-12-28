@@ -57,8 +57,7 @@ export class DiePreview {
                 rendererCacheKey: "editor",
                 offscreen: true,
                 dimensions: { width, height },
-                autoscale: false,
-                scale: 60,
+                diceSize: 80,
                 maxShadowMapSize: DiePreview.MAX_SHADOW_MAP
             }
         );

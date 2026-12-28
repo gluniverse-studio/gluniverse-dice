@@ -19,8 +19,6 @@ export class DsnSettings {
             hideAfterRoll: true,
             timeBeforeHide: 2000,
             hideFX: 'fadeOut',
-            autoscale: true,
-            scale: 75,
             speed: 1,
             imageQuality: "auto",
             shadowQuality: quality.shadowQuality,
@@ -43,16 +41,16 @@ export class DsnSettings {
             trayAppearanceFrom: "table",
             trayAppearance: { ...RollArea.DEFAULT_APPEARANCE },
             trayShow: "always",
-            diceSizeFollowsRollArea: null,
+            diceSize: null,
             persistentDiceSpawnLocation: "center",
             interactiveThrowsUser: "default",
             interactiveThrowsAutoSpawn: false
         };
     }
 
-    //world setting tableTray: the table tray switch, how it shows ("always" or "rolling"), and what the players who follow the table get: the appearance, the dice size switch, the dice sound
+    //world setting tableTray: the table tray switch, how it shows ("always" or "rolling"), and what the players who follow the table get: the appearance, the dice size in percent, the dice sound
     static get DEFAULT_TABLE_TRAY() {
-        return { enabled: false, show: "always", appearance: { ...RollArea.DEFAULT_APPEARANCE }, diceSizeFollowsRollArea: false, soundsSurface: "auto" };
+        return { enabled: false, show: "always", appearance: { ...RollArea.DEFAULT_APPEARANCE }, diceSize: 100, soundsSurface: "auto" };
     }
 
     //client setting trayWindow: state is "follow" until the player opens or closes the tray on this device, position is the tray window in css pixels { left, top, width, height }
@@ -62,10 +60,10 @@ export class DsnSettings {
 
     static QUALITY_KEYS = ["bumpMapping", "shadowQuality", "glow", "antialiasing", "useHighDPI", "advancedGlass"];
 
-    static TRAY_KEYS = ["trayAppearanceFrom", "trayAppearance", "trayShow", "diceSizeFollowsRollArea"];
+    static TRAY_KEYS = ["trayAppearanceFrom", "trayAppearance", "trayShow"];
 
     //options a player leaves to the table's tray while they are null
-    static TABLE_OPTIONS = ["diceSizeFollowsRollArea", "soundsSurface"];
+    static TABLE_OPTIONS = ["diceSize", "soundsSurface"];
 
     static BOARD_KEYS = [...new Set([...DsnSettings.TRAY_KEYS, ...DsnSettings.TABLE_OPTIONS])];
 

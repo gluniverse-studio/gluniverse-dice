@@ -462,6 +462,7 @@ const setupDiceSoNice = () => {
         if (updated) {
             if (!game.settings.get("core", "noCanvas")){
                 await Utils.migrateRollableArea();
+                await Utils.migrateDiceSize();
                 game.dice3d = new Dice3D();
                 game.dice3d.init();
             }

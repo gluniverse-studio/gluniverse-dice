@@ -1131,7 +1131,6 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         if (this.isUser) {
             this.toggleVisibility();
             this.toggleHideAfterRoll();
-            this.toggleAutoScale();
             this.toggleSounds();
         }
         this.toggleCustomization();
@@ -1167,8 +1166,6 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                     this.toggleHideAfterRoll(ev);
                 } else if (target.matches("[data-sounds]")) {
                     this.toggleSounds(ev);
-                } else if (target.matches("[data-autoscale]")) {
-                    this.toggleAutoScale(ev);
                 } else if (target.matches("[data-colorset]")) {
                     this.toggleCustomColors(target.dataset.dicetype);
                     if (!this.isRoleMode) this._onThemeChange(target.closest(".tabAppearance"));
@@ -1504,8 +1501,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         const diceScene = new DiceScene(this.canvas, this.diceFactory, {
             rendererCacheKey: "showcase",
             dimensions: config.dimensions,
-            scale: config.scale,
-            autoscale: config.autoscale,
+            diceSize: config.diceSize,
             maxPixelRatio: DiceConfig.PREVIEW_MAX_PIXEL_RATIO,
             maxShadowMapSize: DiceConfig.PREVIEW_MAX_SHADOW_MAP
         });
@@ -1775,7 +1771,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         el.addEventListener("change", (event) => {
             DiceConfig._refreshShownSettings(el);
             const target = event.target;
-            if (target.matches("input[type=range]:not([data-outlineWidth])") && target.nextElementSibling?.matches("span.range-value")) {
+            if (target.matches("input[type=range]:not([data-outlineWidth], [data-tray-field])") && target.nextElementSibling?.matches("span.range-value")) {
                 target.nextElementSibling.textContent = target.value;
             } else if (target.matches("span.range-value")) {
                 target.previousElementSibling.value = target.textContent;
@@ -1906,7 +1902,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         }
         if (data.settings) {
             await game.user.unsetFlag("dice-so-nice", "settings");
-            await game.user.setFlag("dice-so-nice", "settings", data.settings);
+            await game.user.setFlag("dice-so-nice", "settings", Utils.convertDiceSize(data.settings));
         }
         if (data.saves) {
             for (const save of Object.values(data.saves)) DiceLibrary.glowToInkAll(save?.diceLibrary);
@@ -1951,7 +1947,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                         //the board is not pushed, the default board for players is there for that
                         const own = user.getFlag("dice-so-nice", "settings") ?? {};
                         value = { ...value };
-                        for (const k of [...DsnSettings.BOARD_KEYS, "rollingArea"]) {
+                        for (const k of [...DsnSettings.BOARD_KEYS, ...Utils.OLD_DICE_SIZE, "rollingArea"]) {
                             delete value[k];
                             if (k in own) value[k] = own[k];
                         }
@@ -2146,11 +2142,6 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         this.element.querySelector("[data-soundsSurface]").disabled = !sounds;
         this.element.querySelector("[data-sound-try]").disabled = !sounds;
         this.element.querySelector("[data-soundsVolume]").disabled = !sounds;
-    }
-
-    toggleAutoScale() {
-        let autoscale = this.element.querySelector("[data-autoscale]").checked;
-        this.element.querySelector("[data-scale]").disabled = autoscale;
     }
 
     toggleCustomColors(dicetype) {
@@ -2658,15 +2649,13 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         if (this.isActor || this.isWorldRole) {
             let userConfig = DsnSettings.ALL_CONFIG();
             config = foundry.utils.mergeObject(userConfig, {
-                autoscale: false,
-                scale: 60,
+                diceSize: 80,
                 appearance: {}
             });
         } else {
             const q = (sel) => this.element.querySelector(sel);
             config = {
-                autoscale: false,
-                scale: 60,
+                diceSize: 80,
                 shadowQuality: q("[data-shadowQuality]").value,
                 imageQuality: q("[data-imageQuality]").value,
                 antialiasing: q("[data-antialiasing]").value,
@@ -3316,7 +3305,8 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         const tray = this.trayTab.ownOptions();
         for (const key of DsnSettings.TRAY_KEYS)
             if (savedKeys.includes(key) || this.trayTab.changed(key)) kept[key] = tray[key];
-        if (tray.soundsSurface !== null) kept.soundsSurface = tray.soundsSurface;
+        for (const key of DsnSettings.TABLE_OPTIONS)
+            if (tray[key] !== null) kept[key] = tray[key];
         if (!foundry.utils.isEmpty(kept))
             await game.user.setFlag("dice-so-nice", "settings", kept);
         await this.trayTab.save();

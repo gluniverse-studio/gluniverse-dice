@@ -7,6 +7,7 @@ import { DiceScene } from './engine/DiceScene.js';
 import { DsnSettings } from './settings/DsnSettings.js';
 import { DiceSFXManager } from './sfx/DiceSFXManager.js';
 import { RollArea } from './engine/RollArea.js';
+import { TrayFrame } from './ui/TrayFrame.js';
 
 /**
  * Generic utilities class...
@@ -43,6 +44,8 @@ export class Utils {
 
     static DATA_FORMAT_VERSION = "6.5";
     static RELOAD_REQUIRED_IF_MODIFIED = ["canvasZIndex", "ambiance", "visibility"];
+    //settings replaced by diceSize in 7.1
+    static OLD_DICE_SIZE = ["autoscale", "scale", "diceSizeFollowsRollArea"];
 
     /**
      * Check if the user's version is less than a specific target version.
@@ -264,6 +267,33 @@ export class Utils {
                 diceSizeFollowsRollArea: true
             });
         }
+    }
+
+    static async migrateDiceSize() {
+        const settings = game.user.getFlag("dice-so-nice", "settings") ?? {};
+        const converted = Utils.convertDiceSize(settings);
+        if (converted !== settings) await game.user.setFlag("dice-so-nice", "settings", foundry.data.operators.ForcedReplacement.create(converted));
+        const { diceSizeFollowsRollArea, ...table } = game.settings.get("dice-so-nice", "tableTray");
+        if (!game.user.isGM || diceSizeFollowsRollArea === undefined) return;
+        if (diceSizeFollowsRollArea && table.enabled) table.diceSize = Utils._boardShare(TrayFrame.rollArea(TrayFrame.defaultPosition(), DsnSettings.TABLE_TRAY().appearance));
+        await game.settings.set("dice-so-nice", "tableTray", table);
+    }
+
+    //the size was "autoscale", or "scale" where 75 was the automatic size, and it could follow the size of the board
+    static convertDiceSize(settings) {
+        if (!Utils.OLD_DICE_SIZE.some(key => key in settings)) return settings;
+        const { autoscale = true, scale = 75, diceSizeFollowsRollArea = null, ...converted } = settings;
+        const table = DsnSettings.TABLE_TRAY();
+        //the default board may be converted already
+        const boardSize = diceSizeFollowsRollArea === null ? table.diceSize : 100;
+        const follows = diceSizeFollowsRollArea ?? table.diceSizeFollowsRollArea;
+        const diceSize = Math.round((follows ? Utils._boardShare(DsnSettings.ROLL_AREA()) : boardSize) * (autoscale ? 1 : scale / 75));
+        return { ...converted, diceSize: diceSize === table.diceSize ? null : diceSize };
+    }
+
+    //the diagonal of a roll area, in percent of the one of the browser window
+    static _boardShare({ rect }) {
+        return rect ? Math.round(Math.hypot(rect.width, rect.height) / Math.hypot(window.innerWidth, window.innerHeight - 1) * 100) : 100;
     }
 
     //only what changes is written, once and whole: a pass cut short, or a second Gamemaster at the same time, finds each flag as it was or converted
@@ -580,7 +610,7 @@ export class Utils {
             });
             const before = DsnSettings.CONFIG();
             await game.user.unsetFlag("dice-so-nice", "settings");
-            await game.user.setFlag("dice-so-nice", "settings", save.settings);
+            await game.user.setFlag("dice-so-nice", "settings", Utils.convertDiceSize(save.settings));
 
             if (reloadRequired) {
                 window.location.reload();

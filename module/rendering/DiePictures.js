@@ -536,12 +536,25 @@ export class DiePictures {
 		this._programs.clear();
 	}
 
-	_turn(holder, dicemesh, factory, dieType, appearance, value) {
+	//a die of the player lying on the table with its highest number up, turned by yaw in degrees
+	async lyingDie(factory, textureCache, dieType, yaw) {
+		const appearance = factory.getAppearanceForDice(DsnSettings.APPEARANCE(game.user), dieType);
+		if (appearance.libraryDieId) await this._preloadLibraryDie(appearance);
+		const dicemesh = await factory.create(textureCache, dieType, appearance, DiceLibrary.getLibraryForUser(game.user));
+		dicemesh.mixer?.update(0);
+		const holder = new Group();
+		holder.scale.setScalar(dicemesh.userData.modelScale ?? 1);
+		holder.add(dicemesh);
+		this._turn(holder, dicemesh, factory, dieType, appearance, Math.max(...factory.get(dieType).values), { yaw });
+		return holder;
+	}
+
+	_turn(holder, dicemesh, factory, dieType, appearance, value, view = null) {
 		const diceobj = factory.resolvePreset(dieType, appearance);
 		const faceValue = DiePictures._shapeValue(factory.get(dieType), diceobj.shape, value);
 		const faces = DiceShapeLibrary.faceNormals(diceobj.shape);
 		const normal = faces?.find(face => face.value === faceValue)?.normal;
-		const view = DiePictures.VIEWS[!normal && diceobj.modelFile ? "model" : diceobj.shape] ?? DiePictures.VIEWS.default;
+		view ??= DiePictures.VIEWS[!normal && diceobj.modelFile ? "model" : diceobj.shape] ?? DiePictures.VIEWS.default;
 		const standard = diceobj.modelFile ? this._standardGeometry(factory, diceobj.shape) : null;
 		const legacy = diceobj.modelFile ? null : this._legacySphere(factory, dicemesh, diceobj.shape, appearance);
 		if (!normal) return { view, standard, legacy };

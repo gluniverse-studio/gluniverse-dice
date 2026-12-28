@@ -28,10 +28,8 @@ Some modules put objects on the tabletop, like a mascot or a dice tower. Dice bo
 
 The surface your dice sound on, **Board collision sounds**, is in the [Dice Board](/foundryvtt-dice-so-nice/guide/dice-board/#dice-sound) tab.
 
-## Scale and Speed
+## Speed
 
-- **Auto Scale** - Automatically scales dice size based on your display dimensions.
-- **Manual Scale** - Set a custom dice size (only when Auto Scale is off).
 - **Animation Speed** - How fast the dice roll and settle (Normal, 2x, 3x). The GM can set one speed for everyone instead.
 
 ## Display
