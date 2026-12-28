@@ -1503,7 +1503,7 @@ export class DiceFactory {
 		}
 		//a mesh with its own label scale sizes the labels for its faces: the scale of the die type only shifts it, so a look with a bigger or smaller font keeps its difference
 		if(layoutMesh.labelScale)
-			font.scale *= layoutMesh.labelScale() / (DICE_SCALE[diceobj.type] ?? 1);
+			font.scale *= layoutMesh.labelScale(labels) / (DICE_SCALE[diceobj.type] ?? 1);
 
 		let canvas = document.createElement("canvas");
 		let context = canvas.getContext("2d", {alpha: true});

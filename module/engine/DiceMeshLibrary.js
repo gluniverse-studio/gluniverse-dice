@@ -37,7 +37,7 @@ export class DiceMeshLibrary {
         const build = () => built ??= this._fromPolyhedron(definition.vertices, faces, values, definition.labelUp, layout, leading);
         this.register(shape, "legacy", {
             unit: true,
-            labelScale: () => build().labelScale,
+            labelScale: labels => build().labelScale(this._digitsOf(labels, values)),
             geometry: () => this._geometry(build()),
             faceKeys: () => build().keys,
             layout: (labelCount, faceCount, repeated, tileSize) => DiceLayout.legacy(shape, labelCount, faceCount, repeated, tileSize)
@@ -52,8 +52,7 @@ export class DiceMeshLibrary {
             const length = Math.hypot(v[0], v[1], v[2]);
             return length > 1e-9 ? v.map(x => x / length) : null;
         };
-        const digits = Math.max(1, ...values.filter(value => value !== 0).map(value => String(value).length));
-        const aspect = DIGIT_HEIGHT / (DIGIT_WIDTH * digits);
+        const aspect = this._aspect(this._digitsOf(null, values));
         const planes = faces.map(face => {
             const points = face.map(i => vertices[i]);
             const center = points.reduce((sum, p) => sum.map((x, k) => x + p[k] / points.length), [0, 0, 0]);
@@ -70,7 +69,7 @@ export class DiceMeshLibrary {
             const { at, half } = this._labelSpot(around, aspect);
             const flat = around.map(([x, y]) => [x - at[0], y - at[1]]);
             const reach = Math.max(...flat.map(([x, y]) => Math.max(Math.abs(x), Math.abs(y))));
-            return { points, normal, flat, reach, half };
+            return { points, normal, flat, reach };
         });
         //one scale for every numbered face so that numbers keep the same size on the die
         const tile = layout.tileSize;
@@ -91,9 +90,17 @@ export class DiceMeshLibrary {
             for (let i = 1; i < plane.points.length - 1; i++)
                 index.push(first, first + i, first + i + 1);
         });
-        //the font of a label is a third of its tile at scale 1: the number fills most of the box that fits on the smallest face
-        const fontSize = 2 * Math.min(...numbered.map(plane => plane.half)) * LABEL_FILL / (DIGIT_WIDTH * digits) * shared;
-        const labelScale = Math.min(LABEL_MAX, fontSize / (tile / 3));
+        //the font of a label is a third of its tile at scale 1: the number fills most of the box around the middle of its tile on the smallest face
+        const scales = new Map();
+        const labelScale = digits => {
+            if (!scales.has(digits)) {
+                const aspect = this._aspect(digits);
+                const half = Math.min(...numbered.map(plane => this._boxAt(plane.flat, 0, 0, aspect)));
+                const fontSize = 2 * half * LABEL_FILL / (DIGIT_WIDTH * digits) * shared;
+                scales.set(digits, Math.min(LABEL_MAX, fontSize / (tile / 3)));
+            }
+            return scales.get(digits);
+        };
         return {
             labelScale,
             position: new Float32Array(position),
@@ -104,8 +111,20 @@ export class DiceMeshLibrary {
         };
     }
 
-    //the biggest box of the given height/width ratio inside a convex face, its centre on the line through the middle of the face along the labels
-    static _labelSpot(points, aspect) {
+    //the longest label of the preset in digits, else the longest face value. Pictures and empty labels do not count
+    static _digitsOf(labels, values) {
+        const texts = (labels ?? []).filter(label => typeof label === "string" && label.trim() && !/[./]/.test(label)).map(label => label.trim().length);
+        if (texts.length)
+            return Math.max(...texts);
+        return Math.max(1, ...values.filter(value => value !== 0).map(value => String(value).length));
+    }
+
+    static _aspect(digits) {
+        return DIGIT_HEIGHT / (DIGIT_WIDTH * digits);
+    }
+
+    //half the width of the biggest box of the given height/width ratio centred on (cx, cy) inside a convex face
+    static _boxAt(points, cx, cy, aspect) {
         const inside = ([px, py]) => {
             let sign = 0;
             for (let i = 0; i < points.length; i++) {
@@ -117,21 +136,31 @@ export class DiceMeshLibrary {
             }
             return true;
         };
-        const fits = (cx, cy, half) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].every(([sx, sy]) => inside([cx + sx * half, cy + sy * half * aspect]));
+        const fits = half => [[-1, -1], [1, -1], [1, 1], [-1, 1]].every(([sx, sy]) => inside([cx + sx * half, cy + sy * half * aspect]));
+        const xs = points.map(([x]) => x);
+        let lo = 0, hi = Math.max(...xs) - Math.min(...xs);
+        for (let i = 0; i < 24; i++) {
+            const mid = (lo + hi) / 2;
+            if (fits(mid)) lo = mid;
+            else hi = mid;
+        }
+        return lo;
+    }
+
+    //the biggest box of the given height/width ratio inside a convex face, its centre on the line through the middle of the face along the labels.
+    //Heights that give the same box (the sides of a prism) keep the one closest to the middle of the face
+    static _labelSpot(points, aspect) {
         const ys = points.map(([, y]) => y), xs = points.map(([x]) => x);
         const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
         const low = Math.min(...ys), high = Math.max(...ys);
-        const largest = Math.max(...xs) - Math.min(...xs);
-        let best = { at: [cx, (low + high) / 2], half: 0 };
+        const middle = (low + high) / 2;
+        let best = { at: [cx, middle], half: 0 };
         for (let step = 1; step < LABEL_STEPS; step++) {
             const cy = low + (high - low) * step / LABEL_STEPS;
-            let lo = 0, hi = largest;
-            for (let i = 0; i < 24; i++) {
-                const mid = (lo + hi) / 2;
-                if (fits(cx, cy, mid)) lo = mid;
-                else hi = mid;
-            }
-            if (lo > best.half) best = { at: [cx, cy], half: lo };
+            const half = this._boxAt(points, cx, cy, aspect);
+            const same = Math.abs(half - best.half) <= best.half * 1e-4;
+            if ((!same && half > best.half) || (same && Math.abs(cy - middle) < Math.abs(best.at[1] - middle)))
+                best = { at: [cx, cy], half };
         }
         return best;
     }
