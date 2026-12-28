@@ -292,6 +292,7 @@ export class PendingThrowManager {
                 if (refused) break;
             }
             record.spawnRefused = refused;
+            this._selectGuests(record.messageId);
             this.refreshCard(record.messageId);
         } finally {
             record.spawningGuests = false;
@@ -454,6 +455,16 @@ export class PendingThrowManager {
             }
         }
         box.updateEligibleOutlines(meshes);
+    }
+
+    //spawned guests start selected, so one grab picks up and throws the whole roll
+    _selectGuests(messageId) {
+        const manager = this.box?.persistentDiceManager;
+        if (!manager) return;
+        const guests = this.box.persistentDiceList.filter(m => m.userData?.guestPendingId === messageId);
+        if (!guests.length) return;
+        for (const mesh of guests) manager.selectedPersistentDiceIds.add(mesh.id);
+        manager.onSelectionChanged?.();
     }
 
     //a guest still needed by another pending of the same roller moves to it, the rest despawn
