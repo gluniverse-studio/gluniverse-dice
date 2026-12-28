@@ -444,14 +444,6 @@ export class Dice3D {
     }
 
     /**
-     * True when a preset of a custom shape (see addDiceShape) is drawn from the shape itself, without a modelFile.
-     * Older versions leave it undefined: there, such a preset needs a modelFile.
-     */
-    get shapesWithoutModel() {
-        return true;
-    }
-
-    /**
      * Set to true to disable the chat message interception on this client.
      */
     get messageHookDisabled() {

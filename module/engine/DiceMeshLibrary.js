@@ -4,15 +4,23 @@ import { CHAMFERED_MESHES } from './meshes/chamfered.js';
 import { ROUNDED_MESHES } from './meshes/rounded.js';
 import { BufferAttribute, BufferGeometry, BufferGeometryLoader } from 'three';
 
+//a number on a face without a model: digit width and height in units of the font size, the part of the box it fills, the largest it gets next to a standard die, the heights tried for its box
+const DIGIT_WIDTH = 0.6;
+const DIGIT_HEIGHT = 0.75;
+const LABEL_FILL = 0.85;
+const LABEL_MAX = 1;
+const LABEL_STEPS = 24;
+
 export class DiceMeshLibrary {
 
     static meshes = new Map();
 
     //geometry() returns a new BufferGeometry in the units of DICE_MODELS: the factory scales it
-    static register(shape, name, { geometry, layout, faceKeys }) {
+    //unit: the geometry is in the units of the shape's collider, and the factory sizes it by the preset scale. labelScale: what labels are multiplied by on this mesh
+    static register(shape, name, { geometry, layout, faceKeys, unit = false, labelScale = null }) {
         if (!this.meshes.has(shape))
             this.meshes.set(shape, new Map());
-        this.meshes.get(shape).set(name, { shape, name, geometry, layout, faceKeys });
+        this.meshes.get(shape).set(name, { shape, name, geometry, layout, faceKeys, unit, labelScale });
     }
 
     //a registered shape without a model file: flat faces built from its own vertices, each numbered face in its tile of the legacy layout, the faces of value 0 in the first edge tile.
@@ -44,6 +52,8 @@ export class DiceMeshLibrary {
             const length = Math.hypot(v[0], v[1], v[2]);
             return length > 1e-9 ? v.map(x => x / length) : null;
         };
+        const digits = Math.max(1, ...values.filter(value => value !== 0).map(value => String(value).length));
+        const aspect = DIGIT_HEIGHT / (DIGIT_WIDTH * digits);
         const planes = faces.map(face => {
             const points = face.map(i => vertices[i]);
             const center = points.reduce((sum, p) => sum.map((x, k) => x + p[k] / points.length), [0, 0, 0]);
@@ -55,10 +65,12 @@ export class DiceMeshLibrary {
             const along = direction => direction && unit(sub(direction, normal.map(x => x * dot(direction, normal))));
             const up = along(labelUp) ?? along([0, 1, 0]) ?? along([0, 0, 1]);
             const right = cross(up, normal);
-            const flat = points.map(p => [dot(sub(p, center), right), dot(sub(p, center), up)]);
+            const around = points.map(p => [dot(sub(p, center), right), dot(sub(p, center), up)]);
+            //the number is drawn in the middle of its tile: the tile is centred where the face is widest for it
+            const { at, half } = this._labelSpot(around, aspect);
+            const flat = around.map(([x, y]) => [x - at[0], y - at[1]]);
             const reach = Math.max(...flat.map(([x, y]) => Math.max(Math.abs(x), Math.abs(y))));
-            const across = Math.max(...flat.map(([x]) => Math.abs(x)));
-            return { points, normal, flat, reach, across };
+            return { points, normal, flat, reach, half };
         });
         //one scale for every numbered face so that numbers keep the same size on the die
         const tile = layout.tileSize;
@@ -79,8 +91,9 @@ export class DiceMeshLibrary {
             for (let i = 1; i < plane.points.length - 1; i++)
                 index.push(first, first + i, first + i + 1);
         });
-        //a label is sized to its tile: on a face narrower than the tile it shrinks to fit across the face
-        const labelScale = Math.min(1, 2 * Math.min(...numbered.map(plane => plane.across)) * shared / tile * 0.85);
+        //the font of a label is a third of its tile at scale 1: the number fills most of the box that fits on the smallest face
+        const fontSize = 2 * Math.min(...numbered.map(plane => plane.half)) * LABEL_FILL / (DIGIT_WIDTH * digits) * shared;
+        const labelScale = Math.min(LABEL_MAX, fontSize / (tile / 3));
         return {
             labelScale,
             position: new Float32Array(position),
@@ -89,6 +102,38 @@ export class DiceMeshLibrary {
             index: new Uint16Array(index),
             keys: new Float32Array(keys)
         };
+    }
+
+    //the biggest box of the given height/width ratio inside a convex face, its centre on the line through the middle of the face along the labels
+    static _labelSpot(points, aspect) {
+        const inside = ([px, py]) => {
+            let sign = 0;
+            for (let i = 0; i < points.length; i++) {
+                const [ax, ay] = points[i], [bx, by] = points[(i + 1) % points.length];
+                const side = (bx - ax) * (py - ay) - (by - ay) * (px - ax);
+                if (Math.abs(side) < 1e-12) continue;
+                if (sign && Math.sign(side) !== sign) return false;
+                sign = Math.sign(side);
+            }
+            return true;
+        };
+        const fits = (cx, cy, half) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].every(([sx, sy]) => inside([cx + sx * half, cy + sy * half * aspect]));
+        const ys = points.map(([, y]) => y), xs = points.map(([x]) => x);
+        const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+        const low = Math.min(...ys), high = Math.max(...ys);
+        const largest = Math.max(...xs) - Math.min(...xs);
+        let best = { at: [cx, (low + high) / 2], half: 0 };
+        for (let step = 1; step < LABEL_STEPS; step++) {
+            const cy = low + (high - low) * step / LABEL_STEPS;
+            let lo = 0, hi = largest;
+            for (let i = 0; i < 24; i++) {
+                const mid = (lo + hi) / 2;
+                if (fits(cx, cy, mid)) lo = mid;
+                else hi = mid;
+            }
+            if (lo > best.half) best = { at: [cx, cy], half: lo };
+        }
+        return best;
     }
 
     static get(shape, name) {

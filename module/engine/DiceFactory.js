@@ -1375,7 +1375,8 @@ export class DiceFactory {
 				geom.setAttribute("dsnFaceKey", new BufferAttribute(mesh.faceKeys(), 1));
 
 			dicemesh = new Mesh(geom, material);
-			if(diceobj.scaleModifier && diceobj.scaleModifier !== 1){
+			//a mesh in the units of its collider already has the preset scale, scaleModifier included
+			if(!mesh?.unit && diceobj.scaleModifier && diceobj.scaleModifier !== 1){
 				const s = diceobj.scaleModifier;
 				dicemesh.scale.set(s, s, s);
 			}
@@ -1500,8 +1501,9 @@ export class DiceFactory {
 				font.scale = DICE_SCALE[diceobj.shape] ?? DICE_SCALE[diceobj.type] ?? 1;
 			}	
 		}
+		//a mesh with its own label scale sizes the labels for its faces: the scale of the die type only shifts it, so a look with a bigger or smaller font keeps its difference
 		if(layoutMesh.labelScale)
-			font.scale *= layoutMesh.labelScale();
+			font.scale *= layoutMesh.labelScale() / (DICE_SCALE[diceobj.type] ?? 1);
 
 		let canvas = document.createElement("canvas");
 		let context = canvas.getContext("2d", {alpha: true});

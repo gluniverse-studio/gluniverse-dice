@@ -253,8 +253,6 @@ dice3d.addDicePreset({
 }, "mymodule.crystal_d8");
 ```
 
-To know whether the running Dice So Nice! can draw a shape without a model, check `game.dice3d.shapesWithoutModel`: it is `true` from this version on and `undefined` before. On older versions, register such presets only with a `modelFile`.
-
 See also [models with a non-standard physical shape](/foundryvtt-dice-so-nice/api/3d-models/#models-with-a-non-standard-physical-shape).
 
 ## Adding a custom texture
