@@ -223,7 +223,12 @@ export class DiceScene {
 			//antialias and tone mapping are only set when a renderer is made (below): a cached renderer made at another quality is replaced, unless it is in use
 			const cached = game.dice3d.dice3dRenderers[cacheKey];
 			const inUse = cached?.domElement.isConnected || DiceScene._offscreenScenes[cacheKey] > 0;
-			if (cached && !inUse && cached.scopedTextureCache?.quality !== DiceScene._rendererQuality(this.dicefactory)) {
+			if (cached?.getContext().isContextLost()) {
+				cached.dispose();
+				this.dicefactory.disposeCachedMaterials(cacheKey);
+				game.dice3d.dice3dRenderers[cacheKey] = null;
+			}
+			else if (cached && !inUse && cached.scopedTextureCache?.quality !== DiceScene._rendererQuality(this.dicefactory)) {
 				cached.forceContextLoss();
 				cached.dispose();
 				game.dice3d.dice3dRenderers[cacheKey] = null;

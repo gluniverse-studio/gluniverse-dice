@@ -1573,6 +1573,7 @@ export class DiceConfig extends HandlebarsApplicationMixin(ApplicationV2) {
 
     _takeRenderer() {
         if (!this.diceScene) return;
+        if (this.diceScene.renderer.getContext().isContextLost()) return this._buildPreview();
         this.diceScene.attach();
         this.diceScene.updateRenderSettings();
         this.showcaseView.requestDraw();
