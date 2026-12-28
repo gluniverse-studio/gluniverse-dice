@@ -183,6 +183,9 @@ touched: everything goes through `addMaterial`, `addColorset` and `addRole`.
   metal setting around the numbers (`rim`). Without Advanced Glass it takes fewer steps into the glass.
 - `NoiseVolume.js`: the one texture they need, 64³, computed once with fixed seeds. No image files.
 - The numbers are in GLU Barlow (`module/fonts/`, made by `tools/dice-font.py` from Barlow SemiBold with a wider space, so the dot of a 6 and a 9 stays off the number), which `DamageDice.js` adds to `DiceColors.FONTS`.
+- `Pf2e.js`: healing that has no type (a potion) is `untyped` to the system. It gets its own role `healing`, in the
+  look of vitality, through `getDSNProperties` of the system's `DamageInstance`. It also names the type for versions of the system
+  older than that method (June 2026). Damage types a world added get a role in the look of untyped, for its GM to change.
 - `Surge.js`: a damage die that rolls its highest number flares up for a moment. Dice So Nice skips it
   in photosensitive mode, where the dice also move slower and lightning doesn't jump.
 

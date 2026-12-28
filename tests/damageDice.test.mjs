@@ -11,15 +11,19 @@ import { addElement, faceUniform } from '../module/glu/damage/DamageShader.js';
 
 installAnyFoundry();
 const { addDamageDice, damageId } = await loadSource('module/glu/damage/DamageDice.js');
+const { nameRoles, roleOf } = await loadSource('module/glu/damage/Pf2e.js');
+const { ThrowPipeline } = await loadSource('module/throw/ThrowPipeline.js');
 const { surgeAt } = await loadSource('module/glu/damage/Surge.js');
 const { facesOf } = await loadSource('module/glu/fx/DiceGlow.js');
 const { ShaderUtils } = await loadSource('module/engine/ShaderUtils.js');
 const { BoxGeometry, MeshStandardMaterial, ShaderLib, Texture } = await import('three');
 
+const TEXTS = JSON.parse(readFileSync(new URL('../module/lang/glu-en.json', import.meta.url)));
 //CONFIG.PF2E.damageTypes
 const PF2E = ['bludgeoning', 'piercing', 'slashing', 'bleed', 'acid', 'cold', 'electricity', 'fire', 'sonic', 'force', 'vitality', 'void', 'mental', 'poison', 'spirit', 'untyped'];
 
-function dice3d(system, wear = true) {
+function dice3d(system, wear = true, damageTypes = Object.fromEntries(PF2E.map(type => [type, type]))) {
+    globalThis.CONFIG = { Dice: { rolls: [] }, PF2E: { damageTypes } };
     globalThis.game = { system: { id: system }, settings: { get: () => wear } };
     const got = { materials: [], colorsets: [], roles: [] };
     addDamageDice({ addMaterial: m => got.materials.push(m), addColorset: c => got.colorsets.push(c), addRole: r => got.roles.push(r) });
@@ -28,9 +32,8 @@ function dice3d(system, wear = true) {
 
 test('every damage type of Pathfinder 2e has a look, and its texts', () => {
     assert.deepEqual(Object.keys(ELEMENTS).sort(), [...PF2E].sort());
-    const texts = JSON.parse(readFileSync(new URL('../module/lang/glu-en.json', import.meta.url)));
     const { materials, colorsets } = dice3d('pf2e');
-    for (const { name, description, category } of colorsets) for (const key of [description, category]) assert.ok(texts[key], `${name}: ${key}`);
+    for (const { name, description, category } of colorsets) for (const key of [description, category]) assert.ok(TEXTS[key], `${name}: ${key}`);
     assert.deepEqual(materials.map(m => m.id), colorsets.map(c => c.material));
     for (const [type, e] of Object.entries(ELEMENTS)) {
         for (const color of ['main', 'accent', 'label', 'outline', 'edge']) assert.match(e[color], /^#[0-9a-f]{6}$/, `${type}.${color}`);
@@ -42,9 +45,10 @@ test('every damage type of Pathfinder 2e has a look, and its texts', () => {
 test('PF2e and SF2e worlds wear them, others only offer them', () => {
     for (const system of ['pf2e', 'sf2e']) {
         const { roles } = dice3d(system);
-        assert.deepEqual(roles.map(r => r.id).sort(), [...PF2E].sort());
-        for (const { id, defaults } of roles) {
-            assert.equal(defaults.global.colorset, damageId(id));
+        assert.deepEqual(roles.map(r => r.id).sort(), [...PF2E, 'healing'].sort());
+        for (const { id, label, defaults } of roles) {
+            assert.equal(defaults.global.colorset, damageId(id === 'healing' ? 'vitality' : id));
+            assert.ok(TEXTS[label], label);
             for (const field of ['colorset', 'texture', 'material', 'font', 'labelInk']) assert.ok(defaults.global[field], `${id}: ${field} would come from the dice of the player`);
         }
     }
@@ -52,6 +56,41 @@ test('PF2e and SF2e worlds wear them, others only offer them', () => {
         assert.equal(got.roles.length, 0);
         assert.equal(got.colorsets.length, 16);
     }
+});
+
+test('a damage type the world added gets the plain look, under its own name', () => {
+    const { roles } = dice3d('pf2e', true, { fire: 'Fire', ouch: 'Ouch' });
+    const added = roles.filter(r => ![...PF2E, 'healing'].includes(r.id));
+    assert.deepEqual(added.map(r => [r.id, r.label, r.defaults.global.colorset]), [['ouch', 'Ouch', damageId('untyped')]]);
+});
+
+//classes with the shape of PF2e's: DamageRoll > InstancePool > DamageInstance, whose dice are deep in its own terms
+for (const current of [true, false]) test(`the dice of a PF2e damage roll get their role, ${current ? 'today' : 'from a version that names no type'}`, () => {
+    class Term {}
+    class PoolTerm extends Term { constructor(rolls) { super(); this.rolls = rolls; } }
+    globalThis.foundry = { dice: { terms: { PoolTerm, ParentheticalTerm: class {}, FunctionTerm: class {} } }, utils: { getProperty: (object, key) => object[key] } };
+    class Damage { options = {}; }
+    if (current) Damage.prototype.getDSNProperties = () => ({ damageType: 'type' });
+    class DamageInstance extends Damage {
+        terms = [new Term()];
+        constructor(type, kinds, flavor) { super(); Object.assign(this, { type, kinds: new Set(kinds), dice: [{ options: {} }], options: { flavor } }); }
+    }
+    class DamageRoll extends Damage {
+        constructor(...parts) { super(); this.terms = [new PoolTerm(parts)]; this.parts = parts; }
+        get dice() { return this.parts.flatMap(part => part.dice); }
+    }
+    globalThis.CONFIG = { Dice: { rolls: [DamageRoll, DamageInstance] } };
+    nameRoles();
+    nameRoles();
+    const roll = new DamageRoll(
+        new DamageInstance('fire', ['damage'], 'persistent,fire'),
+        new DamageInstance('untyped', ['healing'], 'healing'),
+        new DamageInstance('untyped', ['damage', 'healing']),
+        new DamageInstance('vitality', ['damage', 'healing'], 'vitality'),
+        new DamageInstance('void', ['healing'], 'void,healing'));
+    ThrowPipeline.prototype._stampRole.call(new ThrowPipeline({}), roll);
+    assert.deepEqual(roll.dice.map(die => die.options.dsnRole), ['fire', 'healing', 'untyped', 'vitality', 'void']);
+    assert.equal(roleOf({ type: 'untyped' }), 'untyped');
 });
 
 test('the noise is the same everywhere, in range, and repeats without a seam', () => {

@@ -9,6 +9,7 @@ import { facesOf } from '../fx/DiceGlow.js';
 import { addElement, faceUniform } from './DamageShader.js';
 import { ELEMENTS } from './elements.js';
 import { noiseVolume } from './NoiseVolume.js';
+import { HEALING, homebrewTypes, nameRoles } from './Pf2e.js';
 import { DamageSurge } from './Surge.js';
 
 const SETTING = "damageDice";
@@ -99,15 +100,25 @@ export function addDamageDice(dice3d) {
             material: id,
             font: FONT
         });
-        if (!wear) continue;
-        //every field is said here: a missing one would come from the player's own dice, their texture on our fire
-        dice3d.addRole({
-            id: type,
-            label: labelOf(type),
-            group: "DICESONICE.DamageTypes",
-            optional: true,
-            detectors: { types: [type] },
-            defaults: { global: { colorset: id, texture: "none", material: id, font: FONT, labelInk: "paint" } }
-        }, { package: MODULE_ID });
     }
+    if (!wear) return;
+    nameRoles();
+    const types = Object.keys(ELEMENTS);
+    for (const type of types) addRole(dice3d, type, labelOf(type), type);
+    addRole(dice3d, HEALING, labelOf(HEALING), "vitality");
+    //a type of the world itself: plain, until its GM gives it a look in Dice Roles
+    for (const [type, label] of homebrewTypes([...types, HEALING])) addRole(dice3d, type, label, "untyped");
+}
+
+//every field is said here: a missing one would come from the player's own dice, their texture on our fire
+function addRole(dice3d, role, label, look) {
+    const id = damageId(look);
+    dice3d.addRole({
+        id: role,
+        label,
+        group: "DICESONICE.DamageTypes",
+        optional: true,
+        detectors: { types: [role] },
+        defaults: { global: { colorset: id, texture: "none", material: id, font: FONT, labelInk: "paint" } }
+    }, { package: MODULE_ID });
 }
