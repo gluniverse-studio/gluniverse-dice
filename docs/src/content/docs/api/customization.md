@@ -206,7 +206,6 @@ The `bundle` parameter has the following attributes:
 - **faceValues** is the value shown by each face, in face order, read from the **top** face when the die lands. Use `0` for a face without a result. The die must not be able to land on it. Do not use the other values twice
 - **rotationCombinations** is the rotation table: for every pair of face values, the Euler angles `[x, y, z]` (in degrees) that rotate one face onto the other, keyed `"low,high"`. Every pair of distinct face values must be covered
 - (Optional) **mass**, **inertia**, **scaleModifier** override the physics values inherited from the die type
-- (Optional) **labelUp** is the `[x, y, z]` direction of the top of the labels, for a preset without a `modelFile`. Default: `[0, 1, 0]`
 
 ```javascript
 dice3d.addDiceShape({
@@ -236,7 +235,9 @@ dice3d.addDicePreset({
 
 If you do not set a `modelFile`, the die is drawn from the custom shape itself, with flat faces. This is useful if you want a special shape that still uses the appearance selected by the player (colorset, texture, material, font...), like a standard die.
 
-The faces with a value of `0` have no label and use the edge color. All the labels of a die have the same size, based on its smallest face, so they will be small if your shape has a narrow face.
+The faces with a value of `0` have no label and use the edge color. All the labels of a die have the same size, based on its smallest face, so they will be small if your shape has a narrow face. The top of the labels points along the Y axis of your shape.
+
+If you don't want flat faces, you can add [your own mesh](#adding-a-custom-mesh) for this shape.
 
 ```javascript
 dice3d.addDiceShape({
@@ -245,8 +246,7 @@ dice3d.addDiceShape({
     vertices: [/* ... */],
     faces: [/* ... */],
     faceValues: [1, 2, 3, 4, 8, 7, 6, 5, 0, 0 /* the caps */],
-    rotationCombinations: { /* ... */ },
-    labelUp: [0, 1, 0]
+    rotationCombinations: { /* ... */ }
 });
 
 dice3d.addDicePreset({
@@ -257,6 +257,66 @@ dice3d.addDicePreset({
 ```
 
 See also [models with a non-standard physical shape](/foundryvtt-dice-so-nice/api/3d-models/#models-with-a-non-standard-physical-shape).
+
+## Adding a custom mesh
+
+A mesh is used to draw a dice shape. With your own mesh, you can change the edges and the corners of a die and still let your users choose its appearance. The physics of the die are not changed. A shape can have several meshes.
+
+`addDiceMesh` adds a mesh to a shape of Dice So Nice or to a [custom physics shape](#adding-a-custom-physics-shape). You need to provide the geometry and the UVs, and also the layout if you want edge blending. We use a Blender script to create ours.
+
+```javascript
+dice3d.addDiceMesh({
+    name: "mymodule.sharp",
+    shape: "d20",
+    position: [/* x, y, z per vertex */],
+    normal: [/* x, y, z per vertex */],
+    uv: [/* u, v per vertex */],
+    index: [/* 3 vertices per triangle */],
+    layout: {
+        width: 1024,
+        height: 1024,
+        smooth: true,
+        labelFactor: 0.9,
+        faces: [
+            {
+                value: 1,
+                frame: [0, 0, 256, 256],
+                island: [x, y, /* ... */],
+                flat: [x, y, /* ... */],
+                seams: [{ face: 4, here: [x, y, /* ... */], there: [x, y, /* ... */] }]
+            },
+            // ... one per face
+        ]
+    }
+});
+
+pack.setMesh("mymodule.sharp");
+```
+
+- **name** is the name to use with [`setMesh`](/foundryvtt-dice-so-nice/api/dice-systems/#the-mesh-of-your-dice). Prefix it with your module or system id. If you have a mesh for multiple shapes, call `addDiceMesh` for each shape with the same name
+- **shape** is the shape drawn by this mesh (`d4`, `d6`, `d20`...), or the name of your custom physics shape
+- **position** and **normal** use the same units and axes as the `vertices` of the shape
+- **uv** goes from 0 to 1. `0, 0` is the top left of the texture
+- **index** is **counter-clockwise seen from outside**
+- (Optional) **layout** is where each face is on the texture. If you omit it, there is no edge blending and the texture is a grid of 256x256 tiles. The first tile is the edge color, the second one is empty (d2 and d10 don't have this one), then there is one tile for each value. Each line has `ceil(sqrt(tiles))` tiles and the size of the texture is the next power of two. Ex: a d20 has 22 tiles, 5 on each line, and a texture of 2048x2048
+
+All the numbers of the layout are in pixels, from the top left of the texture. An outline is a flat list of points: `[x, y, x, y...]`.
+
+- **width** and **height** are the size of the texture. Use multiples of 8
+- (Optional) **smooth** set to true for rounded edges: the edge color fades into the face. By default, it stops at the flat part of the face
+- (Optional) **labelFactor** is the size of the labels. Default: `1`
+- **faces** is the list of faces:
+  - **value** is the value of the face in the `faceValues` of the shape. Omit it for a face without a result
+  - **frame** is the `[x, y, width, height]` of the square where the label and the background of the face are drawn, with the top of the label at the top. It can be bigger than the face
+  - **island** is the outline of the face, including its rounded or beveled edges
+  - (Optional) **flat** is the outline of the flat part of the face. The rest of the island uses the edge color. Default: the whole island
+  - (Optional) **seams** is used to blend the texture with the faces next to this one. **face** is the index of the other face in `faces`, **here** is the edge they share, on this island, and **there** is the same edge on the other island. Both need the same points in the same order
+
+Keep at least 16 pixels between two islands horizontally and 32 pixels vertically. If you don't, the color of a face can be visible on the edges of another one.
+
+Our own `chamfered` and `rounded` meshes use the same format. See [chamfered.js](https://gitlab.com/riccisi/foundryvtt-dice-so-nice/-/blob/master/module/engine/meshes/chamfered.js) and [rounded.js](https://gitlab.com/riccisi/foundryvtt-dice-so-nice/-/blob/master/module/engine/meshes/rounded.js). In these files, the arrays are encoded in base64 and `uv` goes from 0 to 65535.
+
+If your mesh is for one of our shapes, you should start from `chamfered.js` to have the correct size, axes and face values. Keep the direction of the labels too, especially on a d4 where it changes which number is in each corner.
 
 ## Adding a custom texture
 A background texture is displayed on every face of a die on top of the dice color.

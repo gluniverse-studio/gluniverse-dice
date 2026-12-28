@@ -845,7 +845,7 @@ export class DiceFactory {
 			faceValues: bundle.faceValues,
 			rotationCombinations: bundle.rotationCombinations
 		};
-		for(const hint of ["mass", "inertia", "scaleModifier", "labelUp"]){
+		for(const hint of ["mass", "inertia", "scaleModifier"]){
 			if(bundle[hint] !== undefined)
 				definition[hint] = bundle[hint];
 		}
@@ -1147,7 +1147,7 @@ export class DiceFactory {
 	}
 
 	resolveMesh(shape, appearance){
-		return DiceMeshLibrary.get(shape, appearance.mesh ?? this.systems.get(appearance.system)?.mesh) ?? DiceMeshLibrary.get(shape, "legacy");
+		return DiceMeshLibrary.get(shape, appearance.mesh ?? this.systems.get(appearance.system)?.mesh) ?? DiceMeshLibrary.defaultOf(shape);
 	}
 
 	packDie(type, system){
@@ -1252,7 +1252,7 @@ export class DiceFactory {
 		let geom = null, mesh = null;
 		if(!diceobj.modelFile){
 			mesh = this.resolveMesh(diceobj.shape, appearance);
-			const geometryKey = diceobj.shape+mesh?.name+scopedScale+(mesh?.unit ? "x"+diceobj.scale : "");
+			const geometryKey = diceobj.shape+mesh?.name+(mesh?.unit ? scopedScale*diceobj.scale : scopedScale);
 			geom = this.geometries[geometryKey];
 			if(!geom) {
 				geom = await this.createGeometry(diceobj.shape, diceobj.scale, scopedScale, mesh);
@@ -1451,7 +1451,7 @@ export class DiceFactory {
 
 		const isHeritedFromShape = ["d3","d5","d7"].includes(diceobj.type) || (diceobj.type == "df"&&diceobj.shape == "d6");
 		const layoutMesh = DiceMeshLibrary.get(diceobj.shape, materialData.mesh);
-		const layout = layoutMesh.layout(labels.length, diceobj.values.length, isHeritedFromShape, tileSize ?? 256);
+		const layout = layoutMesh.layout(labels.length, diceobj.values.length, isHeritedFromShape, tileSize ?? 256, diceobj.scale / diceobj.scaleModifier);
 
 		var mat;
 		const ownEmissive = diceobj.emissive && diceobj.emissive !== 0x000000;
@@ -1524,7 +1524,7 @@ export class DiceFactory {
 		let canvasLabel = document.createElement("canvas");
 		let contextLabel = canvasLabel.getContext("2d");
 
-		if(layout.smooth)
+		if(layout.smooth || (layoutMesh.unit && !layout.packed))
 			mat.flatShading = false;
 
 		for(const used of [canvas, canvasBump, canvasEmissive, canvasLabel].filter(Boolean)){
@@ -1591,7 +1591,7 @@ export class DiceFactory {
 
 		let rank = 0;
 		const plan = layout.packed ? DicePainter.plan(materialData.mesh + diceobj.shape + layout.tileSize, layout) : null;
-		const faces = layout.faces.map((face, i) => ({ ...face, ...plan?.faces[i], shapeFace: face.edge ? 0 : ++rank }));
+		const faces = layout.faces.map((face, i) => ({ ...face, ...plan?.faces[i], shapeFace: face.edge ? 0 : face.value ?? ++rank }));
 		for (const face of faces) {
 			let look;
 			if (face.edge) {
@@ -2970,13 +2970,13 @@ export class DiceFactory {
 	
 	loadGeometry(type, scopedScale, mesh = DiceMeshLibrary.get(type, "legacy"), typeScale = 1) {
 		const bufferGeometry = mesh.geometry();
-		//raw vertices are ~100 units per edge, normalize to unit then scale
-		const k = scopedScale / 100 * (mesh.unit ? typeScale : 1);
+		//the vertices of legacy are ~100 units per edge
+		const k = mesh.unit ? scopedScale * typeScale : scopedScale / 100;
 		bufferGeometry.scale(k, k, k);
 
 		//cannon-es Cylinder axis is Y; d2 geometry has its flat faces along Z
 		//https://github.com/pmndrs/cannon-es/pull/30
-		if (type === 'd2')
+		if (type === 'd2' && !mesh.unit)
 			bufferGeometry.rotateX(Math.PI / 2);
 
 		return bufferGeometry;

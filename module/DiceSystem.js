@@ -223,8 +223,9 @@ export class DiceSystem extends DiceSettings {
     }
 
     /**
-     * Set the mesh the dice of this system are drawn on: "legacy" (the default), "chamfered" or "rounded".
-     * Every shape that has a mesh of this name uses it, the others stay on "legacy". 3D models are not changed.
+     * Set the mesh the dice of this system are drawn on: "legacy" (the default), "chamfered", "rounded" or a mesh
+     * registered with addDiceMesh.
+     * Every shape that has a mesh of this name uses it, the others stay on their default mesh. 3D models are not changed.
      * If this system doesn't have a die type, the Standard die shown instead is drawn on this mesh too.
      * @param {string} name - name of the mesh, ex: "rounded"
      * @return {DiceSystem} this system, for chaining

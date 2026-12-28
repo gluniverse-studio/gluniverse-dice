@@ -128,6 +128,7 @@ Each dice shape (d6, d20...) has several meshes. Choose the one your dice are dr
 - `legacy`: the original mesh of each shape in Dice So Nice until v6.5.0. Default.
 - `chamfered`: same shape as legacy, but better memory management and with edge blending. Recommended over legacy.
 - `rounded`: rounded edges and corners.
+- The name of your own mesh, see [Adding a custom mesh](/foundryvtt-dice-so-nice/api/customization/#adding-a-custom-mesh).
 
 ```javascript
 pack.setMesh('rounded');

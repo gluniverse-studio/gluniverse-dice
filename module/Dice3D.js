@@ -1,4 +1,5 @@
 import { DiceFactory } from './engine/DiceFactory.js';
+import { DiceMeshLibrary } from './engine/DiceMeshLibrary.js';
 import { DsnSettings } from './settings/DsnSettings.js';
 import { DiceBox } from './rendering/DiceBox.js';
 import { DiceColors, TEXTURELIST, COLORSETS } from './engine/DiceColors.js';
@@ -88,11 +89,27 @@ export class Dice3D {
      * @param {Number} [bundle.mass] - overrides the mass inherited from the die type
      * @param {Number} [bundle.inertia] - overrides the inertia inherited from the die type
      * @param {Number} [bundle.scaleModifier] - overrides the default scale modifier of presets using this shape
-     * @param {Array<Number>} [bundle.labelUp] - [x, y, z] direction of the top of the labels, for a preset without a modelFile. Default: [0, 1, 0]
      * @returns {Boolean} true if the shape was registered, false if the bundle was rejected (see console)
      */
     addDiceShape(bundle) {
         return this.DiceFactory.addDiceShape(bundle);
+    }
+
+    /**
+     * Register a mesh. It is used to draw the dice of a shape instead of the standard one, for each DiceSystem
+     * that selects it with setMesh(name). A shape can have several meshes.
+     *
+     * @param {Object} mesh
+     * @param {String} mesh.name - name of the mesh (prefix with your module id, e.g. "mymodule.sharp"). Use the same name for each shape
+     * @param {String} mesh.shape - a shape of Dice So Nice ("d6", "d20"...) or a name registered with addDiceShape
+     * @param {Array<Number>|Float32Array} mesh.position - x, y, z of each vertex, in the units of the vertices of the shape
+     * @param {Array<Number>|Float32Array} mesh.normal - x, y, z of each vertex normal
+     * @param {Array<Number>|Float32Array} mesh.uv - u, v of each vertex, from 0 to 1, with 0, 0 at the top left of the texture
+     * @param {Array<Number>|Uint16Array} mesh.index - three vertices for each triangle, counter-clockwise from outside
+     * @param {Object} [mesh.layout] - where each face is on the texture, see the documentation. Default: the same grid as the legacy meshes
+     */
+    addDiceMesh(mesh) {
+        DiceMeshLibrary.addMesh(mesh);
     }
 
     /**

@@ -556,7 +556,7 @@ export class DiePictures {
 		const normal = faces?.find(face => face.value === faceValue)?.normal;
 		view ??= DiePictures.VIEWS[!normal && diceobj.modelFile ? "model" : diceobj.shape] ?? DiePictures.VIEWS.default;
 		const standard = diceobj.modelFile ? this._standardGeometry(factory, diceobj.shape) : null;
-		const legacy = diceobj.modelFile ? null : this._legacySphere(factory, dicemesh, diceobj.shape, appearance);
+		const legacy = diceobj.modelFile ? null : this._legacySphere(factory, dicemesh, diceobj, appearance);
 		if (!normal) return { view, standard, legacy };
 		const isD4 = diceobj.shape == "d4";
 		holder.quaternion.setFromUnitVectors(normal, new Vector3(0, isD4 ? -1 : 1, 0));
@@ -588,13 +588,13 @@ export class DiePictures {
 	}
 
 	//a die on another mesh is framed like the legacy die of its shape, so that all the pictures of a shape have the same size
-	_legacySphere(factory, dicemesh, shape, appearance) {
+	_legacySphere(factory, dicemesh, { shape, scale: typeScale, scaleModifier }, appearance) {
 		const mesh = factory.resolveMesh(shape, appearance);
 		const legacy = this._standardGeometry(factory, shape);
 		if (!legacy || mesh === DiceMeshLibrary.get(shape, "legacy")) return null;
 		const key = `${shape}|${mesh.name}`;
 		if (!this._shapes.has(key)) {
-			const own = factory.loadGeometry(shape, 100, mesh);
+			const own = factory.loadGeometry(shape, 100, mesh, typeScale / scaleModifier);
 			own.computeBoundingSphere();
 			this._shapes.set(key, own);
 		}
