@@ -15,6 +15,7 @@ import {
 } from 'three';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { DiceScene } from '../engine/DiceScene.js';
+import { DiceEditorPreview } from './DiceEditorPreview.js';
 import { DiceShapeLibrary } from '../engine/DiceShapeLibrary.js';
 import { DicePreset } from '../engine/DicePreset.js';
 import { DiceMeshLibrary } from '../engine/DiceMeshLibrary.js';
@@ -96,9 +97,7 @@ export class DiePictures {
 		if (!box.ready) return null;
 		await box.ready;
 		const factory = box.dicefactory;
-		//"picture" is not a registered role: the look is resolved like a role slot over the global look of the player
-		const roleContext = { picture: { player: look, customizable: true, userId: game.user.id } };
-		const appearance = factory.getAppearanceForDice(DsnSettings.APPEARANCE(game.user), dieType, DsnSettings._roleNotation("picture"), roleContext);
+		const appearance = this._resolve(factory, dieType, look);
 		const diceobj = factory.resolvePreset(dieType, appearance);
 		if (!diceobj.modelLoaded) await (diceobj.modelFile ? diceobj.loadModel(factory.loaderGLTF) : diceobj.loadTextures());
 		if (appearance.libraryDieId) await this._preloadLibraryDie(appearance);
@@ -123,6 +122,43 @@ export class DiePictures {
 		if (this._pictures.size > DiePictures.CACHE_SIZE)
 			this._pictures.delete(this._pictures.keys().next().value);
 		return picture;
+	}
+
+	//"picture" is not a registered role: the look is resolved like a role slot over the global look of the player
+	_resolve(factory, dieType, look) {
+		const roleContext = { picture: { player: look, customizable: true, userId: game.user.id } };
+		return factory.getAppearanceForDice(DsnSettings.APPEARANCE(game.user), dieType, DsnSettings._roleNotation("picture"), roleContext);
+	}
+
+	async preview(container, dieType, look, { idleSpin = true } = {}) {
+		await this.startup;
+		if (!this.box) return null;
+		await this.box.ready;
+		const box = this.box;
+		const factory = box.dicefactory;
+		const preview = new DiceEditorPreview(container, factory, { pickFaces: false, idleSpin });
+		await preview.init();
+		let disposed = false;
+		let shown = Promise.resolve();
+		const show = (type, next) => shown = shown.then(async () => {
+			if (disposed || this.box !== box) return;
+			const appearance = this._resolve(factory, type, next ?? {});
+			if (appearance.libraryDieId) await this._preloadLibraryDie(appearance);
+			await preview.refresh(type, appearance, DiceLibrary.getLibraryForUser(game.user));
+		}).catch(err => console.error(err));
+		await show(dieType, look);
+		return {
+			update: (type = dieType, next = look) => {
+				dieType = type;
+				look = next;
+				return show(type, next);
+			},
+			dispose: () => {
+				if (disposed) return;
+				disposed = true;
+				preview.dispose();
+			}
+		};
 	}
 
 	tileKey(kind, id, size = DiePictures.TILE_SIZE) {

@@ -1295,6 +1295,19 @@ export class Dice3D {
     }
 
     /**
+     * Show a live die in an element of your own window, as the dice of this player look on the board: the player turns it by dragging it, and it turns slowly on its own until then
+     * @param {HTMLElement} container - the element the die is drawn in, at its size. Give it a width and a height
+     * @param {String} dieType - a die type, ex: "d20"
+     * @param {Object} [appearance] - same as renderDieImage: `{ global?: {...}, d20?: {...} }`. The fields you omit come from the global look of the player
+     * @param {Object} [options]
+     * @param {Boolean} [options.idleSpin] - the die turns slowly on its own until it is dragged (default: true). Never with reduced motion
+     * @returns {Promise<{update: Function, dispose: Function}|null>} `update(dieType, appearance)` shows another die or look, keeping how it is turned. `dispose()` frees it once your window closes. null when the 3D dice are hidden on this client
+     */
+    createDiePreview(container, dieType = "d20", appearance = {}, options = {}) {
+        return this.pictures.preview(container, dieType, appearance, options);
+    }
+
+    /**
      * Render the pictures of a dice pack and download them in a zip named after its id: picture.webp, the picture of its tile in the Dice Pack list (see DiceSystem.setPicture),
      * and one picture per die the pack makes. They are 128 px with a transparent background, drawn at the High quality. Meant to be typed in the console
      * @param {String} systemId - id of the dice system, ex: "my-dice"

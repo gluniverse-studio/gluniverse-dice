@@ -32,8 +32,11 @@ export class DiceEditorPreview {
     static _count = 0;
     static _rendererSize = new Vector2();
     static MAX_SHADOW_MAP = 1024;
+    //the turn of an idle spin, in px of drag per ms
+    static IDLE_SPEED = 0.03;
 
-    constructor(container, diceFactory) {
+    //pickFaces: a click picks a face and the pointer outlines the face under it. idleSpin: the die turns slowly on its own until it is dragged
+    constructor(container, diceFactory, { pickFaces = true, idleSpin = false } = {}) {
         this.container = container;
         this.diceFactory = diceFactory;
         this.dieMesh = null;
@@ -52,6 +55,9 @@ export class DiceEditorPreview {
         this._drawRequested = false;
         this._disposed = false;
         this._inertia = new TurnInertia();
+        this.pickFaces = pickFaces;
+        this._idleSpin = idleSpin && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+        this._pressed = false;
     }
 
     async init() {
@@ -100,10 +106,11 @@ export class DiceEditorPreview {
             if (event.button !== 0 || !this.dieMesh) return;
             press = { id: event.pointerId, x: event.clientX, y: event.clientY, lastX: event.clientX, lastY: event.clientY, drag: false };
             this.canvas.setPointerCapture(event.pointerId);
+            this._pressed = true;
             this._inertia.stop();
         }, { signal });
         this.canvas.addEventListener("pointermove", event => {
-            if (press?.id !== event.pointerId) return this._point(event);
+            if (press?.id !== event.pointerId) return this.pickFaces ? this._point(event) : undefined;
             if (!press.drag) {
                 if (Math.hypot(event.clientX - press.x, event.clientY - press.y) < DiceEditorPreview.DRAG_START) return;
                 press.drag = true;
@@ -120,15 +127,17 @@ export class DiceEditorPreview {
             const click = !press.drag && event.type === "pointerup";
             const turned = press.drag;
             press = null;
+            this._pressed = false;
             this.canvas.classList.remove("dsn-dragging");
-            if (click) this._pick(event);
-            else if (turned && this._inertia.release(event.timeStamp)) this._updateLoop();
+            if (click && this.pickFaces) this._pick(event);
+            else if (turned) this._inertia.release(event.timeStamp);
+            this._updateLoop();
         };
         this.canvas.addEventListener("pointerup", release, { signal });
         this.canvas.addEventListener("pointercancel", release, { signal });
         this.canvas.addEventListener("pointerenter", () => this._showPicked(true), { signal });
         this.canvas.addEventListener("pointerleave", event => {
-            if (!press) this._point(null);
+            if (!press && this.pickFaces) this._point(null);
             //a finger leaves when it lifts, so the picked faces stay a moment
             this._showPicked(false, event.pointerType === "mouse" ? 0 : DiceEditorPreview.PICKED_STAY);
         }, { signal });
@@ -590,17 +599,23 @@ export class DiceEditorPreview {
     }
 
     _updateLoop() {
-        const needed = !!this.diceScene && (this._drawRequested || this._inertia.spinning || this.diceScene.animatedDiceDetected || this._pointerMoved);
+        const needed = !!this.diceScene && (this._drawRequested || this._inertia.spinning || this._idling() || this.diceScene.animatedDiceDetected || this._pointerMoved);
         if (needed === this._looping) return;
         this._looping = needed;
         if (needed) canvas.app.ticker.add(this._tick, this);
         else canvas.app.ticker.remove(this._tick, this);
     }
 
+    _idling() {
+        return this._idleSpin && !!this.dieMesh && !this._pressed && !this._inertia.spinning;
+    }
+
     _tick() {
         if (this._inertia.spinning) {
             const { dx, dy } = this._inertia.step();
             if (this.dieMesh) this._turn(dx, dy);
+        } else if (this._idling()) {
+            this._turn(DiceEditorPreview.IDLE_SPEED * Math.min(canvas.app.ticker.deltaMS, 100), 0);
         }
         if (this._pointerMoved) this._hover();
         if (this._drawRequested || this.diceScene.animatedDiceDetected) {

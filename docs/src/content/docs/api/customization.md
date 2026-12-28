@@ -478,6 +478,30 @@ The `options` parameter has the following attributes:
 
 Pictures are kept for the session, so asking again for the same picture is instant. Each new picture builds the material of its look and frees it once drawn, so a grid of many different looks builds a material for every picture.
 
+## Showing a live die
+To let the player look at a die from every side, for example in the editor of your themes, show it live in an element of your window. The player turns it by dragging it, it keeps turning a moment when let go, and it turns slowly on its own until it is dragged.
+
+```js
+/**
+ * Show a live die in an element of your own window, as the dice of this player look on the board
+ * @param {HTMLElement} container
+ * @param {String} dieType
+ * @param {Object} [appearance]
+ * @param {Object} [options]
+ * @returns {Promise<{update: Function, dispose: Function}|null>} null when the 3D dice are hidden on this client
+ */
+const preview = await game.dice3d.createDiePreview(element, 'd20', { global: { colorset: 'fire' } });
+await preview?.update('d12', { global: { colorset: 'ice' } });
+preview?.dispose();
+```
+
+The die is drawn at the size of the element, so give it a width and a height. The `appearance` parameter is the one of `renderDieImage`.
+
+`update(dieType, appearance)` shows another die or another look, and keeps how the die is turned. Call `dispose()` when your window closes: it frees what the die uses.
+
+The `options` parameter has the following attributes:
+- (Optional) **idleSpin**: the die turns slowly on its own until it is dragged. Default: `true`. It never does when the player asks for reduced motion
+
 ## Dice roles
 See [Dice Roles](/foundryvtt-dice-so-nice/api/roles/).
 
