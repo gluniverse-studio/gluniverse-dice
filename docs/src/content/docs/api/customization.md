@@ -54,7 +54,7 @@ Note: the texture files size have to be **256*256 pixels**
  * @param {String} (Optional) shape: should be explicit when using a custom die term.
  *        Supported shapes are d2,d4,d6,d8,d10,d12,d14,d16,d20,d24,d30,
  *        or the name of a custom physics shape registered with addDiceShape
- *        (requires a modelFile, see "Adding a custom physics shape" below)
+ *        (see "Adding a custom physics shape" below)
  */
 dice3d.addDicePreset(data, (shape = null));
 ```
@@ -185,7 +185,7 @@ This only works with Foundry VTT v14+ which bundles Font Awesome 7 Pro. For olde
 The development of this feature was sponsored by [Metamorphic Digital](https://www.metamorphic-digital.com/). Thank you!
 :::
 
-By default, a DicePreset with a custom 3D model inherits the collision shape of its die type: a rhombic dodecahedron model would still tumble and land like the standard d12. `addDiceShape` registers a named collision shape, and a preset with a custom 3D model can reference it through the `shape` argument of `addDicePreset`. The die then rolls on its own collider, lands flush on its own faces, and reads results from them.
+By default, a DicePreset with a custom 3D model inherits the collision shape of its die type: a rhombic dodecahedron model would still tumble and land like the standard d12. `addDiceShape` registers a named collision shape, and a preset can reference it through the `shape` argument of `addDicePreset`. The die then rolls on its own collider, lands flush on its own faces, and reads results from them. A preset with a `modelFile` draws its model; a preset without one is drawn from the shape itself (see [Shapes without a 3D model](#shapes-without-a-3d-model)).
 
 ```javascript
 /**
@@ -202,9 +202,10 @@ The `bundle` parameter has the following attributes:
 - **vertices** is an array of `[x, y, z]` vertex coordinates
 - **faces** is an array of faces, each an array of vertex indices wound **counter-clockwise seen from outside** (face normals must point outward)
 - (Optional) **skipLastFaceIndex** set to true if each face entry carries a trailing face id that should be ignored (usually false, exist because of DsN historic)
-- **faceValues** is the value shown by each face, in face order, read from the **top** face when the die lands. Do not use `0` (it means a non-scoring face) and do not duplicate values
+- **faceValues** is the value shown by each face, in face order, read from the **top** face when the die lands. `0` marks a non-scoring face the die can never rest on; do not duplicate the other values
 - **rotationCombinations** is the rotation table: for every pair of face values, the Euler angles `[x, y, z]` (in degrees) that rotate one face onto the other, keyed `"low,high"`. Every pair of distinct face values must be covered
 - (Optional) **mass**, **inertia**, **scaleModifier** override the physics values inherited from the die type
+- (Optional) **labelUp** is the `[x, y, z]` direction labels stand along on a preset without a 3D model, wherever it lies across the face (default: the Y axis)
 
 ```javascript
 dice3d.addDiceShape({
@@ -226,9 +227,31 @@ dice3d.addDicePreset({
 
 ### What is supported
 
-- Custom shapes are for presets with a **custom 3D model** only: the preset must have a `modelFile`, and the shape's `faceValues` must cover every value the die type can produce
+- The shape's `faceValues` must cover every value the die type can produce
 - Only **top-read convex polyhedra** are supported.
 - **Every rotation in `rotationCombinations` must be a rotational symmetry of the polyhedron.** Dice So Nice applies a single quaternion to the visual mesh to force the rolled result: if a rotation is not a symmetry of the collider, the mesh will visibly clips or floats.
+
+### Shapes without a 3D model
+
+A preset that references a custom shape and has no `modelFile` is drawn from the shape itself: flat faces on the collider's vertices, the same size as the collider. Its numbered faces take the preset's `labels` and every appearance a standard die takes (colorset, texture, material, font, player colors...). Faces of value `0` stay blank in the edge color. A label is sized to its face, so on a face narrower than it is tall the label shrinks to fit across it.
+
+```javascript
+dice3d.addDiceShape({
+    name: "mymodule.crystal_d8",
+    type: "ConvexPolyhedron",
+    vertices: [/* ... */],
+    faces: [/* ... */],
+    faceValues: [1, 2, 3, 4, 8, 7, 6, 5, 0, 0 /* the caps */],
+    rotationCombinations: { /* ... */ },
+    labelUp: [0, 1, 0]
+});
+
+dice3d.addDicePreset({
+    type: "d8",
+    labels: ["1", "2", "3", "4", "5", "6", "7", "8"],
+    system: "mymodule"
+}, "mymodule.crystal_d8");
+```
 
 See also [models with a non-standard physical shape](/foundryvtt-dice-so-nice/api/3d-models/#models-with-a-non-standard-physical-shape).
 

@@ -845,7 +845,7 @@ export class DiceFactory {
 			faceValues: bundle.faceValues,
 			rotationCombinations: bundle.rotationCombinations
 		};
-		for(const hint of ["mass", "inertia", "scaleModifier"]){
+		for(const hint of ["mass", "inertia", "scaleModifier", "labelUp"]){
 			if(bundle[hint] !== undefined)
 				definition[hint] = bundle[hint];
 		}
@@ -874,6 +874,8 @@ export class DiceFactory {
 			}
 			presetShape = model.shape;
 		}
+		if(customShapeDef && !dice.modelFile)
+			DiceMeshLibrary.registerShape(presetShape, customShapeDef);
 		let preset = new DicePreset(dice.type, presetShape);
 		let denominator = dice.type.substring(1,dice.type.length);
 
@@ -1249,7 +1251,7 @@ export class DiceFactory {
 		let geom = null, mesh = null;
 		if(!diceobj.modelFile){
 			mesh = this.resolveMesh(diceobj.shape, appearance);
-			const geometryKey = diceobj.shape+mesh?.name+scopedScale;
+			const geometryKey = diceobj.shape+mesh?.name+scopedScale+(mesh?.unit ? "x"+diceobj.scale : "");
 			geom = this.geometries[geometryKey];
 			if(!geom) {
 				geom = await this.createGeometry(diceobj.shape, diceobj.scale, scopedScale, mesh);
@@ -1446,7 +1448,8 @@ export class DiceFactory {
 		let dice_texture = Array.isArray(materialData.texture) ? materialData.texture[0] : materialData.texture;
 
 		const isHeritedFromShape = ["d3","d5","d7"].includes(diceobj.type) || (diceobj.type == "df"&&diceobj.shape == "d6");
-		const layout = DiceMeshLibrary.get(diceobj.shape, materialData.mesh).layout(labels.length, diceobj.values.length, isHeritedFromShape, tileSize ?? 256);
+		const layoutMesh = DiceMeshLibrary.get(diceobj.shape, materialData.mesh);
+		const layout = layoutMesh.layout(labels.length, diceobj.values.length, isHeritedFromShape, tileSize ?? 256);
 
 		var mat;
 		const ownEmissive = diceobj.emissive && diceobj.emissive !== 0x000000;
@@ -1494,9 +1497,11 @@ export class DiceFactory {
 			if(materialData.fontScale[diceobj.type])
 				font.scale = materialData.fontScale[diceobj.type];
 			else{
-				font.scale = DICE_SCALE[diceobj.shape];
+				font.scale = DICE_SCALE[diceobj.shape] ?? DICE_SCALE[diceobj.type] ?? 1;
 			}	
 		}
+		if(layoutMesh.labelScale)
+			font.scale *= layoutMesh.labelScale();
 
 		let canvas = document.createElement("canvas");
 		let context = canvas.getContext("2d", {alpha: true});
@@ -2926,13 +2931,13 @@ export class DiceFactory {
 	async createGeometry(type, typeScale, scopedScale, mesh = DiceMeshLibrary.get(type, "legacy")) {
 		if (!mesh)
 			throw new Error(`Invalid geometry type: ${type}`);
-		return this.loadGeometry(type, scopedScale, mesh);
+		return this.loadGeometry(type, scopedScale, mesh, typeScale);
 	}
 	
-	loadGeometry(type, scopedScale, mesh = DiceMeshLibrary.get(type, "legacy")) {
+	loadGeometry(type, scopedScale, mesh = DiceMeshLibrary.get(type, "legacy"), typeScale = 1) {
 		const bufferGeometry = mesh.geometry();
-		//raw vertices are ~100 units per edge, normalize to unit then scale
-		const k = scopedScale / 100;
+		//raw vertices are ~100 units per edge, normalize to unit then scale. A mesh built from a registered shape is in the units of its collider, which the preset scale sizes
+		const k = scopedScale / 100 * (mesh.unit ? typeScale : 1);
 		bufferGeometry.scale(k, k, k);
 
 		//cannon-es Cylinder axis is Y; d2 geometry has its flat faces along Z

@@ -15,6 +15,82 @@ export class DiceMeshLibrary {
         this.meshes.get(shape).set(name, { shape, name, geometry, layout, faceKeys });
     }
 
+    //a registered shape without a model file: flat faces built from its own vertices, each numbered face in its tile of the legacy layout, the faces of value 0 in the first edge tile.
+    //vertices stay in the units of the collider (times 100, like DICE_MODELS) and the factory scales them by the preset scale, so the die is drawn the size it rolls
+    static registerShape(shape, definition) {
+        if (this.get(shape, "legacy"))
+            return;
+        const faces = definition.faces.map(face => definition.skipLastFaceIndex ? face.slice(0, -1) : face);
+        const values = definition.faceValues;
+        const count = values.filter(value => value !== 0).length;
+        const leading = DiceLayout.metricsOf(shape).leading;
+        const layout = DiceLayout.legacy(shape, leading + count, count, false, 256);
+        let built = null;
+        const build = () => built ??= this._fromPolyhedron(definition.vertices, faces, values, definition.labelUp, layout, leading);
+        this.register(shape, "legacy", {
+            unit: true,
+            labelScale: () => build().labelScale,
+            geometry: () => this._geometry(build()),
+            faceKeys: () => build().keys,
+            layout: (labelCount, faceCount, repeated, tileSize) => DiceLayout.legacy(shape, labelCount, faceCount, repeated, tileSize)
+        });
+    }
+
+    static _fromPolyhedron(vertices, faces, values, labelUp, layout, leading) {
+        const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+        const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+        const unit = v => {
+            const length = Math.hypot(v[0], v[1], v[2]);
+            return length > 1e-9 ? v.map(x => x / length) : null;
+        };
+        const planes = faces.map(face => {
+            const points = face.map(i => vertices[i]);
+            const center = points.reduce((sum, p) => sum.map((x, k) => x + p[k] / points.length), [0, 0, 0]);
+            const normal = unit(points.reduce((sum, p, i) => {
+                const q = points[(i + 1) % points.length];
+                return [sum[0] + (p[1] - q[1]) * (p[2] + q[2]), sum[1] + (p[2] - q[2]) * (p[0] + q[0]), sum[2] + (p[0] - q[0]) * (p[1] + q[1])];
+            }, [0, 0, 0]));
+            //numbers stand along labelUp where it lies across the face, else along Y, else along Z
+            const along = direction => direction && unit(sub(direction, normal.map(x => x * dot(direction, normal))));
+            const up = along(labelUp) ?? along([0, 1, 0]) ?? along([0, 0, 1]);
+            const right = cross(up, normal);
+            const flat = points.map(p => [dot(sub(p, center), right), dot(sub(p, center), up)]);
+            const reach = Math.max(...flat.map(([x, y]) => Math.max(Math.abs(x), Math.abs(y))));
+            const across = Math.max(...flat.map(([x]) => Math.abs(x)));
+            return { points, normal, flat, reach, across };
+        });
+        //one scale for every numbered face so that numbers keep the same size on the die
+        const tile = layout.tileSize;
+        const numbered = planes.filter((_, f) => values[f] !== 0);
+        const shared = tile * 0.46 / Math.max(...numbered.map(plane => plane.reach));
+        const position = [], normal = [], uv = [], index = [], keys = [];
+        planes.forEach((plane, f) => {
+            const key = values[f] === 0 ? 0 : leading + values[f] - 1;
+            const [x, y] = layout.faces[key].frame;
+            const scale = values[f] === 0 ? tile * 0.46 / plane.reach : shared;
+            const first = position.length / 3;
+            plane.points.forEach((p, i) => {
+                position.push(p[0] * 100, p[1] * 100, p[2] * 100);
+                normal.push(...plane.normal);
+                uv.push((x + tile / 2 + plane.flat[i][0] * scale) / layout.width, (y + tile / 2 - plane.flat[i][1] * scale) / layout.height);
+                keys.push(key);
+            });
+            for (let i = 1; i < plane.points.length - 1; i++)
+                index.push(first, first + i, first + i + 1);
+        });
+        //a label is sized to its tile: on a face narrower than the tile it shrinks to fit across the face
+        const labelScale = Math.min(1, 2 * Math.min(...numbered.map(plane => plane.across)) * shared / tile * 0.85);
+        return {
+            labelScale,
+            position: new Float32Array(position),
+            normal: new Float32Array(normal),
+            uv: new Float32Array(uv),
+            index: new Uint16Array(index),
+            keys: new Float32Array(keys)
+        };
+    }
+
     static get(shape, name) {
         return this.meshes.get(shape)?.get(name) ?? null;
     }
@@ -51,7 +127,7 @@ export class DiceMeshLibrary {
         const geometry = new BufferGeometry();
         geometry.setAttribute("position", new BufferAttribute(arrays.position.slice(), 3));
         geometry.setAttribute("normal", new BufferAttribute(arrays.normal.slice(), 3));
-        geometry.setAttribute("uv", new BufferAttribute(arrays.uv.slice(), 2, true));
+        geometry.setAttribute("uv", new BufferAttribute(arrays.uv.slice(), 2, arrays.uv instanceof Uint16Array));
         geometry.setIndex(new BufferAttribute(arrays.index.slice(), 1));
         return geometry;
     }
