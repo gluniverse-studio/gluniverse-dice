@@ -1375,7 +1375,7 @@ export class DiceFactory {
 				geom.setAttribute("dsnFaceKey", new BufferAttribute(mesh.faceKeys(), 1));
 
 			dicemesh = new Mesh(geom, material);
-			//a mesh in the units of its collider already has the preset scale, scaleModifier included
+			//the geometry of a unit mesh already has the scaleModifier applied
 			if(!mesh?.unit && diceobj.scaleModifier && diceobj.scaleModifier !== 1){
 				const s = diceobj.scaleModifier;
 				dicemesh.scale.set(s, s, s);
@@ -1501,7 +1501,7 @@ export class DiceFactory {
 				font.scale = DICE_SCALE[diceobj.shape] ?? DICE_SCALE[diceobj.type] ?? 1;
 			}	
 		}
-		//a mesh with its own label scale sizes the labels for its faces: the scale of the die type only shifts it, so a look with a bigger or smaller font keeps its difference
+		//font.scale is made for the standard die of this type. We only keep the difference, in case the colorset has a bigger or smaller font
 		if(layoutMesh.labelScale)
 			font.scale *= layoutMesh.labelScale(labels) / (DICE_SCALE[diceobj.type] ?? 1);
 
@@ -2944,7 +2944,7 @@ export class DiceFactory {
 	
 	loadGeometry(type, scopedScale, mesh = DiceMeshLibrary.get(type, "legacy"), typeScale = 1) {
 		const bufferGeometry = mesh.geometry();
-		//raw vertices are ~100 units per edge, normalize to unit then scale. A mesh built from a registered shape is in the units of its collider, which the preset scale sizes
+		//raw vertices are ~100 units per edge, normalize to unit then scale
 		const k = scopedScale / 100 * (mesh.unit ? typeScale : 1);
 		bufferGeometry.scale(k, k, k);
 

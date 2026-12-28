@@ -75,8 +75,7 @@ export class Dice3D {
      * Register a custom physics shape under a name. Presets can then reference it
      * through the `shape` argument of `addDicePreset`, so the die tumbles, lands, and
      * reads on its own collision geometry instead of the standard shape of its die type.
-     * A preset with a 3D model draws its model; a preset without one is drawn from the
-     * shape itself, with flat faces that take labels and every appearance like a standard die.
+     * If the preset has no modelFile, the die is drawn from the shape itself.
      *
      * @param {Object} bundle - the shape bundle
      * @param {String} bundle.name - unique shape name (prefix with your module id, e.g. "mymodule.rhombic_d12")
@@ -84,12 +83,12 @@ export class Dice3D {
      * @param {Array<Array<Number>>} bundle.vertices - [x, y, z] per vertex, as-authored coordinates
      * @param {Array<Array<Number>>} bundle.faces - vertex indices per face, counter-clockwise from outside
      * @param {Boolean} [bundle.skipLastFaceIndex] - true if each face entry carries a trailing face id to ignore
-     * @param {Array<Number>} bundle.faceValues - value shown by each face (top read), no 0
+     * @param {Array<Number>} bundle.faceValues - value shown by each face (top read), 0 for a face without a result
      * @param {Object} bundle.rotationCombinations - Euler degrees [x, y, z] keyed "low,high" for every pair of face values
      * @param {Number} [bundle.mass] - overrides the mass inherited from the die type
      * @param {Number} [bundle.inertia] - overrides the inertia inherited from the die type
      * @param {Number} [bundle.scaleModifier] - overrides the default scale modifier of presets using this shape
-     * @param {Array<Number>} [bundle.labelUp] - [x, y, z] direction the labels stand along on a preset without a model, where it lies across the face (default: Y)
+     * @param {Array<Number>} [bundle.labelUp] - [x, y, z] direction of the top of the labels, for a preset without a modelFile. Default: [0, 1, 0]
      * @returns {Boolean} true if the shape was registered, false if the bundle was rejected (see console)
      */
     addDiceShape(bundle) {

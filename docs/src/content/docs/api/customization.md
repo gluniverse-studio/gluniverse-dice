@@ -185,7 +185,7 @@ This only works with Foundry VTT v14+ which bundles Font Awesome 7 Pro. For olde
 The development of this feature was sponsored by [Metamorphic Digital](https://www.metamorphic-digital.com/). Thank you!
 :::
 
-By default, a DicePreset with a custom 3D model inherits the collision shape of its die type: a rhombic dodecahedron model would still tumble and land like the standard d12. `addDiceShape` registers a named collision shape, and a preset can reference it through the `shape` argument of `addDicePreset`. The die then rolls on its own collider, lands flush on its own faces, and reads results from them. A preset with a `modelFile` draws its model; a preset without one is drawn from the shape itself (see [Shapes without a 3D model](#shapes-without-a-3d-model)).
+By default, a DicePreset with a custom 3D model inherits the collision shape of its die type: a rhombic dodecahedron model would still tumble and land like the standard d12. `addDiceShape` registers a named collision shape, and a preset can reference it through the `shape` argument of `addDicePreset`. The die then rolls on its own collider, lands flush on its own faces, and reads results from them. If the preset has no `modelFile`, the die is drawn from the shape itself, see [Shapes without a 3D model](#shapes-without-a-3d-model).
 
 ```javascript
 /**
@@ -202,10 +202,10 @@ The `bundle` parameter has the following attributes:
 - **vertices** is an array of `[x, y, z]` vertex coordinates
 - **faces** is an array of faces, each an array of vertex indices wound **counter-clockwise seen from outside** (face normals must point outward)
 - (Optional) **skipLastFaceIndex** set to true if each face entry carries a trailing face id that should be ignored (usually false, exist because of DsN historic)
-- **faceValues** is the value shown by each face, in face order, read from the **top** face when the die lands. `0` marks a non-scoring face the die can never rest on; do not duplicate the other values
+- **faceValues** is the value shown by each face, in face order, read from the **top** face when the die lands. Use `0` for a face without a result. The die must not be able to land on it. Do not use the other values twice
 - **rotationCombinations** is the rotation table: for every pair of face values, the Euler angles `[x, y, z]` (in degrees) that rotate one face onto the other, keyed `"low,high"`. Every pair of distinct face values must be covered
 - (Optional) **mass**, **inertia**, **scaleModifier** override the physics values inherited from the die type
-- (Optional) **labelUp** is the `[x, y, z]` direction labels stand along on a preset without a 3D model, wherever it lies across the face (default: the Y axis)
+- (Optional) **labelUp** is the `[x, y, z]` direction of the top of the labels, for a preset without a `modelFile`. Default: `[0, 1, 0]`
 
 ```javascript
 dice3d.addDiceShape({
@@ -233,7 +233,9 @@ dice3d.addDicePreset({
 
 ### Shapes without a 3D model
 
-A preset that references a custom shape and has no `modelFile` is drawn from the shape itself: flat faces on the collider's vertices, the same size as the collider. Its numbered faces take the preset's `labels` and every appearance a standard die takes (colorset, texture, material, font, player colors...). Faces of value `0` stay blank in the edge color. A label is sized to its face, so on a face narrower than it is tall the label shrinks to fit across it.
+If you do not set a `modelFile`, the die is drawn from the custom shape itself, with flat faces. This is useful if you want a special shape that still uses the appearance selected by the player (colorset, texture, material, font...), like a standard die.
+
+The faces with a value of `0` have no label and use the edge color. All the labels of a die have the same size, based on its smallest face, so they will be small if your shape has a narrow face.
 
 ```javascript
 dice3d.addDiceShape({
