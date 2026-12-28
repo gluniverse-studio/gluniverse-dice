@@ -11,7 +11,7 @@ const METAL = { base: { metalness: 1, roughness: 0.35, clearcoat: 0 }, fallback:
 
 export const ELEMENTS = {
     bludgeoning: {
-        ...METAL, main: '#4c4a4d', accent: '#a8632f', label: '#f4efe4', outline: '#0b0a0a', edge: '#77736f',
+        ...METAL, still: true, main: '#4c4a4d', accent: '#a8632f', label: '#f4efe4', outline: '#0b0a0a', edge: '#77736f',
         //black iron beaten with a hammer: overlapping dents, rust in the seams, bright metal on the worn edges
         shader: /* glsl */`
 //the blow this point belongs to: every blow leaves a round dent, and where two meet stays a ridge. xyz: from its middle, w: to the ridge
@@ -53,7 +53,7 @@ void gdeElement(inout Gde die) {
 }`
     },
     piercing: {
-        ...METAL, main: '#5d7896', accent: '#e8f2ff', label: '#ffffff', outline: '#070b12', edge: '#c3d3e6',
+        ...METAL, still: true, main: '#5d7896', accent: '#e8f2ff', label: '#ffffff', outline: '#070b12', edge: '#c3d3e6',
         //blued steel with needles of bright steel that run from every edge to a point in the middle of the face
         shader: /* glsl */`
 void gdeElement(inout Gde die) {
@@ -216,7 +216,7 @@ void gdeElement(inout Gde die) {
 }`
     },
     cold: {
-        ...LIQUID, main: '#5fc4f2', accent: '#f2fcff', label: '#ffffff', outline: '#062a4d', edge: '#bdeaff',
+        ...LIQUID, still: true, main: '#5fc4f2', accent: '#f2fcff', label: '#ffffff', outline: '#062a4d', edge: '#bdeaff',
         //a block of ice: cracks that cross it, air trapped in it, frost that grows from its edges
         shader: /* glsl */`
 float gdeFrost(vec3 p) { vec4 n = gdeTex(p * 1.6), m = gdeTex(p * 3.7 + 0.4); return n.a * 0.6 + m.a * 0.4 + m.r * 0.3; }

@@ -35,6 +35,7 @@ test('every damage type of Pathfinder 2e has a look, and its texts', () => {
     for (const [type, e] of Object.entries(ELEMENTS)) {
         for (const color of ['main', 'accent', 'label', 'outline', 'edge']) assert.match(e[color], /^#[0-9a-f]{6}$/, `${type}.${color}`);
         assert.ok(e.fallback && e.weight > 0 && e.base, type);
+        assert.equal(!e.still, e.shader.includes('gdeTime'), `${type}: only what moves keeps the board drawing`);
     }
 });
 
