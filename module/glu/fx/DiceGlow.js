@@ -6,7 +6,7 @@ import { BufferAttribute, BufferGeometry, Matrix4, Mesh, MeshBasicMaterial, Quat
 import { MODULE_ID } from '../LegacyIdentity.js';
 import { DiceSFXManager } from '../../sfx/DiceSFXManager.js';
 import { diceUniforms } from './DiceShader.js';
-import { glowAt, glowLook } from './GlowLook.js';
+import { glowAt } from './GlowTime.js';
 
 const SETTING = "settleGlow";
 //triangles whose directions are this close (cosine) are one face
@@ -93,10 +93,6 @@ class ResultGlow {
         if (!material) return null;
         const uniforms = diceUniforms(material);
         if (!aimAtResult(dicemesh, uniforms)) return null;
-        const { tint, stroke, backlit } = glowLook(die.appearance);
-        uniforms.gluTint.value.fromArray(tint);
-        uniforms.gluStroke.value.fromArray(stroke);
-        uniforms.gluGlow.value.w = backlit;
         //in the glow pass
         material.userData.glow = true;
         return new ResultGlow(die, box, uniforms.gluGlow.value);
@@ -116,9 +112,9 @@ class ResultGlow {
         if (!this.die.onBoard) this.destroyed = true;
     }
 
-    _show({ strength, heat, spread, done }) {
+    _show({ strength, flare, spread, done }) {
         this.glow.x = strength;
-        this.glow.y = heat;
+        this.glow.y = flare;
         this.glow.z = spread;
         if (done) this.destroyed = true;
     }
