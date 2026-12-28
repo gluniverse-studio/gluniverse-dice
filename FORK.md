@@ -193,7 +193,7 @@ field of the look: one that is missing would come from the player's own dice.
 **Telling them apart.** Each type has a colour, a brightness and a pattern that no other has, and the pattern alone
 is enough where two colours look alike to a colour-blind player: rivets, needles, hot cuts, veins, bubbles, snow
 crystals, yellow bolts, lava crust, rings, a green and gold sun, a black hole, a circle of runes, spirals,
-scales, rising threads, plain pearl with a gold edge. Keep it so when a look changes, and look at all sixteen at table size.
+scales, rising threads, black stone with white cracks. Keep it so when a look changes, and look at all sixteen at table size.
 
 **Limits.** A dice system with 3D models or its own theme keeps its look. The Foundry coin (`dc`) stays a coin.
 Without Realistic Lighting a die is a plain one in the colour of its type.

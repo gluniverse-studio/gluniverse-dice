@@ -917,39 +917,57 @@ void gdeElement(inout Gde die) {
 }`
     },
     untyped: {
-        ...LIQUID, main: '#e9e2dc', accent: '#c9a35a', label: '#2a2420', outline: '#fffaf2', edge: '#c9a35a', fallback: 'pristine', quiet: 0.0, still: true, rim: GOLD,
-        //plain white mother of pearl with a narrow gold edge: no element, only quality
+        base: { metalness: 0, roughness: 0.5, clearcoat: 0, specularIntensity: 0.55 }, fallback: 'plastic', weight: 4, main: '#24262a', plain: '#17181b', accent: '#e6eef8', label: '#eef2f6', outline: '#050506', edge: '#dfe6ee', quiet: 0.35, rim: IRON,
+        //black stone that has been struck until it broke: flat splinters, and a cold white light in the widest cracks. No color, no element, only harm
         shader: /* glsl */`
+//the splinter this point belongs to, and how far it is to the crack around it
+vec4 gdeSplinter(vec3 p) {
+    vec3 cell = floor(p), at = fract(p), near = vec3(0.0), who = vec3(0.0);
+    float first = 9.0, crack = 9.0;
+    vec3 others[27];
+    for (int i = 0; i < 27; i++) {
+        vec3 c = vec3(i % 3, (i / 3) % 3, i / 9) - 1.0;
+        vec3 h = gdeHash3(cell + c + 31.0);
+        others[i] = at - c - h;
+        float d = dot(others[i], others[i]);
+        if (d < first) { first = d; near = others[i]; who = h; }
+    }
+    for (int i = 0; i < 27; i++) {
+        vec3 to = near - others[i];
+        float l = dot(to, to);
+        if (l > 1e-4) crack = min(crack, (dot(others[i], others[i]) - first) / (2.0 * sqrt(l)));
+    }
+    return vec4(who, crack);
+}
 void gdeElement(inout Gde die) {
-    vec3 q = gdeP + gdeR * 0.05;
-    vec4 a = gdeTex(q * 0.26 + 0.4);
-    vec4 b = gdeTex(q * 0.34 + (a.rgr - 0.5) * 0.9), grit = gdeTex(gdeP * 7.0);
-    float layers = (b.r + dot(q, vec3(0.2, 0.33, 0.1)) + (gdeTex(q * 1.4).g - 0.5) * 0.05) * 11.0;
-    float wave = 0.5 + 0.5 * sin(layers * 6.28318);
-    //the edge of each layer of the shell is a thin line
-    float hair = layers * 5.0, blur = clamp(fwidth(hair), 0.0, 1.0);
-    float thin = mix(0.5 + 0.5 * cos(hair * 6.28318), 0.5, smoothstep(0.25, 0.8, blur));
-    float facing = clamp(-dot(gdeV, gdeN), 0.0, 1.0);
-    vec3 film = 0.5 + 0.5 * cos(6.28318 * (vec3(0.0, 0.33, 0.67) + facing * 1.3 + b.g * 2.6 + wave * 0.2 + thin * 0.05));
-    vec3 pearl = gdeMain * mix(vec3(0.86), 0.62 + 0.45 * film, 0.3) * (0.9 + 0.07 * wave + 0.04 * thin);
-    //silk: parts of the shell flash together
-    float silk = pow(clamp(0.5 + 0.5 * sin(b.r * 17.0 + dot(gdeV, gdeA) * 7.0 + dot(gdeV, gdeB) * 5.0), 0.0, 1.0), 4.0);
-    die.color = pearl * 0.8;
-    die.light = film * gdeMain * (0.03 + 0.14 * pow(1.0 - facing, 2.0) + 0.05 * silk) * environmentLight;
-    die.bump = (b.rgr - 0.5) * 0.12;
-    die.rough = 0.16 + 0.1 * a.g;
-
-    //the setting: a plain narrow band of brushed gold, ground round
-    float wide = min(0.045, gdeInner * 0.13);
-    float gold = 1.0 - smoothstep(wide - gdePixel, wide + gdePixel, gdeEdge);
-    vec3 metal = gdeAccent * (0.9 + 0.2 * grit.g);
-    die.color = mix(die.color, metal, gold);
-    die.light = mix(die.light, metal * gdeRoom(gdeN, 0.6) * 0.15, gold);
-    die.bump = mix(die.bump, gdeBevel(wide) + (grit.rgr - 0.5) * 0.12, gold);
-    die.metal = gold;
-    die.rough = mix(die.rough, 0.24, gold);
-    //the pearl lies a little deeper than the gold
-    die.color *= 1.0 - 0.55 * (1.0 - gold) * exp(-max(gdeEdge - wide, 0.0) / 0.014);
+    vec4 rough = gdeTex(gdeP * 0.7 + 0.3), chips = gdeTex(gdeP * 2.9), grit = gdeTex(gdeP * 8.1);
+    vec3 jag = (rough.rgr - 0.5) * 0.1 + (chips.rgr - 0.5) * 0.025 + (grit.grg - 0.5) * 0.012;
+    const float GRID = 2.1;
+    vec4 splinter = gdeSplinter(gdeP * GRID + 11.0 + jag);
+    float crack = splinter.w / GRID;
+    //some cracks are wide open, others only a line
+    float open = smoothstep(0.46, 0.6, gdeTex(gdeP * 0.45 + 0.8).r);
+    float width = mix(0.004, 0.015, open);
+    float gap = 1.0 - smoothstep(width - gdePixel, width + gdePixel, crack);
+    float lip = (1.0 - smoothstep(0.0, 0.02, crack - width)) * (1.0 - gap);
+    //each splinter is broken off at its own angle, with the ripples of a break in it
+    vec3 tilt = (splinter.xyz - 0.5) * 1.15;
+    float ripple = sin(length(gdeP - (splinter.zxy - 0.5) * 2.0) * 46.0 + chips.r * 5.0) * smoothstep(0.35, 0.8, splinter.y);
+    die.bump = tilt + (chips.rgr - 0.5) * 0.14 + (grit.rgr - 0.5) * 0.06 + tilt * ripple * 0.16;
+    die.color = gdeMain * (0.12 + 1.3 * splinter.x * splinter.x * splinter.x) * (0.85 + 0.3 * grit.g);
+    die.color = mix(die.color, vec3(0.2, 0.21, 0.23), lip * 0.6);
+    float worn = 1.0 - smoothstep(0.004, 0.012 + 0.05 * max(chips.g - 0.42, 0.0), gdeEdge);
+    die.color = mix(die.color, vec3(0.16, 0.17, 0.19), worn * 0.85);
+    die.color *= 1.0 - 0.96 * gap;
+    //the light is deep down: it shifts against the crack as the die turns, and swells slowly
+    vec3 below = gdeP + gdeR * 0.06;
+    float deep = gdeSplinter(below * GRID + 11.0 + jag).w / GRID;
+    float swell = 0.72 + 0.28 * sin(gdeTime * 1.1 + rough.g * 12.0);
+    float light = gap * open * swell * (0.35 + 0.65 * exp(-deep / 0.02));
+    float spill = (1.0 - gap) * open * exp(-(crack - width) / 0.013) * swell;
+    die.light = gdeAccent * (light * 1.1 + spill * 0.035) + die.color * gdeRoom(normalize(gdeN - die.bump), 0.7) * 0.2;
+    die.glow = gdeAccent * light * 0.1;
+    die.rough = mix(0.24 + 0.2 * chips.g, 0.95, gap);
 }`
     }
 };
