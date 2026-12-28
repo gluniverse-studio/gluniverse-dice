@@ -63,7 +63,7 @@ export class DiceMeshLibrary {
             const right = cross(up, normal);
             const around = points.map(p => [dot(sub(p, center), right), dot(sub(p, center), up)]);
             //a label is always drawn in the middle of its tile, so we center the tile on the best spot for the label
-            const { at, half } = this._labelSpot(around, aspect);
+            const { at } = this._labelSpot(around, aspect);
             const flat = around.map(([x, y]) => [x - at[0], y - at[1]]);
             const reach = Math.max(...flat.map(([x, y]) => Math.max(Math.abs(x), Math.abs(y))));
             return { points, normal, flat, reach };
