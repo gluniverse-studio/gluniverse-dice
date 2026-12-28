@@ -759,6 +759,8 @@
     "DICESONICE.editorPickPicture": "Pick a picture",
     "DICESONICE.editorRemovePicture": "Remove the picture",
     "DICESONICE.editorFlipPicture": "Flip the picture",
+    "DICESONICE.editorTintPicture": "Use Label Color",
+    "DICESONICE.editorPictureOwnColors": "Turn on \"Use Label Color\" for this picture first",
     "DICESONICE.editorTextureFile": "Texture file of your own",
     "DICESONICE.editorTextureMaterial": "Texture's material",
     "DICESONICE.editorFontDefault": "Default font",

@@ -1527,7 +1527,9 @@ export class DiceFactory {
 		let canvasMask = canvasBump;
 		const relief = { base: contextBump, off: null };
 		const flatFace = Object.values(materialData.perFaceOverrides ?? {}).some(override => override.textureRelief === false || override.labelRelief === false);
-		if (this.realisticLighting && (!(materialData.textureRelief && materialData.labelRelief) || flatFace)) {
+		//white is transparent in the glass mask, so a white picture would not be visible. We draw its shape in grey instead, like the numbers
+		const pictureMask = (glassMask || metalMask) && Object.values(materialData.perFaceOverrides ?? {}).some(override => override.labelImageObj && !override.labelImageTint);
+		if (pictureMask || (this.realisticLighting && (!(materialData.textureRelief && materialData.labelRelief) || flatFace))) {
 			relief.off = DicePainter.NOTHING;
 			if (glassMask || metalMask) {
 				canvasMask = document.createElement("canvas");
@@ -1599,7 +1601,7 @@ export class DiceFactory {
 			face.look = look;
 		}
 
-		const labelsOf = face => this.createTextMaterial(context, reliefOf(face, "labelRelief"), contextEmissive, layout, face, diceobj, face.look.faceLabels, face.look.faceFont, face.look.faceMaterialData, contextLabel);
+		const labelsOf = face => this.createTextMaterial(context, reliefOf(face, "labelRelief"), contextEmissive, layout, face, diceobj, face.look.faceLabels, face.look.faceFont, face.look.faceMaterialData, contextLabel, pictureMask ? relief.off : null);
 		const backgroundOf = face => this._paintBackground(context, reliefOf(face, "textureRelief"), contextEmissive, face, diceobj, face.look.faceLabels);
 		if (layout.packed) {
 			DicePainter.paint([context, relief.base, contextEmissive], layout, plan, faces, { colour: materialData.background, background: backgroundOf, labels: labelsOf, textureBump: face => reliefOf(face, "textureRelief") });
@@ -1831,23 +1833,26 @@ export class DiceFactory {
 		const isPicture = label => label?.source instanceof HTMLImageElement;
 		const pictureOf = face => {
 			if(materialData.isGhost) return false;
-			if(!d4 && materialData.perFaceOverrides?.[face.shapeFace]?.labelImageObj) return "own";
+			const own = !d4 && materialData.perFaceOverrides?.[face.shapeFace];
+			if(own?.labelImageObj) return own.labelImageTint ? false : "own";
 			const label = face.look.faceLabels?.[face.label];
 			return (Array.isArray(label) ? label.length > 0 && label.every(isPicture) : isPicture(label)) ? "pack" : false;
 		};
 		const labelled = faces.filter(face => !face.edge && face.look.faceLabels?.[face.label] !== undefined);
 		const packPictures = labelled.length > 0 && labelled.every(face => pictureOf(face) == "pack");
 		const die = slot(materialData.labelInk, dieGlows, packPictures ? "pack" : false);
+		//a d4 face with three pictures would be handled like a face of a dice pack, and those never get an ink
+		const byCorner = d4 && Object.values(materialData.perFaceOverrides ?? {}).some(override => override.labelImageTint);
 		const keys = new Array(32).fill(die);
 		for(const face of faces) {
-			if(!face.edge && face.key < keys.length)
+			if(!face.edge && face.key < keys.length && !byCorner)
 				keys[face.key] = slot(face.look.faceMaterialData.labelInk, d4 ? dieGlows : glowing(materialData.perFaceOverrides?.[face.shapeFace]), pictureOf(face));
 		}
 		const perFace = keys.some(key => key !== die);
 		//a face of a d4 contains three values, so their inks go by the corner of the die each label is drawn by
 		const corners = d4 ? [1, 2, 3, 4].map(value => {
 			const override = materialData.perFaceOverrides?.[value];
-			return slot(override?.labelInk ?? materialData.labelInk, glowing(override), packPictures ? "pack" : !materialData.isGhost && override?.labelImageObj ? "own" : false);
+			return slot(override?.labelInk ?? materialData.labelInk, glowing(override), override?.labelImageTint ? false : packPictures ? "pack" : !materialData.isGhost && override?.labelImageObj ? "own" : false);
 		}) : [];
 		const perCorner = corners.some(corner => corner !== die);
 		const used = perFace || perCorner ? [0, 1, 2, 3].filter(i => slots[i]) : [die];
@@ -1957,27 +1962,23 @@ export class DiceFactory {
 			ctx.restore();
 			return;
 		}
-		if (!this._compositeOffscreen || this._compositeOffscreen.width < dw || this._compositeOffscreen.height < dh) {
-			this._compositeOffscreen = document.createElement('canvas');
-			this._compositeOffscreen.width = dw;
-			this._compositeOffscreen.height = dh;
-		}
-		const off = this._compositeOffscreen.getContext('2d');
-		off.clearRect(0, 0, dw, dh);
-		off.globalCompositeOperation = 'source-over';
-		DicePainter.drawImage(off, img, frame.x, frame.y, frame.w, frame.h, 0, 0, dw, dh);
+		if (ctx === DicePainter.NOTHING) return;
+		const m = ctx.getTransform();
+		const ow = Math.ceil(dw * Math.hypot(m.a, m.b)), oh = Math.ceil(dh * Math.hypot(m.c, m.d));
+		const off = DicePainter._canvas(ow, oh);
+		DicePainter.drawImage(off, img, frame.x, frame.y, frame.w, frame.h, 0, 0, ow, oh);
 		if (mode === 'multiply') {
 			off.globalCompositeOperation = 'multiply';
 			off.fillStyle = color;
-			off.fillRect(0, 0, dw, dh);
+			off.fillRect(0, 0, ow, oh);
 			off.globalCompositeOperation = 'destination-in';
-			DicePainter.drawImage(off, img, frame.x, frame.y, frame.w, frame.h, 0, 0, dw, dh);
+			DicePainter.drawImage(off, img, frame.x, frame.y, frame.w, frame.h, 0, 0, ow, oh);
 		} else if (mode === 'tint') {
 			off.globalCompositeOperation = 'source-atop';
 			off.fillStyle = color;
-			off.fillRect(0, 0, dw, dh);
+			off.fillRect(0, 0, ow, oh);
 		}
-		ctx.drawImage(this._compositeOffscreen, 0, 0, dw, dh, dx, dy, dw, dh);
+		ctx.drawImage(off.canvas, 0, 0, ow, oh, dx, dy, dw, dh);
 	}
 
 	_paintTile(context, contextBump, contextEmissive, face, textureBump) {
@@ -2037,7 +2038,7 @@ export class DiceFactory {
 		return diceobj.font || materialData.font;
 	}
 
-	createTextMaterial(context, contextBump, contextEmissive, layout, face, diceobj, labels, font, materialData, contextLabel = DicePainter.NOTHING) {
+	createTextMaterial(context, contextBump, contextEmissive, layout, face, diceobj, labels, font, materialData, contextLabel = DicePainter.NOTHING, contextMask = null) {
 		const index = face.label;
 		if (labels[index] === undefined) return null;
 
@@ -2140,9 +2141,11 @@ export class DiceFactory {
 						}
 						ctx.restore();
 					};
-					drawImg(context, text, materialData.labelComposite, forecolor);
-					if(bump) drawImg(contextBump, bump);
-					if(emissive) drawImg(contextEmissive, emissive);
+					const tint = materialData.labelImageTint ? "tint" : null;
+					drawImg(context, text, tint ?? materialData.labelComposite, forecolor);
+					if(bump) drawImg(contextBump, bump, tint, "#555555");
+					if(contextMask && !tint) drawImg(contextMask, text, "tint", "#555555");
+					if(emissive) drawImg(contextEmissive, emissive, tint, "#999999");
 					drawImg(contextLabel, text);
 				} else if (diceobj.labelScale) {
 					//preset-level opt-in scaling for custom presets registered via addDicePreset
@@ -2371,27 +2374,27 @@ export class DiceFactory {
 						const textureSize = baseTextureSize * scaleFactor;
 						const imgCenterY = destY + vOffset;
 
-						const drawVertexImg = (ctx, src, frameX, frameY) => {
+						const drawVertexImg = (ctx, src, tint, color) => {
 							if (flipImg) {
 								ctx.save();
 								ctx.translate(destX, imgCenterY);
 								ctx.scale(1, -1);
-								DicePainter.drawImage(ctx, src.source, frameX, frameY, src.frame.w, src.frame.h,
-									-textureSize/2, -textureSize/2, textureSize, textureSize);
+								this.applyCompositeDrawImage(ctx, src.source, src.frame, -textureSize/2, -textureSize/2, textureSize, textureSize, tint, color);
 								ctx.restore();
 							} else {
-								DicePainter.drawImage(ctx, src.source, frameX, frameY, src.frame.w, src.frame.h,
-									destX - textureSize/2, imgCenterY - textureSize/2, textureSize, textureSize);
+								this.applyCompositeDrawImage(ctx, src.source, src.frame, destX - textureSize/2, imgCenterY - textureSize/2, textureSize, textureSize, tint, color);
 							}
 						};
 
-						drawVertexImg(context, text[i], text[i].frame.x, text[i].frame.y);
-						if(bump) {
-							drawVertexImg(contextBump, bump[i], bump[i].frame.x, bump[i].frame.y);
-						}
-						if(emissive && vertexDrawEmissive)
-							drawVertexImg(contextEmissive, text[i], text[i].frame.x, text[i].frame.y);
-						drawVertexImg(contextLabel, text[i], text[i].frame.x, text[i].frame.y);
+						const tint = vertexOv?.labelImageTint ? "tint" : null;
+						drawVertexImg(context, text[i], tint, vertexOv?.foreground || forecolor);
+						if(bump || tint)
+							drawVertexImg(contextBump, tint ? text[i] : bump[i], tint, "#555555");
+						if(contextMask && !tint && vertexOv?.labelImageObj)
+							drawVertexImg(contextMask, text[i], "tint", "#555555");
+						if((emissive || tint) && vertexDrawEmissive)
+							drawVertexImg(contextEmissive, text[i], tint, "#999999");
+						drawVertexImg(contextLabel, text[i]);
 					}
 
 					else{
@@ -2845,6 +2848,7 @@ export class DiceFactory {
 								override.labelImageObj = loadedImg;
 								override.labelImageScale = faceData.labelImageScale ?? base.fontScale ?? 100;
 								override.labelImageFlip = !!faceData.labelImageFlip;
+								override.labelImageTint = !!faceData.labelImageTint;
 								override.labelImagePosition = faceData.labelImagePosition ?? 50;
 							}
 						}

@@ -56,11 +56,13 @@ The button next to **Label** opens a list of icons and emoji. The **Filter** box
 
 The picture button next to **Label** puts an image on the selected faces. You can then flip it, resize it with **Size** and move it with **Vertical Position**.
 
+To color a picture, turn on **Use Label Color** next to it. It is then drawn only in the **Label Color**, with the **Ink** of the face, so this works best with icons and logos on a transparent background. Pictures have no outline.
+
 ## Inks
 
 The inks are the same as in the [Appearance tab](/foundryvtt-dice-so-nice/guide/appearance/#all-dice), but you can also set them per face. For example, select **Glowing** on a single face to make only its number glow.
 
-A picture keeps its own look with any ink. Only **Glowing** changes it.
+A picture keeps its own look with any ink, and only **Glowing** changes it. If **Use Label Color** is on, the ink is used like on a number.
 
 A die can have up to three inks besides the one of its material.
 

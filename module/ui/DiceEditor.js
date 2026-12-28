@@ -47,6 +47,7 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
             pickPicture: DiceEditor._onPickPicture,
             removePicture: DiceEditor._onRemovePicture,
             flipPicture: DiceEditor._onFlipPicture,
+            tintPicture: DiceEditor._onTintPicture,
             relief: DiceEditor._onRelief,
             textureFile: DiceEditor._onTextureFile,
             clearTexture: DiceEditor._onClearTexture,
@@ -87,7 +88,7 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
     static UNDO_STEPS = 50;
     static ICONS = new Map(Object.values(faIconSet).flatMap(category => category.icons.map(icon => [icon.className, icon.glyph])));
     static COLOR_DEFAULTS = { labelColor: "#FFFFFF", diceColor: "#000000", outlineColor: "#000000" };
-    static PICTURE_FIELDS = ["labelImage", "labelImageScale", "labelImageFlip", "labelImagePosition"];
+    static PICTURE_FIELDS = ["labelImage", "labelImageScale", "labelImageFlip", "labelImageTint", "labelImagePosition"];
 
     static COMPOSITE_OPTIONS = {
         "source-over": "DICESONICE.CompositeSourceOver",
@@ -682,7 +683,8 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
         const pictures = faces.length > 0 && faces.every(face => face.labelImage);
         const picture = el.querySelector("[data-picture]");
         text.hidden = el.querySelector("select[data-glyphs] + .dsn-picker-button").hidden = pictures;
-        for (const shown of [picture, el.querySelector('[data-action="flipPicture"]'), el.querySelector('[data-action="removePicture"]')]) shown.hidden = !pictures;
+        const tint = el.querySelector('[data-action="tintPicture"]');
+        for (const shown of [picture, tint, el.querySelector('[data-action="flipPicture"]'), el.querySelector('[data-action="removePicture"]')]) shown.hidden = !pictures;
         if (pictures) {
             const same = faces.every(face => face.labelImage === faces[0].labelImage);
             const image = picture.querySelector("img");
@@ -695,6 +697,7 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
             const flipped = faces.every(face => face.labelImageFlip);
             el.querySelector('[data-action="flipPicture"]').setAttribute("aria-pressed", String(flipped));
             image.style.transform = flipped ? "scaleY(-1)" : "";
+            tint.setAttribute("aria-pressed", String(faces.every(face => face.labelImageTint)));
         }
         text.value = mixed || !value ? "" : value;
         text.placeholder = mixed ? game.i18n.localize("DICESONICE.editorMixed") : faces.length === 1 ? this._printed([...this.selectedFaces][0]) : "";
@@ -718,6 +721,7 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
             const d4 = this._isD4();
             reasons.material = reasons.edgeColor = d4 ? "DICESONICE.editorNotPerValue" : "DICESONICE.editorNotPerFace";
             if (!faces.every(face => face.labelImage)) reasons.imagePosition = "DICESONICE.editorPictureOnly";
+            if (faces.every(face => face.labelImage && !face.labelImageTint)) reasons.labelColor = "DICESONICE.editorPictureOwnColors";
             //a value of a d4 is printed on three faces and has no surface of its own
             if (d4) for (const [name, row] of Object.entries(DiceEditor.ROWS)) if (row.surface) reasons[name] = "DICESONICE.editorNotPerValue";
         }
@@ -818,6 +822,10 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
 
     static _onFlipPicture() {
         this._writePicked({ labelImageFlip: !this._faces().every(face => face.labelImageFlip) });
+    }
+
+    static _onTintPicture() {
+        this._writePicked({ labelImageTint: !this._faces().every(face => face.labelImageTint) });
     }
 
     static _onTextureFile() {
