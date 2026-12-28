@@ -4,6 +4,7 @@
 // SF2e world do dice of a damage type wear them by themselves.
 import { MODULE_ID } from '../LegacyIdentity.js';
 import { DiceMaterial } from '../../DiceMaterial.js';
+import { DiceColors } from '../../engine/DiceColors.js';
 import { facesOf } from '../fx/DiceGlow.js';
 import { addElement, faceUniform } from './DamageShader.js';
 import { ELEMENTS } from './elements.js';
@@ -12,6 +13,9 @@ import { DamageSurge } from './Surge.js';
 
 const SETTING = "damageDice";
 const GROUP = "GLUDICE.Damage.Group";
+//in Dice So Nice's list of fonts it ships: it registers them all with Foundry on init, and offers them to the players
+const FONT = "GLU Barlow";
+DiceColors.FONTS[FONT] = "glu-barlow.woff2";
 //the systems with these damage types
 const SYSTEMS = ["pf2e", "sf2e"];
 
@@ -93,7 +97,7 @@ export function addDamageDice(dice3d) {
             edge: element.edge,
             texture: "none",
             material: id,
-            font: "Arial"
+            font: FONT
         });
         if (!wear) continue;
         //every field is said here: a missing one would come from the player's own dice, their texture on our fire
@@ -103,7 +107,7 @@ export function addDamageDice(dice3d) {
             group: "DICESONICE.DamageTypes",
             optional: true,
             detectors: { types: [type] },
-            defaults: { global: { colorset: id, texture: "none", material: id, font: "Arial", labelInk: "paint" } }
+            defaults: { global: { colorset: id, texture: "none", material: id, font: FONT, labelInk: "paint" } }
         }, { package: MODULE_ID });
     }
 }

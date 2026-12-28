@@ -143,6 +143,7 @@ Built on [Three.js](https://threejs.org/), [cannon-es](https://pmndrs.github.io/
   - **CTCollab:** For the sounds of [`Cinder Draft`](https://freesound.org/people/CTCollab/sounds/223611/) and [`Burning Sigil`](https://freesound.org/people/CTCollab/sounds/223611/) (CC BY 3.0)
 - **Lorc** and **Delapouite:** For Dice Board designs (CC BY 3.0) on https://game-icons.net
 - **The Inter Project Authors:** For the `Inter Black` font (SIL Open Font License 1.1) on https://github.com/rsms/inter
+- **The Barlow Project Authors:** For the `Barlow` font the damage dice of GLUniverse Dice use, with a changed space (SIL Open Font License 1.1) on https://github.com/jpt/barlow
 - **The Ma Shan Zheng Project Authors:** For the `Ma Shan Zheng` font (SIL Open Font License 1.1) on https://github.com/googlefonts/mashanzheng
 
 Many thanks to the people who continue to support us on Discord, to the amazing system and module developers who integrate our module, and to the artists who have let us integrate their textures in Dice So Nice!

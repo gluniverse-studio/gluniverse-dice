@@ -2,7 +2,7 @@
 // its places in Dice So Nice's.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { installAnyFoundry, loadSource } from './workerHarness.mjs';
 import { addDiceEffects } from '../module/glu/fx/DiceShader.js';
 import { ELEMENTS } from '../module/glu/damage/elements.js';
@@ -98,4 +98,9 @@ test('a surge flares up and ends at nothing', () => {
     const peak = Math.max(...Array.from({ length: 151 }, (_, i) => surgeAt(i / 100)));
     assert.ok(peak > 0.9 && peak <= 1);
     assert.ok(surgeAt(1.49) < 0.01);
+});
+
+test('the font of the numbers ships with the module, with its license', () => {
+    const file = readFileSync(new URL('../module/glu/damage/DamageDice.js', import.meta.url), 'utf8').match(/DiceColors\.FONTS\[FONT\] = "(.+)\.woff2"/)[1];
+    for (const name of [`${file}.woff2`, `${file}-OFL.txt`]) assert.ok(existsSync(new URL(`../module/fonts/${name}`, import.meta.url)), name);
 });

@@ -65,7 +65,7 @@ works unchanged. To keep following upstream cheap:
 | `module/Dice3D.js` | One import; in `_afterShow`, `if (burnAwayDice(this)) return;` before Dice So Nice hides the dice, and its delay goes through `hideDelay(…)` | Burn away, and the world's time on the table. |
 
 Files that are entirely ours: `FORK.md`, `ROADMAP.md`, `CREDITS.md`, `DEVELOPMENT.md`, `AGENTS.md`,
-`CLAUDE.md`, `module/glu/*`, `tools/*`, `tests/*`, `docs/mocks/*`, `.github/workflows/release.yml`, `module/web-workers/sharedReplay.js`, `module/lang/glu-en.json`.
+`CLAUDE.md`, `module/glu/*`, `tools/*`, `tests/*`, `docs/mocks/*`, `.github/workflows/release.yml`, `module/web-workers/sharedReplay.js`, `module/lang/glu-en.json`, `module/fonts/glu-barlow*`.
 
 ## Identity
 
@@ -182,6 +182,7 @@ touched: everything goes through `addMaterial`, `addColorset` and `addRole`.
   makes a die look made: edges ground round, light mirrored once inside the glass, scratches, and a
   metal setting around the numbers (`rim`). Without Advanced Glass it takes fewer steps into the glass.
 - `NoiseVolume.js`: the one texture they need, 64³, computed once with fixed seeds. No image files.
+- The numbers are in GLU Barlow (`module/fonts/`, made by `tools/dice-font.py` from Barlow SemiBold with a wider space, so the dot of a 6 and a 9 stays off the number), which `DamageDice.js` adds to `DiceColors.FONTS`.
 - `Surge.js`: a damage die that rolls its highest number flares up for a moment. Dice So Nice skips it
   in photosensitive mode, where the dice also move slower and lightning doesn't jump.
 
