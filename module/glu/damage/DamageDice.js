@@ -66,6 +66,8 @@ function createMaterial(type, element) {
         Object.assign(threeMaterial.userData.uniforms, {
             gdeFaces: { value: planes },
             gdeFaceCount: { value: count },
+            //fewer steps into the glass without Advanced Glass
+            gdeFine: { value: game.dice3d.DiceFactory.advancedGlass ? 1 : 0.6 },
             gdeCalm: { value: game.settings.get("core", "photosensitiveMode") ? 1 : 0 }
         });
     });
@@ -86,7 +88,7 @@ export function addDamageDice(dice3d) {
             description: labelOf(type),
             category: GROUP,
             foreground: element.label,
-            background: element.main,
+            background: element.plain ?? element.main,
             outline: element.outline,
             edge: element.edge,
             texture: "none",

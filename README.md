@@ -27,8 +27,8 @@ conflict). Foundry v14 only. Updates arrive through Foundry's normal update chec
 - **The dice burn away.** After a time the GM sets for everybody (5 seconds by default), the dice
   burn away in spreading holes with a white edge.
 - **Damage dice for Pathfinder 2e and Starfinder 2e.** Each of the sixteen damage types has its own die, with
-  materials made for this module: flames that rise inside smoked glass, frost that grows over ice, steel
-  with cuts that are still hot. In other systems they can be picked as themes.
+  materials made for this module: flames behind a crust of lava, snow crystals in ice, viper scales over
+  venom, riveted iron. Every type has its own color and pattern, so it can be told at a glance. In other systems they can be picked as themes.
 
 [FORK.md](./FORK.md) says what changed and how, [ROADMAP.md](./ROADMAP.md) what is planned, and
 [CREDITS.md](./CREDITS.md) lists the bundled assets and their credits. Licence: AGPL-3.0, like

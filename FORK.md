@@ -178,7 +178,9 @@ touched: everything goes through `addMaterial`, `addColorset` and `addRole`.
   change, and what the die is made of (weight, sounds, look without Realistic Lighting).
 - `DamageShader.js`: what they share. The shader knows the faces of the die, so it follows the view
   into the glass to where it leaves it, and knows how far a point is from an edge. It runs on Dice So
-  Nice's physical material, so labels, room light, bloom and the result glow stay as they are.
+  Nice's physical material, so labels, room light, bloom and the result glow stay as they are. It also does what
+  makes a die look made: edges ground round, light mirrored once inside the glass, scratches, and a
+  metal setting around the numbers (`rim`). Without Advanced Glass it takes fewer steps into the glass.
 - `NoiseVolume.js`: the one texture they need, 64³, computed once with fixed seeds. No image files.
 - `Surge.js`: a damage die that rolls its highest number flares up for a moment. Dice So Nice skips it
   in photosensitive mode, where the dice also move slower and lightning doesn't jump.
@@ -187,6 +189,11 @@ touched: everything goes through `addMaterial`, `addColorset` and `addRole`.
 Nice's looks in its own `diceSoNiceReady` hook. Systems register theirs before modules do, so our defaults
 come last and win. What a GM sets in Dice Roles, or a player for a role, still wins over ours. A role says every
 field of the look: one that is missing would come from the player's own dice.
+
+**Telling them apart.** Each type has a colour, a brightness and a pattern that no other has, and the pattern alone
+is enough where two colours look alike to a colour-blind player: rivets, needles, hot cuts, veins, bubbles, snow
+crystals, yellow bolts, lava crust, rings, a green and gold sun, a black hole, a circle of runes, spirals,
+scales, rising threads, pearl in gold. Keep it so when a look changes, and look at all sixteen at table size.
 
 **Limits.** A dice system with 3D models or its own theme keeps its look. The Foundry coin (`dc`) stays a coin.
 Without Realistic Lighting a die is a plain one in the colour of its type.
