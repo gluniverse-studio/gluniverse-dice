@@ -12,7 +12,6 @@ import {
 import { DiceShapeLibrary } from '../engine/DiceShapeLibrary.js';
 import { DiePreview } from './DiePreview.js';
 
-//the die of a Dice Editor: a DiePreview where a click picks a face and the pointer outlines the face under it
 export class DiceEditorPreview extends DiePreview {
 
     static LIFT = 0.0003;

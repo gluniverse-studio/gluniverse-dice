@@ -11,7 +11,7 @@ import { BlobShadows } from '../engine/BlobShadows.js';
 import { DiceFactory } from '../engine/DiceFactory.js';
 import { TurnInertia } from './TurnInertia.js';
 
-//a live die in an element: drawn off screen by the one "editor" renderer, then copied in a canvas of its own. The player turns it by dragging it
+//drawn off screen by the "editor" renderer, shared by every preview, then copied in a canvas of its own
 export class DiePreview {
 
     static DRAG_START = 4;
@@ -22,12 +22,10 @@ export class DiePreview {
     static _count = 0;
     static _rendererSize = new Vector2();
     static MAX_SHADOW_MAP = 1024;
-    //the turn of an idle spin, in px of drag per ms
+    //in px of drag per ms
     static IDLE_SPEED = 0.03;
-    //the start of the material cache keys of a preview
     static SCOPE = "preview";
 
-    //idleSpin: the die turns slowly on its own until the player drags it
     constructor(container, diceFactory, { idleSpin = false } = {}) {
         this.container = container;
         this.diceFactory = diceFactory;
@@ -79,7 +77,7 @@ export class DiePreview {
         this.canvas = document.createElement("canvas");
         //a finger turns the die instead of scrolling the window
         this.canvas.style.touchAction = "none";
-        //an inline canvas sits on the baseline: in an element without a height, it would make the element grow at each resize
+        //the browser leaves a gap under an inline canvas, so an element without a height would grow at each resize
         this.canvas.style.display = "block";
         this._context = this.canvas.getContext("2d");
         this.container.append(this.canvas);
@@ -105,7 +103,6 @@ export class DiePreview {
             if (!press.drag) {
                 if (Math.hypot(event.clientX - press.x, event.clientY - press.y) < DiePreview.DRAG_START) return;
                 press.drag = true;
-                //once dragged, the die stays as the player left it
                 this._idleSpin = false;
                 this.canvas.classList.add("dsn-dragging");
                 this._dragStart();
@@ -132,7 +129,6 @@ export class DiePreview {
         this.canvas.addEventListener("pointerleave", event => this._pointerLeave(event, !!press), { signal });
     }
 
-    //what a subclass does with the pointer besides turning the die
     _pointerMove(event) { }
 
     _dragStart() { }
@@ -243,7 +239,6 @@ export class DiePreview {
         this.requestDraw();
     }
 
-    //what a subclass adds on a die just shown
     _shownDie() { }
 
     _showHighest() {
@@ -368,7 +363,6 @@ export class DiePreview {
         return this._idleSpin && !!this.dieMesh && !this._pressed && !this._inertia.spinning;
     }
 
-    //whether a subclass needs frames of its own
     _wantsFrames() {
         return false;
     }
@@ -381,7 +375,6 @@ export class DiePreview {
         else canvas.app.ticker.remove(this._tick, this);
     }
 
-    //what a subclass does on each frame, before the die is drawn
     _frameStep() { }
 
     _tick() {

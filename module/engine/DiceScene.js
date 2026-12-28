@@ -125,6 +125,7 @@ export class DiceScene {
 	}
 
 	static _offscreenScenes = {};
+	static _starting = {};
 
 	static needsFrames(object) {
 		let needed = false;
@@ -216,6 +217,13 @@ export class DiceScene {
 	}
 
 	initialize() {
+		if (!this.config.offscreen) return this._start();
+		//a renderer is only cached once its textures are loaded. Scenes that share one start one after the other, or each one would create its own
+		const cacheKey = this.config.rendererCacheKey;
+		return DiceScene._starting[cacheKey] = Promise.resolve(DiceScene._starting[cacheKey]).then(() => this._start());
+	}
+
+	_start() {
 		return new Promise(async resolve => {
 			this.scene = new Scene();
 			const cacheKey = this.config.rendererCacheKey;

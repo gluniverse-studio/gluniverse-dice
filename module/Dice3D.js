@@ -1295,13 +1295,13 @@ export class Dice3D {
     }
 
     /**
-     * Show a live die in an element of your own window, as the dice of this player look on the board: the player turns it by dragging it, and it turns slowly on its own until then
-     * @param {HTMLElement} container - the element the die is drawn in, at its size. Give it a width and a height
+     * Show a live die in an element of your own window, as the dice of this player look on the board. The player can turn it by dragging it
+     * @param {HTMLElement} container - the element the die is drawn in. It needs a width and a height
      * @param {String} dieType - a die type, ex: "d20"
      * @param {Object} [appearance] - same as renderDieImage: `{ global?: {...}, d20?: {...} }`. The fields you omit come from the global look of the player
      * @param {Object} [options]
-     * @param {Boolean} [options.idleSpin] - the die turns slowly on its own until it is dragged (default: true). Never with reduced motion
-     * @returns {Promise<{update: Function, dispose: Function}|null>} `update(dieType, appearance)` shows another die or look, keeping how it is turned. `dispose()` frees it once your window closes. null when the 3D dice are hidden on this client
+     * @param {Boolean} [options.idleSpin] - the die turns slowly on its own until the player drags it (default: true). Always disabled with reduced motion
+     * @returns {Promise<{update: Function, dispose: Function}|null>} `update(dieType, appearance)` changes the die or its look. `dispose()` has to be called when your window is closed. null when the 3D dice are hidden on this client
      */
     createDiePreview(container, dieType = "d20", appearance = {}, options = {}) {
         return this.pictures.preview(container, dieType, appearance, options);

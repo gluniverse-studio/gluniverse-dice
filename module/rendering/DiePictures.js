@@ -130,7 +130,6 @@ export class DiePictures {
 		return factory.getAppearanceForDice(DsnSettings.APPEARANCE(game.user), dieType, DsnSettings._roleNotation("picture"), roleContext);
 	}
 
-	//the preview keeps working when the board is rebuilt: the new board has the same dice factory
 	async preview(container, dieType, look, { idleSpin = true } = {}) {
 		await this.startup;
 		if (!this.box?.ready) return null;
