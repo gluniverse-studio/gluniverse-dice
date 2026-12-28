@@ -1,7 +1,7 @@
 {
   "name": "gluniverse-dice",
   "type": "module",
-  "version": "7.0.1-glu.1",
+  "version": "7.0.1-glu.2",
   "description": "GLUniverse Dice: a modified version of Dice So Nice! (3D dice for Foundry VTT).",
   "main": "index.js",
   "scripts": {
