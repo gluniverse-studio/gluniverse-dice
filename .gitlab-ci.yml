@@ -12,6 +12,7 @@ before_script:
 
 stages:
   - build
+  - release
   - publish
   - deploy
 
@@ -30,6 +31,31 @@ build:
   only:
     - tags
 
+release:
+  stage: release
+  before_script:
+    - apt-get update
+    - apt-get install curl jq -y
+  script:
+    # upload the zip to the url foundry will download
+    - |
+      DOWNLOAD_URL=$(jq -r '.download' module/module.json)
+      curl --fail-with-body --location --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
+        --upload-file dist/dice-so-nice.zip "${DOWNLOAD_URL}"
+    # the tag message is the patch notes
+    - |
+      jq -n --arg tag "${CI_COMMIT_TAG}" --arg notes "${CI_COMMIT_TAG_MESSAGE}" --arg url "${DOWNLOAD_URL}" '{
+        name: $tag,
+        tag_name: $tag,
+        description: $notes,
+        assets: { links: [{ name: "dice-so-nice.zip", url: $url, link_type: "package" }] }
+      }' > release.json
+      curl --fail-with-body --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
+        --header "Content-Type: application/json" \
+        --data @release.json "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/releases"
+  only:
+    - tags
+
 publish:
   stage: publish
   script:
@@ -37,7 +63,7 @@ publish:
       PACKAGE_ID=$(jq -r '.id' module/module.json)
       VERSION=$(jq -r '.version' module/module.json)
       MANIFEST_URL="https://gitlab.com/riccisi/foundryvtt-dice-so-nice/-/raw/${CI_COMMIT_TAG}/module/module.json"
-      NOTES_URL="https://gitlab.com/riccisi/foundryvtt-dice-so-nice/-/tags/${CI_COMMIT_TAG}"
+      NOTES_URL="https://gitlab.com/riccisi/foundryvtt-dice-so-nice/-/releases/${CI_COMMIT_TAG}"
       MIN_CORE_VERSION=$(jq -r '.compatibility.minimum' module/module.json)
       VERIFIED_CORE_VERSION=$(jq -r '.compatibility.verified' module/module.json)
       
