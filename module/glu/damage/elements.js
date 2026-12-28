@@ -918,7 +918,7 @@ void gdeElement(inout Gde die) {
     },
     untyped: {
         ...LIQUID, main: '#e9e2dc', accent: '#c9a35a', label: '#2a2420', outline: '#fffaf2', edge: '#c9a35a', fallback: 'pristine', quiet: 0.0, still: true, rim: GOLD,
-        //mother of pearl set in engraved gold: no element, only quality
+        //plain white mother of pearl with a narrow gold edge: no element, only quality
         shader: /* glsl */`
 void gdeElement(inout Gde die) {
     vec3 q = gdeP + gdeR * 0.05;
@@ -931,43 +931,25 @@ void gdeElement(inout Gde die) {
     float thin = mix(0.5 + 0.5 * cos(hair * 6.28318), 0.5, smoothstep(0.25, 0.8, blur));
     float facing = clamp(-dot(gdeV, gdeN), 0.0, 1.0);
     vec3 film = 0.5 + 0.5 * cos(6.28318 * (vec3(0.0, 0.33, 0.67) + facing * 1.3 + b.g * 2.6 + wave * 0.2 + thin * 0.05));
-    vec3 pearl = gdeMain * mix(vec3(0.6), 0.5 + 0.72 * film, 0.72) * (0.72 + 0.2 * wave + 0.12 * thin);
+    vec3 pearl = gdeMain * mix(vec3(0.86), 0.62 + 0.45 * film, 0.3) * (0.9 + 0.07 * wave + 0.04 * thin);
     //silk: parts of the shell flash together
     float silk = pow(clamp(0.5 + 0.5 * sin(b.r * 17.0 + dot(gdeV, gdeA) * 7.0 + dot(gdeV, gdeB) * 5.0), 0.0, 1.0), 4.0);
     die.color = pearl * 0.8;
-    die.light = film * gdeMain * (0.03 + 0.2 * pow(1.0 - facing, 2.0) + 0.16 * silk) * environmentLight;
+    die.light = film * gdeMain * (0.03 + 0.14 * pow(1.0 - facing, 2.0) + 0.05 * silk) * environmentLight;
     die.bump = (b.rgr - 0.5) * 0.12;
     die.rough = 0.16 + 0.1 * a.g;
 
-    //the setting: a bevel, a band with a braid engraved into it, a bead of wire, and a hairline in the pearl
-    float wide = min(0.1, gdeInner * 0.2);
+    //the setting: a plain narrow band of brushed gold, ground round
+    float wide = min(0.045, gdeInner * 0.13);
     float gold = 1.0 - smoothstep(wide - gdePixel, wide + gdePixel, gdeEdge);
-    float line = gdeLine(gdeEdge - wide - 0.02, 0.005);
-    if (gold > 0.0) {
-        vec3 out1 = gdeOutwards(), along = cross(gdeN, out1);
-        float s = dot(gdeP, along), middle = (gdeEdge - wide * 0.55) / (wide * 0.27);
-        float turn = s / wide * 2.6, detail = clamp(wide * 0.18 / gdePixel - 0.4, 0.0, 1.0);
-        float one = abs(middle - sin(turn) * 0.8), two = abs(middle + sin(turn) * 0.8);
-        float strand = min(one, two), braid = 1.0 - smoothstep(0.24, 0.42, strand);
-        float field = 1.0 - smoothstep(1.2, 1.3, abs(middle));
-        vec3 relief = gdeBevel(wide * 0.2) * 1.2 + (grit.rgr - 0.5) * 0.16;
-        float dir = one < two ? sign(middle - sin(turn) * 0.8) : sign(middle + sin(turn) * 0.8);
-        relief += out1 * dir * smoothstep(0.02, 0.35, strand) * braid * detail * 0.9;
-        relief += out1 * clamp((wide - gdeEdge) / (wide * 0.09) - 1.0, -1.0, 1.0) * step(gdeEdge, wide) * step(wide * 0.82, gdeEdge) * -1.1;
-        vec3 metal = gdeAccent * (0.95 + 0.25 * grit.g);
-        //dark in the depth of the engraving
-        metal *= 1.0 - 0.75 * field * (1.0 - braid) * detail;
-        metal *= 1.0 - 0.6 * exp(-abs(gdeEdge - wide * 0.8) / (wide * 0.04));
-        die.color = mix(die.color, metal, gold);
-        die.light = mix(die.light, metal * gdeRoom(normalize(gdeN - relief), 0.5) * 0.15, gold);
-        die.bump = mix(die.bump, relief, gold);
-        die.metal = gold;
-        die.rough = mix(die.rough, 0.2 + 0.14 * grit.r, gold);
-    }
+    vec3 metal = gdeAccent * (0.9 + 0.2 * grit.g);
+    die.color = mix(die.color, metal, gold);
+    die.light = mix(die.light, metal * gdeRoom(gdeN, 0.6) * 0.15, gold);
+    die.bump = mix(die.bump, gdeBevel(wide) + (grit.rgr - 0.5) * 0.12, gold);
+    die.metal = gold;
+    die.rough = mix(die.rough, 0.24, gold);
     //the pearl lies a little deeper than the gold
     die.color *= 1.0 - 0.55 * (1.0 - gold) * exp(-max(gdeEdge - wide, 0.0) / 0.014);
-    die.color = mix(die.color, gdeAccent, line);
-    die.metal = max(die.metal, line);
 }`
     }
 };

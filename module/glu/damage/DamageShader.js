@@ -231,6 +231,7 @@ const MAIN = shade => /* glsl */`
     //out of the branch: a derivative inside it is not defined
     gdePixel = max(length(dFdx(vGdePosition)), length(dFdy(vGdePosition)));
     float gdeField = diceLabelOutline();
+    float gdeFieldPixel = fwidth(gdeField);
     if (gdeNumbers < 0.999) {
         gdeTime = gdeClock * mix(1.0, 0.35, gdeCalm);
         gdeLook();
@@ -246,7 +247,7 @@ const MAIN = shade => /* glsl */`
         gde.rough += 0.13 * smoothstep(0.5, 0.75, gdeHeld.g) * smoothstep(0.35, 0.65, gdeScratch.r);
         gde.bump += (gdeScratch.grg - 0.5) * 0.035;
         //the numbers sit in a thin polished setting
-        float gdeRim = smoothstep(-0.34, -0.26, gdeField) * (1.0 - gdeNumbers);
+        float gdeRim = smoothstep(-0.34, -0.26, gdeField) * (1.0 - gdeNumbers) * (1.0 - smoothstep(0.1, 0.3, gdeFieldPixel));
         gde.color = mix(gde.color, GDE_RIM, gdeRim);
         gde.light *= 1.0 - 0.85 * gdeRim;
         gde.metal = mix(gde.metal, 1.0, gdeRim);
