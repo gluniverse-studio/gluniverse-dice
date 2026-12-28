@@ -18,6 +18,7 @@ Changes from Dice So Nice, newest last:
 | 2026-12-27 | Result glow: the number a die shows lights up when that die stops. See [Result glow](#result-glow). |
 | 2026-12-27 | Burn away: the dice leave the table by burning away, after a time the GM sets. See [Burn away](#burn-away). |
 | 2026-12-28 | Result glow made again: the groove of the number is a white light, whatever the colours of the die. |
+| 2026-12-28 | Damage dice: a material and a theme for each of the sixteen damage types of Pathfinder 2e. See [Damage dice](#damage-dice). |
 
 The AGPL requires the corresponding source to be offered to everyone who receives the module. The
 repository is public, so the source is offered next to every release.
@@ -64,7 +65,7 @@ works unchanged. To keep following upstream cheap:
 | `module/Dice3D.js` | One import; in `_afterShow`, `if (burnAwayDice(this)) return;` before Dice So Nice hides the dice, and its delay goes through `hideDelay(…)` | Burn away, and the world's time on the table. |
 
 Files that are entirely ours: `FORK.md`, `ROADMAP.md`, `CREDITS.md`, `DEVELOPMENT.md`, `AGENTS.md`,
-`CLAUDE.md`, `module/glu/*`, `tools/*`, `tests/*`, `docs/mocks/*`, `.github/workflows/release.yml`, `module/web-workers/sharedReplay.js`, `module/lang/glu-en.json`.
+`CLAUDE.md`, `module/glu/*`, `tools/*`, `tests/*`, `docs/mocks/*`, `.github/workflows/release.yml`, `module/web-workers/sharedReplay.js`, `module/lang/glu-en.json`, `module/fonts/glu-barlow*`.
 
 ## Identity
 
@@ -167,6 +168,41 @@ Burning dice are entries of `DiceBox.fadingDice`, the list Dice So Nice fades ou
 drawn, removed and cancelled by a new throw as its own. Effects on disappear play first. Their
 shadow burns with them (`customDepthMaterial`). With reduced motion Dice So Nice hides the dice its
 own way.
+
+## Damage dice
+
+`module/glu/damage/`. World setting `damageDice`, only in `pf2e` and `sf2e` worlds. No upstream file is
+touched: everything goes through `addMaterial`, `addColorset` and `addRole`.
+
+- `elements.js`: the sixteen looks. Each is a GLSL function `gdeElement`, two colours a player can
+  change, and what the die is made of (weight, sounds, look without Realistic Lighting).
+- `DamageShader.js`: what they share. The shader knows the faces of the die, so it follows the view
+  into the glass to where it leaves it, and knows how far a point is from an edge. It runs on Dice So
+  Nice's physical material, so labels, room light, bloom and the result glow stay as they are. It also does what
+  makes a die look made: edges ground round, light mirrored once inside the glass, scratches, and a
+  metal setting around the numbers (`rim`). Without Advanced Glass it takes fewer steps into the glass.
+- `NoiseVolume.js`: the one texture they need, 64³, computed once with fixed seeds. No image files.
+- The numbers are in GLU Barlow (`module/fonts/`, made by `tools/dice-font.py` from Barlow SemiBold with a wider space, so the dot of a 6 and a 9 stays off the number), which `DamageDice.js` adds to `DiceColors.FONTS`.
+- `Pf2e.js`: healing that has no type (a potion) is `untyped` to the system. It gets its own role `healing`, in the
+  look of vitality, through `getDSNProperties` of the system's `DamageInstance`. It also names the type for versions of the system
+  older than that method (June 2026). Damage types a world added get a role in the look of untyped, for its GM to change.
+- `Surge.js`: a damage die that rolls its highest number flares up for a moment. Dice So Nice skips it
+  in photosensitive mode, where the dice also move slower and lightning doesn't jump.
+
+**Roles.** PF2e gives each die its damage type, which is the id of the role. PF2e maps its types to Dice So
+Nice's looks in its own `diceSoNiceReady` hook. Systems register theirs before modules do, so our defaults
+come last and win. What a GM sets in Dice Roles, or a player for a role, still wins over ours. A role says every
+field of the look: one that is missing would come from the player's own dice.
+
+**Telling them apart.** Each type has a colour, a brightness and a pattern that no other has, and the pattern alone
+is enough where two colours look alike to a colour-blind player: rivets, needles, hot cuts, veins, bubbles, snow
+crystals, yellow bolts, lava crust, rings, a green and gold sun, a black hole, a circle of runes, spirals,
+scales, rising threads, black stone with white cracks. Keep it so when a look changes, and look at all sixteen at table size.
+
+**Limits.** A dice system with 3D models or its own theme keeps its look. The Foundry coin (`dc`) stays a coin.
+Without Realistic Lighting a die is a plain one in the colour of its type.
+
+**A new damage type**: one entry in `elements.js` and `GLUDICE.Damage.<Type>` in `glu-en.json`.
 
 ## Taken out in 7.0.1-glu.1
 

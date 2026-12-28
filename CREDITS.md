@@ -5,7 +5,7 @@ with contributions from Aioros, Steve Barnett, Greewi (d10 geometry) and many ot
 [upstream contributors](https://gitlab.com/riccisi/foundryvtt-dice-so-nice/-/graphs/master) and
 the credits in [README.md](./README.md), which this fork keeps unchanged.
 
-All bundled assets ship **as they are in Dice So Nice 7.0.1**. Nothing is removed, replaced or
+All bundled assets but the font listed below ship **as they are in Dice So Nice 7.0.1**. Nothing is removed, replaced or
 gated. Dice So Nice's README says the textures and themes come from artists who gave **Dice So
 Nice** permission to include them, and that extra sounds come from zapsplat.com. That permission
 was given to DSN. Whether it extends to a fork is being confirmed with the owners: **the
@@ -34,6 +34,12 @@ headers. Where it says *likely*, it is an inference to confirm with the owner.
 | `module/sfx/textures/` | webp | particle sprites for special effects | README credits **Kenney** (CC0) "for various textures and assets"; not credited per file | permission pending for the rest (user handling) |
 | `module/textures/tray/` | webp | surfaces of the dice trays (since Dice So Nice 7) | not credited per file; Dice Board designs: **Lorc**, **Delapouite** (CC BY 3.0) | permission pending (user handling) |
 | `src/textures/texturepacker_projects/` | not shipped | TexturePacker project files | DSN build sources | DSN project file (AGPL with the code) |
+
+## Fonts added by GLUniverse Dice
+
+| Path | Source | Status |
+|---|---|---|
+| `module/fonts/glu-barlow.woff2` | **Barlow** SemiBold, Latin subset, from the npm package `@fontsource/barlow` 6.0.1, with a wider space and another name (`tools/dice-font.py`). Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow) | SIL Open Font License 1.1, in `module/fonts/glu-barlow-OFL.txt` |
 
 ## Sounds
 

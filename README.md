@@ -26,6 +26,9 @@ conflict). Foundry v14 only. Updates arrive through Foundry's normal update chec
   stays lit. Each player can turn it off.
 - **The dice burn away.** After a time the GM sets for everybody (5 seconds by default), the dice
   burn away in spreading holes with a white edge.
+- **Damage dice for Pathfinder 2e and Starfinder 2e.** Each of the sixteen damage types has its own die, with
+  materials made for this module: flames behind a crust of lava, snow crystals in ice, viper scales over
+  venom, riveted iron. Every type has its own color and pattern, so it can be told at a glance. In other systems they can be picked as themes.
 
 [FORK.md](./FORK.md) says what changed and how, [ROADMAP.md](./ROADMAP.md) what is planned, and
 [CREDITS.md](./CREDITS.md) lists the bundled assets and their credits. Licence: AGPL-3.0, like
@@ -140,6 +143,7 @@ Built on [Three.js](https://threejs.org/), [cannon-es](https://pmndrs.github.io/
   - **CTCollab:** For the sounds of [`Cinder Draft`](https://freesound.org/people/CTCollab/sounds/223611/) and [`Burning Sigil`](https://freesound.org/people/CTCollab/sounds/223611/) (CC BY 3.0)
 - **Lorc** and **Delapouite:** For Dice Board designs (CC BY 3.0) on https://game-icons.net
 - **The Inter Project Authors:** For the `Inter Black` font (SIL Open Font License 1.1) on https://github.com/rsms/inter
+- **The Barlow Project Authors:** For the `Barlow` font the damage dice of GLUniverse Dice use, with a changed space (SIL Open Font License 1.1) on https://github.com/jpt/barlow
 - **The Ma Shan Zheng Project Authors:** For the `Ma Shan Zheng` font (SIL Open Font License 1.1) on https://github.com/googlefonts/mashanzheng
 
 Many thanks to the people who continue to support us on Discord, to the amazing system and module developers who integrate our module, and to the artists who have let us integrate their textures in Dice So Nice!
