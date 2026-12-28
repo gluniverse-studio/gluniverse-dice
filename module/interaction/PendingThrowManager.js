@@ -273,6 +273,7 @@ export class PendingThrowManager {
             const maxDiceNumber = game.settings.get("dice-so-nice", "maxDiceNumber");
             const guest = { pendingId: record.messageId, reservedForUserId: record.userId };
             let refused = false;
+            const spawned = [];
             for (const entry of missing) {
                 const places = entry.compositeType ? COMPOUND_DICE[parseInt(entry.compositeType.slice(1))] : null;
                 for (let i = 0; i < entry.count; i++) {
@@ -282,16 +283,19 @@ export class PendingThrowManager {
                         const linkGroupId = foundry.utils.randomID();
                         const primary = await this.persistent.spawn(places[0].type, null, { linkGroupId, digitPlace: 0, guest, role: entry.role });
                         if (!primary) { refused = true; break; }
+                        spawned.push(primary);
                         for (let p = 1; p < places.length; p++)
-                            await this.persistent.spawn(places[p].type, null, { linkGroupId, linkGroupSecondary: true, digitPlace: p, guest, role: entry.role });
+                            spawned.push(await this.persistent.spawn(places[p].type, null, { linkGroupId, linkGroupSecondary: true, digitPlace: p, guest, role: entry.role }));
                     } else {
                         const mesh = await this.persistent.spawn(entry.type, null, { guest, role: entry.role });
                         if (!mesh) { refused = true; break; }
+                        spawned.push(mesh);
                     }
                 }
                 if (refused) break;
             }
             record.spawnRefused = refused;
+            this._selectGuests(record.messageId, spawned.filter(Boolean));
             this.refreshCard(record.messageId);
         } finally {
             record.spawningGuests = false;
@@ -454,6 +458,20 @@ export class PendingThrowManager {
             }
         }
         box.updateEligibleOutlines(meshes);
+    }
+
+    //the guests just spawned start selected, so one grab picks up and throws the whole step of the roll.
+    //Guests of an earlier step, already thrown, leave the selection: thrown again, they would no longer show their result
+    _selectGuests(messageId, spawned) {
+        const manager = this.box?.persistentDiceManager;
+        if (!manager || !spawned.length) return;
+        const fresh = new Set(spawned.map(mesh => mesh.id));
+        for (const mesh of this.box.persistentDiceList) {
+            if (mesh.userData?.guestPendingId === messageId && !fresh.has(mesh.id))
+                manager.selectedPersistentDiceIds.delete(mesh.id);
+        }
+        for (const id of fresh) manager.selectedPersistentDiceIds.add(id);
+        manager.onSelectionChanged?.();
     }
 
     //a guest still needed by another pending of the same roller moves to it, the rest despawn
