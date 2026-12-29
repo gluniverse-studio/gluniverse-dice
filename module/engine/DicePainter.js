@@ -305,14 +305,13 @@ export class DicePainter {
         const first = faces[0]?.look;
         if (faces.every(face => face.look.backcolor == first.backcolor && !this.textured(face.look.texture)))
             return;
-        const byKey = new Map(faces.map(face => [face.key, face]));
         const layer = this._canvas(layout.width, layout.height);
         for (const face of faces) {
             for (const strip of face.strips) {
                 layer.save();
                 DiceLayout.clip(layer, strip.outline);
                 layer.transform(...strip.matrix);
-                bodies.draw(layer, byKey.get(strip.key));
+                bodies.draw(layer, faces[strip.face]);
                 layer.restore();
             }
         }

@@ -13,7 +13,7 @@ import { BARRIERS_SCALE, LEGACY_TO_METERS } from '../engine/SceneConstants.js';
 
 //size of a die on the reference table, in meters: the one of a 1920 x 1080 board
 const SCALE = Math.hypot(1920, 1080) * LEGACY_TO_METERS / 13;
-//from the middle of the table to its walls, in die sizes: it fits a full HD window next to the chat, with dice at their largest
+//from the middle of the table to its walls, in die sizes: it fits a full HD window next to the chat, with a Dice size up to about 130%
 const HALF_WIDTH = 7.5, HALF_HEIGHT = 4.8;
 //how far the table may be stretched along the board: more, and two dice that touch would visibly overlap or bounce off nothing
 const STRETCH_MIN = 0.92, STRETCH_MAX = 1.15;

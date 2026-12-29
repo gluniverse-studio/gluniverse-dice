@@ -74,7 +74,10 @@ export class DiceRolesConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         const scope = scopes[role.id];
         const def = this._quickDefaults(role);
         const global = scope?.global ?? {};
+        const isBasic = role.id === "basic";
+        const customizable = isBasic ? game.settings.get("dice-so-nice", "roles")?.basic?.customizable !== false : !!role.customizable;
         return {
+            isBasic,
             key: role.origin === "custom" ? `custom_${++this._customCounter}` : `${role.origin}_${role.id}`,
             id: role.id,
             origId: role.id,
@@ -82,8 +85,8 @@ export class DiceRolesConfig extends HandlebarsApplicationMixin(ApplicationV2) {
             package: role.package,
             group: role.group,
             label: role.label,
-            customizable: !!role.customizable,
-            customizableInitial: !!role.customizable,
+            customizable,
+            customizableInitial: customizable,
             optional: !!role.optional,
             optionalInitial: !!role.optional,
             modifiers: [...(role.detectors?.modifiers ?? [])],
@@ -100,7 +103,6 @@ export class DiceRolesConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         const diceFactory = game.dice3d.DiceFactory;
         const scopes = game.settings.get("dice-so-nice", "roleScopes") ?? {};
         this._rows = diceFactory.getRoles({ includeDeleted: true })
-            .filter(role => role.id !== "basic")
             .map(role => this._rowFromRole(role, scopes));
         this._removedIds = [];
     }
@@ -162,6 +164,7 @@ export class DiceRolesConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                 origin: originLabels[r.origin] ?? r.origin,
                 package: r.package || "",
                 isCustom,
+                isBasic: r.isBasic,
                 deleted: r.deleted,
                 customizable: r.customizable,
                 optional: r.optional,
@@ -275,6 +278,7 @@ export class DiceRolesConfig extends HandlebarsApplicationMixin(ApplicationV2) {
         while (true) {
             const content = await foundry.applications.handlebars.renderTemplate("modules/dice-so-nice/templates/dice-role-settings.hbs", {
                 isCustom,
+                isBasic: row.isBasic,
                 label: isCustom ? values.label : game.i18n.localize(row.label || row.id),
                 id: values.id,
                 typesText: values.typesText,
@@ -299,7 +303,7 @@ export class DiceRolesConfig extends HandlebarsApplicationMixin(ApplicationV2) {
                 id: isCustom ? (result.id ?? "").trim().toLowerCase() : row.id,
                 typesText: isCustom ? (result.types ?? "") : row.typesText,
                 customizable: !!result.customizable,
-                optional: !!result.optional
+                optional: row.isBasic ? row.optional : !!result.optional
             };
             if (!isCustom) return values;
             if (!values.id) values.id = values.label.slugify({ strict: true });

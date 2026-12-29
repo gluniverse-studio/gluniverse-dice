@@ -53,19 +53,24 @@ export class DiceLayout {
         return { width: size, height: size, tileSize, smooth: false, labelFactor: 1, metrics, faces };
     }
 
-    static scaled(layout, shape, labelCount, repeated, tileSize) {
+    static scaled(layout, shape, labelCount, repeated, tileSize, density) {
         const metrics = this.metricsOf(shape);
         const k = tileSize / 256;
         const scale = points => points.map(value => value * k);
-        const faces = layout.faces.map(face => ({
-            key: face.key,
-            label: repeated && face.key >= labelCount ? face.key - labelCount + metrics.leading : face.key,
-            frame: scale(face.frame),
-            island: scale(face.island),
-            flat: scale(face.flat),
-            seams: face.seams.map(seam => ({ key: seam.key, here: scale(seam.here), there: scale(seam.there) }))
-        }));
-        return { packed: true, width: layout.width * k, height: layout.height * k, tileSize, smooth: layout.smooth, labelFactor: layout.labelFactor, density: layout.density * k, metrics, faces };
+        const faces = layout.faces.map(({ value, frame, island, flat = island, seams = [] }) => {
+            const key = value ? metrics.leading + value - 1 : 0;
+            return {
+                key,
+                value,
+                label: repeated && key >= labelCount ? key - labelCount + metrics.leading : key,
+                edge: !value,
+                frame: scale(frame),
+                island: scale(island),
+                flat: scale(flat),
+                seams: seams.map(({ face, here, there }) => ({ face, here: scale(here), there: scale(there) }))
+            };
+        });
+        return { packed: true, width: layout.width * k, height: layout.height * k, tileSize, smooth: !!layout.smooth, labelFactor: layout.labelFactor ?? 1, density: density * k, metrics, faces };
     }
 
     static textureSize(approx) {
@@ -136,10 +141,10 @@ export class DiceLayout {
                     const offsets = run.here.map(p => this._offset(p, island, miters));
                     const outer = run.here.map((p, j) => [p[0] - offsets[j][0] * margin, p[1] - offsets[j][1] * margin]);
                     const inner = run.here.map((p, j) => [p[0] + offsets[j][0] * band, p[1] + offsets[j][1] * band]);
-                    strips.push({ key: seam.key, outline: this._flat([...outer, ...inner.reverse()]), matrix: run.matrix });
+                    strips.push({ face: seam.face, outline: this._flat([...outer, ...inner.reverse()]), matrix: run.matrix });
                 }
             }
-            return { key: face.key, fill: this._flat(fill), zone: zones[i], strips };
+            return { fill: this._flat(fill), zone: zones[i], strips };
         });
         return { margin, band, zone, faces, masks: null };
     }

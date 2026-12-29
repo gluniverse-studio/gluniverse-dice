@@ -120,6 +120,8 @@ Picking a role swaps the whole Appearance tab to that role: same preview, same d
 
 The preview's test roll tags its dice with the selected role, so what you see is what those dice will look like in play.
 
+If your GM gave the same dice to every player, *Basic* is not in the list. Without a role you may customize, the Appearance tab is not shown.
+
 ## More Dice Types
 
 Check **Show more dice types**, under the preview, to show and customize special dice types like d3, d5, d7, d14, d16, d24, and d30. These dice are less common but used by some game systems (e.g., DCC). A customized die stays in the preview when the box is unchecked.

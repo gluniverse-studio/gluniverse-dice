@@ -11,11 +11,21 @@ The Dice Board lets you roll your dice on a board instead of the whole screen. Y
 
 The board is configured in the **Dice Board** tab of the 3D Dice Settings. Its first setting, **Dice board**, enables it:
 
-- **Off** - The dice roll on the whole screen.
+- **Off / Whole screen** - The dice roll on the whole screen.
 - **Always shown** - The board stays on your screen.
 - **Shown while dice roll** - The board is hidden when there are no dice on it.
 
 Whether your board is enabled, its position and its size are saved separately on each of your devices.
+
+## Dice Size
+
+- **Dice size** - The size of your dice, on a board or on the whole screen. 100% is the standard size, based on the size of your browser window.
+
+## Dice Sound
+
+- **Board collision sounds** - The sound of the dice when they hit the table. **Automatic** follows the surface of your board, or uses felt when you have no board.
+
+Some dice have their own sounds: metal and wood dice, coins, and some of the dice presets and materials added by your game system or a module.
 
 ## Moving and Resizing
 
@@ -52,7 +62,7 @@ The colors are optional. A material keeps its own colors until you pick one.
 
 ## The Default Board (GM Only)
 
-As a GM, you can switch between **Default board for players** and **My board** at the top of the tab. The default board is the one your players get: whether it is enabled, its appearance, **Automatically scale dice based on the board size** and **Board collision sounds**.
+As a GM, you can switch between **Default board for players** and **My board** at the top of the tab. The default board is the one your players get: whether it is enabled, its appearance, **Dice size** and **Board collision sounds**.
 
 Players can still change their own board. A setting they changed is marked as **Customized**, and the × next to it brings back the default.
 
@@ -63,13 +73,3 @@ With **None** as the shape, the board is invisible. The dice roll in a rectangle
 :::note[Rollable Area]
 The **Rollable Area** setting of the previous versions is now a board with no appearance. If you had one, it was converted automatically.
 :::
-
-## Dice Size
-
-- **Automatically scale dice based on the board size** - When enabled, the dice are smaller on a small board and larger on a large one. When disabled, they keep the size they have without a board, see **Auto Scale** and **Manual Scale** in [Preferences](/foundryvtt-dice-so-nice/guide/preferences/#scale-and-speed).
-
-## Dice Sound
-
-- **Board collision sounds** - The sound of the dice when they hit the table. **Automatic** follows the surface of your board, or uses felt when you have no board. Game systems and modules can add more sounds to this list.
-
-Some dice have their own sounds: metal and wood dice, coins, and some of the dice presets and materials added by your game system or a module. When they come with their own table sound, it is used instead of your table surface.

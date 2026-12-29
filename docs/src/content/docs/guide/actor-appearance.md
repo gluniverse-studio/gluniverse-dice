@@ -41,7 +41,7 @@ To set up a per-actor appearance:
 
 ![3D Dice Settings in the actor sheet header menu](../../../assets/peractor-appearance.jpg)
 
-The **3D Dice Settings** entry is not shown when your **Dice visibility** is *Hide all*.
+The **3D Dice Settings** entry is not shown when your **Dice visibility** is *Hide all*, or when your GM gave the same dice to every player.
 
 In actor mode, only the Appearance tab is available. Preferences, Special Effects, Display, and Profiles are not available.
 

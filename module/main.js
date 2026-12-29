@@ -15,6 +15,13 @@ import { DiceColors } from './engine/DiceColors.js';
 import { CustomDiceTerms } from './engine/CustomDiceTerms.js';
 import { DiceLibrary } from './engine/DiceLibrary.js';
 
+const reloadLooks = () => {
+    if (!game.dice3d) return;
+    DiceLibrary.preloadAssets(game.user.id);
+    game.dice3d.DiceFactory.preloadPresets(false);
+    game.dice3d.box?.prepareUserLook();
+};
+
 /**
  * Registers the exposed settings for the various 3D dice options.
  */
@@ -337,7 +344,10 @@ Hooks.once('init', () => {
         config: false,
         type: Object,
         default: {},
-        onChange: () => game.dice3d?.DiceFactory?.invalidateRoles()
+        onChange: () => {
+            game.dice3d?.DiceFactory?.invalidateRoles();
+            reloadLooks();
+        }
     });
 
     //GM world role scopes { <roleId>: { global?, d4?, ... } }, same shape as a user appearance
@@ -346,11 +356,7 @@ Hooks.once('init', () => {
         config: false,
         type: Object,
         default: {},
-        onChange: () => {
-            if (!game.dice3d) return;
-            DiceLibrary.preloadAssets(game.user.id);
-            game.dice3d.DiceFactory.preloadPresets(false);
-        }
+        onChange: reloadLooks
     });
 
     //GM-owned dice library, same die shape as the user diceLibrary flag, referenced with libraryDieOwner "world"
@@ -430,7 +436,7 @@ Hooks.once('init', () => {
     window.addEventListener("keydown", Utils.onDismissEphemeralKeydown);
 
     Hooks.on("getHeaderControlsActorSheetV2", (app, controls) => {
-        if (!app.document.isOwner || DsnSettings.CONFIG().visibility === "none") return;
+        if (!app.document.isOwner || DsnSettings.CONFIG().visibility === "none" || DsnSettings.isLookLocked()) return;
         controls.push({
             icon: "fas fa-dice-d20",
             label: "DICESONICE.configTitle",
@@ -463,6 +469,7 @@ const setupDiceSoNice = () => {
         if (updated) {
             if (!game.settings.get("core", "noCanvas")){
                 await Utils.migrateRollableArea();
+                await Utils.migrateDiceSize();
                 game.dice3d = new Dice3D();
                 game.dice3d.init();
             }

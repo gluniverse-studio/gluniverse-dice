@@ -34,6 +34,7 @@
         </div>
         <p class="hint">{{localize "DICESONICE.DiceRolesCustomizableHint"}}</p>
     </div>
+    {{#unless isBasic}}
     <div class="form-group">
         <label>{{localize "DICESONICE.DiceRolesOptional"}}</label>
         <div class="form-fields">
@@ -41,4 +42,5 @@
         </div>
         <p class="hint">{{localize "DICESONICE.DiceRolesOptionalHint"}}</p>
     </div>
+    {{/unless}}
 </div>

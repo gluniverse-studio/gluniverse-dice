@@ -1,7 +1,7 @@
 # GLUniverse Dice
 
 3D dice for Foundry VTT v14: a modified version (soft fork) of **Dice So Nice!** by Simone and
-JDW, based on version 7.0.1. It keeps Dice So Nice's public API (`game.dice3d`, the `diceSoNice*`
+JDW, based on version 7.1.0. It keeps Dice So Nice's public API (`game.dice3d`, the `diceSoNice*`
 hooks, colorsets, roles and the `dice-so-nice` settings), so systems and modules built for Dice
 So Nice work unchanged, and a world switching over keeps its dice settings.
 
