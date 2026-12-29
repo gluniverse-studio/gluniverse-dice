@@ -12,10 +12,7 @@ export class DiceTourMain extends DiceTour {
             steps = DiceTourMain._settingsSteps();
         }
 
-        let configSteps = DiceTourMain._configSteps();
-        if (DsnSettings.CONFIG().visibility === "none")
-            configSteps = configSteps.filter(step => !["show-3d-dice", "show-appearance"].includes(step.id));
-        steps.push(...configSteps);
+        steps.push(...DiceTourMain._configSteps());
 
         for(let step of steps) {
             step.selector = DiceTourMain.getSelectorForStep(step);
@@ -28,6 +25,11 @@ export class DiceTourMain extends DiceTour {
             display: true,
             steps: steps
         });
+    }
+
+    get steps() {
+        if (DsnSettings.CONFIG().visibility !== "none" && DsnSettings.canCustomizeDice()) return super.steps;
+        return super.steps.filter(step => !["show-3d-dice", "show-appearance"].includes(step.id));
     }
 
     static _sidebarSteps() {

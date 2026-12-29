@@ -177,20 +177,29 @@ export class DiceTray {
         return this.frame.rendered && this.frame.window.content.contains(element);
     }
 
-    //dice that take their size from the tray fit at any size, and a tray drawn from a file keeps its proportions with its floor at least that wide and high
     minimumSize() {
         const appearance = this.area?.appearance;
-        const dieSize = this.box?.config.dimensions.sizeReference?.area ? 0 : (this.box?.diceScene?.display.scale ?? 0) / RollAreaTray.PX;
-        const floor = DiceTray.MIN_DICE * dieSize;
-        let board;
+        const board = DiceTray.smallest(appearance, this.box?.diceScene?.display.scale ?? 0);
+        return this.frame.detached ? TrayFrame.windowSize(board, appearance, this.layer()) : board;
+    }
+
+    //a tray drawn from a file keeps its proportions, with its floor at least that wide and high
+    static smallest(appearance, diceScale) {
+        const floor = DiceTray.MIN_DICE * diceScale / RollAreaTray.PX;
         if (RollArea.ratio(appearance)) {
             const { file: { floor: [width, height] }, rim } = RollArea.modelOf(appearance);
             const scale = floor / Math.min(width, height);
-            board = { width: (width + 2 * rim.width) * scale, height: (height + 2 * rim.width) * scale };
-        } else {
-            const size = floor + 2 * RollArea.rimWidth(appearance);
-            board = { width: size, height: size };
+            return { width: (width + 2 * rim.width) * scale, height: (height + 2 * rim.width) * scale };
         }
-        return this.frame.detached ? TrayFrame.windowSize(board, appearance, this.layer()) : board;
+        const size = floor + 2 * RollArea.rimWidth(appearance);
+        return { width: size, height: size };
+    }
+
+    async fitDice() {
+        await this.box.ready;
+        if (!this.shown || !this.frame.rendered || this.frame.detached) return;
+        const { width, height } = this.frame.position;
+        const smallest = this.minimumSize();
+        if (width < smallest.width || height < smallest.height) this.frame.setPosition();
     }
 }

@@ -15,6 +15,7 @@ import {
 } from 'three';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { DiceScene } from '../engine/DiceScene.js';
+import { DiePreview } from './DiePreview.js';
 import { DiceShapeLibrary } from '../engine/DiceShapeLibrary.js';
 import { DicePreset } from '../engine/DicePreset.js';
 import { DiceMeshLibrary } from '../engine/DiceMeshLibrary.js';
@@ -96,9 +97,7 @@ export class DiePictures {
 		if (!box.ready) return null;
 		await box.ready;
 		const factory = box.dicefactory;
-		//"picture" is not a registered role: the look is resolved like a role slot over the global look of the player
-		const roleContext = { picture: { player: look, customizable: true, userId: game.user.id } };
-		const appearance = factory.getAppearanceForDice(DsnSettings.APPEARANCE(game.user), dieType, DsnSettings._roleNotation("picture"), roleContext);
+		const appearance = this._resolve(factory, dieType, look);
 		const diceobj = factory.resolvePreset(dieType, appearance);
 		if (!diceobj.modelLoaded) await (diceobj.modelFile ? diceobj.loadModel(factory.loaderGLTF) : diceobj.loadTextures());
 		if (appearance.libraryDieId) await this._preloadLibraryDie(appearance);
@@ -123,6 +122,42 @@ export class DiePictures {
 		if (this._pictures.size > DiePictures.CACHE_SIZE)
 			this._pictures.delete(this._pictures.keys().next().value);
 		return picture;
+	}
+
+	//"picture" is not a registered role: the look is resolved like a role slot over the global look of the player
+	_resolve(factory, dieType, look) {
+		const roleContext = { picture: { player: look, customizable: true, userId: game.user.id } };
+		return factory.getAppearanceForDice(DsnSettings.APPEARANCE(game.user), dieType, DsnSettings._roleNotation("picture"), roleContext);
+	}
+
+	async preview(container, dieType, look, { idleSpin = true } = {}) {
+		await this.startup;
+		if (!this.box?.ready) return null;
+		await this.box.ready;
+		const factory = this.box.dicefactory;
+		const preview = new DiePreview(container, factory, { idleSpin });
+		await preview.init();
+		let disposed = false;
+		let shown = Promise.resolve();
+		const show = (type, next) => shown = shown.then(async () => {
+			if (disposed) return;
+			const appearance = this._resolve(factory, type, next ?? {});
+			if (appearance.libraryDieId) await this._preloadLibraryDie(appearance);
+			await preview.refresh(type, appearance, DiceLibrary.getLibraryForUser(game.user));
+		}).catch(err => console.error(err));
+		await show(dieType, look);
+		return {
+			update: (type = dieType, next = look) => {
+				dieType = type;
+				look = next;
+				return show(type, next);
+			},
+			dispose: () => {
+				if (disposed) return;
+				disposed = true;
+				preview.dispose();
+			}
+		};
 	}
 
 	tileKey(kind, id, size = DiePictures.TILE_SIZE) {
@@ -501,14 +536,27 @@ export class DiePictures {
 		this._programs.clear();
 	}
 
-	_turn(holder, dicemesh, factory, dieType, appearance, value) {
+	//a die of the player lying on the table with its highest number up, turned by yaw in degrees
+	async lyingDie(factory, textureCache, dieType, yaw) {
+		const appearance = factory.getAppearanceForDice(DsnSettings.APPEARANCE(game.user), dieType);
+		if (appearance.libraryDieId) await this._preloadLibraryDie(appearance);
+		const dicemesh = await factory.create(textureCache, dieType, appearance, DiceLibrary.getLibraryForUser(game.user));
+		dicemesh.mixer?.update(0);
+		const holder = new Group();
+		holder.scale.setScalar(dicemesh.userData.modelScale ?? 1);
+		holder.add(dicemesh);
+		this._turn(holder, dicemesh, factory, dieType, appearance, Math.max(...factory.get(dieType).values), { yaw });
+		return holder;
+	}
+
+	_turn(holder, dicemesh, factory, dieType, appearance, value, view = null) {
 		const diceobj = factory.resolvePreset(dieType, appearance);
 		const faceValue = DiePictures._shapeValue(factory.get(dieType), diceobj.shape, value);
 		const faces = DiceShapeLibrary.faceNormals(diceobj.shape);
 		const normal = faces?.find(face => face.value === faceValue)?.normal;
-		const view = DiePictures.VIEWS[!normal && diceobj.modelFile ? "model" : diceobj.shape] ?? DiePictures.VIEWS.default;
+		view ??= DiePictures.VIEWS[!normal && diceobj.modelFile ? "model" : diceobj.shape] ?? DiePictures.VIEWS.default;
 		const standard = diceobj.modelFile ? this._standardGeometry(factory, diceobj.shape) : null;
-		const legacy = diceobj.modelFile ? null : this._legacySphere(factory, dicemesh, diceobj.shape, appearance);
+		const legacy = diceobj.modelFile ? null : this._legacySphere(factory, dicemesh, diceobj, appearance);
 		if (!normal) return { view, standard, legacy };
 		const isD4 = diceobj.shape == "d4";
 		holder.quaternion.setFromUnitVectors(normal, new Vector3(0, isD4 ? -1 : 1, 0));
@@ -540,13 +588,13 @@ export class DiePictures {
 	}
 
 	//a die on another mesh is framed like the legacy die of its shape, so that all the pictures of a shape have the same size
-	_legacySphere(factory, dicemesh, shape, appearance) {
+	_legacySphere(factory, dicemesh, { shape, scale: typeScale, scaleModifier }, appearance) {
 		const mesh = factory.resolveMesh(shape, appearance);
 		const legacy = this._standardGeometry(factory, shape);
 		if (!legacy || mesh === DiceMeshLibrary.get(shape, "legacy")) return null;
 		const key = `${shape}|${mesh.name}`;
 		if (!this._shapes.has(key)) {
-			const own = factory.loadGeometry(shape, 100, mesh);
+			const own = factory.loadGeometry(shape, 100, mesh, typeScale / scaleModifier);
 			own.computeBoundingSphere();
 			this._shapes.set(key, own);
 		}

@@ -5,7 +5,7 @@ with contributions from Aioros, Steve Barnett, Greewi (d10 geometry) and many ot
 [upstream contributors](https://gitlab.com/riccisi/foundryvtt-dice-so-nice/-/graphs/master) and
 the credits in [README.md](./README.md), which this fork keeps unchanged.
 
-All bundled assets but the font listed below ship **as they are in Dice So Nice 7.0.1**. Nothing is removed, replaced or
+All bundled assets but the font listed below ship **as they are in Dice So Nice 7.1.0**. Nothing is removed, replaced or
 gated. Dice So Nice's README says the textures and themes come from artists who gave **Dice So
 Nice** permission to include them, and that extra sounds come from zapsplat.com. That permission
 was given to DSN. Whether it extends to a fork is being confirmed with the owners: **the

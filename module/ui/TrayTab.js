@@ -22,7 +22,7 @@ export class TrayTab {
         this.load();
     }
 
-    //a copy of the settings: the table's tray, the state of this device and the player's own options. A reset keeps only the tray options, so the dice sound is the table's again
+    //a copy of the settings: the table's tray, the state of this device and the player's own options. A reset keeps only the tray options, so the dice size and the dice sound are the table's again
     load(reset = false) {
         const config = DsnSettings.OWN_CONFIG();
         this.table = foundry.utils.deepClone(DsnSettings.TABLE_TRAY());
@@ -31,7 +31,7 @@ export class TrayTab {
         //a saved value that is the table's follows the table, as one the player picks does
         for (const key of DsnSettings.TABLE_OPTIONS) if (this.own[key] === this.table[key]) this.own[key] = null;
         this.saved = foundry.utils.deepClone({ table: this.table, state: this.state, own: this.own });
-        if (reset) this.own.soundsSurface = null;
+        if (reset) for (const key of DsnSettings.TABLE_OPTIONS) this.own[key] = null;
     }
 
     context() {
@@ -59,7 +59,7 @@ export class TrayTab {
                 picture: entry => this._picture(kind, entry.value),
                 entries: kind === "design" ? () => PicturePicker.selectEntries(select).filter(entry => entry.value !== "custom") : null,
                 shown: kind === "design" ? () => this._ownPicture() : null,
-                hover: value => this.preview?.show(value === null ? this.appearance : { ...this.appearance, ...this._pick(kind, value) }),
+                hover: value => this._showPreview(value === null ? this.appearance : { ...this.appearance, ...this._pick(kind, value) }),
                 area: () => this._pickerArea()
             });
         }
@@ -68,6 +68,10 @@ export class TrayTab {
         element.addEventListener("input", event => {
             const key = event.target.dataset.trayColor;
             if (key) this._edit({ [key]: event.target.value }, { board: false });
+            else if (event.target.dataset.trayField === "diceSize") {
+                this._setOption("diceSize", event.target.valueAsNumber);
+                this.refresh({ board: false });
+            }
         });
         this.refresh();
     }
@@ -102,6 +106,7 @@ export class TrayTab {
             const back = button.dataset.trayBack;
             if (back === "show") this.state = "follow";
             else if (back === "look") this.own.trayAppearanceFrom = "table";
+            else if (this.view === "table") this.table[back] = DsnSettings.DEFAULT_TABLE_TRAY[back];
             else this.own[back] = null;
             this.refresh();
         } else if ((button = target.closest("[data-tray-clear]"))) {
@@ -118,7 +123,7 @@ export class TrayTab {
         const key = target.dataset.trayField ?? target.dataset.trayColor;
         if (!key) return;
         if (key === "show") this._setShow(target.value);
-        else if (DsnSettings.TABLE_OPTIONS.includes(key)) this._setOption(key, target.type === "checkbox" ? target.checked : target.value);
+        else if (DsnSettings.TABLE_OPTIONS.includes(key)) this._setOption(key, target.type === "range" ? target.valueAsNumber : target.value);
         else if (TrayTab.LISTS.includes(key)) return this._edit(this._pick(key, target.value));
         else if (target.type === "checkbox") return this._edit({ [key]: target.checked });
         else if (target.tagName === "SELECT") return this._edit({ [key]: target.value });
@@ -232,7 +237,7 @@ export class TrayTab {
         element.querySelector('[data-tray-view="own"]')?.classList.toggle("dsn-own-dot", ownShow || ownLook || ownOptions.length > 0);
         element.querySelector('[data-tray-own="show"]').hidden = !own || !ownShow;
         element.querySelector('[data-tray-own="look"]').hidden = !own || !ownLook;
-        for (const key of DsnSettings.TABLE_OPTIONS) element.querySelector(`[data-tray-own="${key}"]`).hidden = !own || !ownOptions.includes(key);
+        element.querySelector('[data-tray-own="soundsSurface"]').hidden = !own || !ownOptions.includes("soundsSurface");
         element.querySelector("[data-tray-same]").hidden = !own || ownLook;
 
         element.querySelector('[data-tray-field="show"]').value = show;
@@ -253,7 +258,11 @@ export class TrayTab {
         }
         element.querySelector('[data-tray-field="designMaterial"]').value = appearance.designMaterial;
         element.querySelector('[data-tray-field="designRelief"]').checked = appearance.designRelief;
-        element.querySelector('[data-tray-field="diceSizeFollowsRollArea"]').checked = this._option("diceSizeFollowsRollArea");
+        const diceSize = this._option("diceSize");
+        const slider = element.querySelector('[data-tray-field="diceSize"]');
+        slider.value = diceSize;
+        slider.nextElementSibling.textContent = `${diceSize}%`;
+        element.querySelector('[data-tray-back="diceSize"]').disabled = own ? !ownOptions.includes("diceSize") : diceSize === DsnSettings.DEFAULT_TABLE_TRAY.diceSize;
         element.querySelector('[data-tray-field="soundsSurface"]').value = this._option("soundsSurface");
 
         const setByShape = fixed ? game.i18n.localize("DICESONICE.SetByShape") : null;
@@ -261,15 +270,17 @@ export class TrayTab {
         this.app.constructor._lockFields(element.querySelector(".dsn-tray-grid"), setByShape);
         const setByModel = model.customizable ? null : game.i18n.localize("DICESONICE.SetByModel");
         for (const row of element.querySelectorAll("[data-tray-rim]")) this.app.constructor._lockRow(row, setByModel);
-        const below = element.querySelector(".dsn-tray-below");
-        below.classList.toggle("dsn-tray-off", show === "off");
-        for (const control of below.querySelectorAll("select, input, button")) {
+        for (const control of element.querySelector(".dsn-tray-look").querySelectorAll("select, input, button")) {
             //going back to the table's value is not locked by Off
             control.disabled = (show === "off" && !control.dataset.trayBack) || (noDesign && !!control.closest("[data-tray-design-color], [data-tray-design-material], [data-tray-design-relief]"));
         }
 
-        this.preview?.show(appearance);
+        this._showPreview(appearance);
         if (board) this._showOnBoard();
+    }
+
+    _showPreview(appearance) {
+        this.preview?.show(this._show === "off" ? null : appearance, this._option("diceSize"));
     }
 
     //a tray open on this screen shows the appearance the window holds, and the settings again once it holds nothing else. It opens and closes on save only: a window opened now would come over this one

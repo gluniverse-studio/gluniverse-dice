@@ -33,12 +33,15 @@ A field with its own value on a face has a small dot next to its name. Hover the
 - **Die Name** - The name of the die in your library.
 - **Label** - The text of the selected faces. It can also be an [icon, an emoji](#icons-and-emoji) or a [picture](#pictures).
 - **Size** - The size of the numbers, or of the picture.
+- **Vertical Position** - Moves the numbers or the picture up or down. Useful with a font that isn't centered.
 - **Font** - Any font added via Foundry's Font Manager is available here.
 - **Ink** - The ink of the numbers, see [Inks](#inks).
 - **Label Color**, **Outline** and **Dice Color** - They have the same buttons as in the [Appearance tab](/foundryvtt-dice-so-nice/guide/appearance/#color-pickers).
 - **Texture** - A texture of the list, or an image of your own with the file button. Large images can slow things down.
 - **Blend Mode** - How the texture combines with the dice color. Each texture has a default blend mode. **Hue Shift** recolors the texture with the dice color.
 - **Material** and **Edge Color** - For the whole die only.
+
+Some inks and materials have their own settings. Use the cog button next to the field to change them. They are for the whole die, so if you set another ink on a single face, its default settings are used.
 
 The stamp buttons next to **Font** and **Texture** turn the relief of the numbers and of the texture on or off.
 
@@ -54,11 +57,13 @@ The button next to **Label** opens a list of icons and emoji. The **Filter** box
 
 The picture button next to **Label** puts an image on the selected faces. You can then flip it, resize it with **Size** and move it with **Vertical Position**.
 
+To color a picture, turn on **Use Label Color** next to it. It is then drawn only in the **Label Color**, with the **Ink** of the face, so this works best with icons and logos on a transparent background. Pictures have no outline.
+
 ## Inks
 
 The inks are the same as in the [Appearance tab](/foundryvtt-dice-so-nice/guide/appearance/#all-dice), but you can also set them per face. For example, select **Glowing** on a single face to make only its number glow.
 
-A picture keeps its own look with any ink. Only **Glowing** changes it.
+A picture keeps its own look with any ink, and only **Glowing** changes it. If **Use Label Color** is on, the ink is used like on a number.
 
 A die can have up to three inks besides the one of its material.
 

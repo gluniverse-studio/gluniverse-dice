@@ -5,7 +5,9 @@
             <label>{{localize "DICESONICE.RoleSwitcher"}}</label>
             <div class="form-fields">
                 <select data-role-switcher {{#if roleSwitcher.disabled}}disabled{{/if}}>
+                    {{#if roleSwitcher.basicLabel}}
                     <option value="basic" {{#if roleSwitcher.basicSelected}}selected{{/if}}>{{roleSwitcher.basicLabel}}</option>
+                    {{/if}}
                     {{#each roleSwitcher.ungrouped}}
                     <option value="{{this.id}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>
                     {{/each}}

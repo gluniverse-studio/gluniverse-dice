@@ -47,9 +47,11 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
             pickPicture: DiceEditor._onPickPicture,
             removePicture: DiceEditor._onRemovePicture,
             flipPicture: DiceEditor._onFlipPicture,
+            tintPicture: DiceEditor._onTintPicture,
             relief: DiceEditor._onRelief,
             textureFile: DiceEditor._onTextureFile,
-            clearTexture: DiceEditor._onClearTexture
+            clearTexture: DiceEditor._onClearTexture,
+            lookSettings: DiceEditor._onLookSettings
         }
     };
 
@@ -67,7 +69,7 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
     static ROWS = {
         labelText: { face: "labelText" },
         size: { base: "fontScale", face: "fontScale" },
-        imagePosition: { face: "labelImagePosition" },
+        imagePosition: { base: "fontOffset", face: "fontOffset" },
         font: { base: "font", face: "font" },
         labelInk: { base: "labelInk", face: "labelInk" },
         labelColor: { base: "labelColor", face: "foreground" },
@@ -86,7 +88,7 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
     static UNDO_STEPS = 50;
     static ICONS = new Map(Object.values(faIconSet).flatMap(category => category.icons.map(icon => [icon.className, icon.glyph])));
     static COLOR_DEFAULTS = { labelColor: "#FFFFFF", diceColor: "#000000", outlineColor: "#000000" };
-    static PICTURE_FIELDS = ["labelImage", "labelImageScale", "labelImageFlip", "labelImagePosition"];
+    static PICTURE_FIELDS = ["labelImage", "labelImageScale", "labelImageFlip", "labelImageTint", "labelImagePosition"];
 
     static COMPOSITE_OPTIONS = {
         "source-over": "DICESONICE.CompositeSourceOver",
@@ -131,8 +133,11 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
                         edge: base.edgeColor || "",
                         texture: base.texture || "none",
                         material: base.material || "plastic",
+                        materialSettings: base.materialSettings,
                         font: base.font || "auto",
+                        fontOffset: base.fontOffset,
                         labelInk: base.labelInk,
+                        labelInkSettings: base.labelInkSettings,
                         textureRelief: base.textureRelief,
                         labelRelief: base.labelRelief,
                         system: base.system || "standard",
@@ -179,10 +184,14 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
                 if (texData && texData.material) effectiveMaterial = texData.material;
             }
             this.libraryDie.baseAppearance.material = effectiveMaterial;
+            if (effectiveMaterial === resolved.material && !foundry.utils.isEmpty(resolved.materialSettings))
+                this.libraryDie.baseAppearance.materialSettings = foundry.utils.deepClone(resolved.materialSettings);
             this.libraryDie.baseAppearance.font = resolved.font || "auto";
             const themeInk = resolved.colorset && resolved.colorset !== "custom" ? DiceColors.themeInk(DiceColors.getColorSet(resolved.colorset)) : null;
             const labelInk = resolved.labelInk && resolved.labelInk !== "auto" ? resolved.labelInk : themeInk;
             if (labelInk) this.libraryDie.baseAppearance.labelInk = labelInk;
+            if (labelInk && labelInk === resolved.labelInk && !foundry.utils.isEmpty(resolved.labelInkSettings))
+                this.libraryDie.baseAppearance.labelInkSettings = foundry.utils.deepClone(resolved.labelInkSettings);
             //namedSystem first: a pack that doesn't have this die still gives its mesh
             this.libraryDie.baseAppearance.system = resolved.namedSystem || resolved.system || "standard";
 
@@ -190,6 +199,13 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
             //a copy of a library die keeps the width it saved. The preset of its pack is still used instead when it is drawn
             const outlineWidth = fromLibrary ? resolved.outlineWidth : (diceobj?.outlineWidth ?? resolved.outlineWidth);
             if (outlineWidth !== null && outlineWidth !== undefined) this.libraryDie.baseAppearance.outlineWidth = outlineWidth;
+            let fontOffset = resolved.fontOffset;
+            if (!fromLibrary) {
+                //these offsets are added when the die is drawn, so we don't save them
+                const added = diceobj?.fontOffset != null || this.libraryDie.baseAppearance.font === "auto";
+                fontOffset = added ? null : DiceFactory.themeOffset(diceobj?.font || resolved.font, resolved.font, resolved, DiceColors.getColorSet(resolved.colorset));
+            }
+            if (fontOffset) this.libraryDie.baseAppearance.fontOffset = fontOffset;
 
             for (const field of Object.keys(DiceEditor.RELIEFS)) if (resolved[field] === false) this.libraryDie.baseAppearance[field] = false;
 
@@ -201,6 +217,7 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
 
         this.selectedFaces = new Set();
         this.preview = null;
+        this._settingsDialogs = new Map();
         this._undoSteps = [];
         this._undoBase = foundry.utils.deepClone(this.libraryDie);
     }
@@ -348,8 +365,14 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
         if (!this.selectedFaces.size) {
             const base = die.baseAppearance;
             if (name === "outlineWidth") base.outlineWidth = value / 100;
+            else if (name === "imagePosition") base.fontOffset = (value - 50) / 100;
             else if (name === "texture") Object.assign(base, { texture: value, textureComposite: DiceEditor._ownComposite(value) });
-            else base[DiceEditor.ROWS[name].base] = value;
+            else {
+                const look = DiceConfig.LOOK_SETTINGS[name];
+                //null and not delete, see _writeFaces
+                if (look && base[look.values] && value !== base[name]) base[look.values] = null;
+                base[DiceEditor.ROWS[name].base] = value;
+            }
         } else {
             this._writeFaces(face => this._faceFields(name, value, face), die);
         }
@@ -360,7 +383,10 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
             //a face at the width or the size it follows keeps none of its own
             case "outlineWidth": return { outlineWidth: value === Math.round(this._dieOutlineWidth() * 100) ? null : value / 100 };
             case "size": return { [face.labelImage ? "labelImageScale" : "fontScale"]: value === (this.libraryDie.baseAppearance.fontScale ?? 100) ? null : value };
-            case "imagePosition": return { labelImagePosition: value };
+            case "imagePosition": {
+                const own = value === this._baseValue(name) ? null : value;
+                return face.labelImage ? { labelImagePosition: own } : { fontOffset: own === null ? null : (own - 50) / 100 };
+            }
             case "texture": return { backgroundTexture: value || null, backgroundTextureComposite: DiceEditor._ownComposite(value) };
             default: return { [DiceEditor.ROWS[name].face]: value || null };
         }
@@ -396,10 +422,12 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
 
     _refreshUndoButton() {
         const button = this.element?.querySelector('.form-footer [data-action="undo"]');
-        if (button) button.disabled = !this._undoSteps.length;
+        if (button) button.disabled = !this._undoSteps.length && JSON.stringify(this.libraryDie) === JSON.stringify(this._undoBase);
     }
 
     static _onUndo() {
+        this._recordUndo();
+        this._closeSettings();
         const step = this._undoSteps.pop();
         if (!step) return;
         this.libraryDie = foundry.utils.deepClone(step.die);
@@ -427,7 +455,7 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
         switch (name) {
             case "labelText": return "";
             case "size": return base.fontScale ?? 100;
-            case "imagePosition": return 50;
+            case "imagePosition": return DiceEditor._positionOf(base.fontOffset ?? 0);
             case "font": return base.font || "auto";
             case "labelInk": return this._baseInk();
             case "outlineWidth": return this._dieOutlineWidth();
@@ -438,8 +466,13 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
         }
     }
 
+    static _positionOf(offset) {
+        return Math.round(50 + offset * 100);
+    }
+
     _faceValue(name, face) {
         if (name === "labelInk") return this._shownInk(face) || null;
+        if (name === "imagePosition") return (face.labelImage ? face.labelImagePosition : face.fontOffset != null ? DiceEditor._positionOf(face.fontOffset) : null) ?? null;
         const value = face[name === "size" && face.labelImage ? "labelImageScale" : DiceEditor.ROWS[name].face];
         return value === undefined || value === "" ? null : value;
     }
@@ -491,6 +524,12 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
         const texture = this._rowState("texture");
         el.querySelector('[data-action="clearTexture"]').hidden = !!texture.mixed || !!texture.follows || !texture.value.startsWith("custom:");
         this._lockRows(faces);
+        for (const button of el.querySelectorAll("[data-look-field]")) {
+            const owner = this._settingsOwner(button.dataset.lookField);
+            button.hidden = onFaces || !owner?.settings.length;
+            const open = this._settingsDialogs.get(button.dataset.lookField);
+            if (open && open.owner !== owner) open.dialog.close();
+        }
 
         const own = this._ownRows(faces);
         for (const label of el.querySelectorAll(".dice-editor-rows .form-group > label")) {
@@ -639,8 +678,7 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
         const percent = control.name === "outlineWidth" ? Math.round(value * 100) : value;
         control.value = percent;
         control.classList.toggle("dsn-inherit", !!follows);
-        //Vertical Position has no value on All faces: a face without its own shows the default
-        const shown = mixed ? "DICESONICE.editorMixed" : follows && DiceEditor.ROWS[control.name].base ? "DICESONICE.Inherit" : null;
+        const shown = mixed ? "DICESONICE.editorMixed" : follows ? "DICESONICE.Inherit" : null;
         control.nextElementSibling.textContent = shown ? game.i18n.localize(shown) : `${percent}%`;
     }
 
@@ -661,7 +699,8 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
         const pictures = faces.length > 0 && faces.every(face => face.labelImage);
         const picture = el.querySelector("[data-picture]");
         text.hidden = el.querySelector("select[data-glyphs] + .dsn-picker-button").hidden = pictures;
-        for (const shown of [picture, el.querySelector('[data-action="flipPicture"]'), el.querySelector('[data-action="removePicture"]')]) shown.hidden = !pictures;
+        const tint = el.querySelector('[data-action="tintPicture"]');
+        for (const shown of [picture, tint, el.querySelector('[data-action="flipPicture"]'), el.querySelector('[data-action="removePicture"]')]) shown.hidden = !pictures;
         if (pictures) {
             const same = faces.every(face => face.labelImage === faces[0].labelImage);
             const image = picture.querySelector("img");
@@ -674,6 +713,7 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
             const flipped = faces.every(face => face.labelImageFlip);
             el.querySelector('[data-action="flipPicture"]').setAttribute("aria-pressed", String(flipped));
             image.style.transform = flipped ? "scaleY(-1)" : "";
+            tint.setAttribute("aria-pressed", String(faces.every(face => face.labelImageTint)));
         }
         text.value = mixed || !value ? "" : value;
         text.placeholder = mixed ? game.i18n.localize("DICESONICE.editorMixed") : faces.length === 1 ? this._printed([...this.selectedFaces][0]) : "";
@@ -692,11 +732,11 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
         const el = this.element;
         const reasons = {};
         if (!faces.length) {
-            reasons.labelText = reasons.imagePosition = "DICESONICE.editorSetPerFace";
+            reasons.labelText = "DICESONICE.editorSetPerFace";
         } else {
             const d4 = this._isD4();
             reasons.material = reasons.edgeColor = d4 ? "DICESONICE.editorNotPerValue" : "DICESONICE.editorNotPerFace";
-            if (!faces.every(face => face.labelImage)) reasons.imagePosition = "DICESONICE.editorPictureOnly";
+            if (faces.every(face => face.labelImage && !face.labelImageTint)) reasons.labelColor = "DICESONICE.editorPictureOwnColors";
             //a value of a d4 is printed on three faces and has no surface of its own
             if (d4) for (const [name, row] of Object.entries(DiceEditor.ROWS)) if (row.surface) reasons[name] = "DICESONICE.editorNotPerValue";
         }
@@ -770,6 +810,7 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
         switch (name) {
             case "labelText": return Object.fromEntries(["labelText", ...DiceEditor.PICTURE_FIELDS].map(field => [field, null]));
             case "size": return { [face.labelImage ? "labelImageScale" : "fontScale"]: null };
+            case "imagePosition": return { [face.labelImage ? "labelImagePosition" : "fontOffset"]: null };
             case "texture": return { backgroundTexture: null, backgroundTextureComposite: null, textureRelief: null };
             case "font": return { font: null, labelRelief: null };
             default: return { [DiceEditor.ROWS[name].face]: null };
@@ -797,6 +838,10 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
 
     static _onFlipPicture() {
         this._writePicked({ labelImageFlip: !this._faces().every(face => face.labelImageFlip) });
+    }
+
+    static _onTintPicture() {
+        this._writePicked({ labelImageTint: !this._faces().every(face => face.labelImageTint) });
     }
 
     static _onTextureFile() {
@@ -844,6 +889,7 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
             ...this._blendedSurface(),
             system: base.system || "standard",
             material: base.material || "auto",
+            materialSettings: base.materialSettings ?? {},
             edgeColor: base.edgeColor || "",
             textureComposite: this._rowState("textureComposite").value,
             labelInk: this._rowState("labelInk").value
@@ -876,6 +922,64 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
         const ink = [this._preset()?.labelInk, base.labelInk].find(id => id && id != "auto");
         if (ink && DiceLabelInk.inks.has(ink)) return ink;
         return base.emissive && !ink ? "glowing" : this._materialInk();
+    }
+
+    _settingsOwner(field) {
+        const id = field === "material" ? DiceLibrary.materialOf(this.libraryDie.baseAppearance) : this._baseInk();
+        return DiceConfig.LOOK_SETTINGS[field].registry.get(id);
+    }
+
+    static _onLookSettings(event, target) {
+        const field = target.dataset.lookField;
+        const open = this._settingsDialogs.get(field);
+        if (open) return open.dialog.bringToFront();
+        const { values, title } = DiceConfig.LOOK_SETTINGS[field];
+        const owner = this._settingsOwner(field);
+        const draw = (element, current) => {
+            const holder = element.querySelector(".dsn-settings-dialog");
+            holder.innerHTML = DiceConfig._renderLookSettings(field, owner.id, this.dieType, current);
+            DiceConfig._fillSettings(holder);
+            DiceConfig._activateSettings(holder);
+            DiceConfig._refreshShownSettings(holder);
+        };
+        const picked = () => this.libraryDie.baseAppearance[field] === owner.id;
+        const write = element => {
+            //the settings are only used when the material or the ink is set on the die, so we set the one that comes from the texture or the material
+            if (!picked()) DiceEditor.flash(this.element.querySelector(`[name=${field}]`));
+            Object.assign(this.libraryDie.baseAppearance, { [field]: owner.id, [values]: DiceConfig._readLookSettings(field, element, owner.id) });
+            this._refreshUndoButton();
+            this._showRows();
+            this._refreshPreview();
+        };
+        foundry.applications.api.DialogV2.wait({
+            window: { title: `${game.i18n.localize(title)} - ${this.libraryDie.name} - ${game.i18n.localize(owner.name)}` },
+            position: { width: 550 },
+            content: `<div class="dsn-settings-dialog"></div>`,
+            buttons: [
+                { action: "reset", type: "button", icon: "fa-solid fa-arrow-rotate-left", label: "DICESONICE.Reset" },
+                { action: "ok", icon: "fa-solid fa-check", label: "OK", default: true }
+            ],
+            render: (event, dialog) => {
+                this._settingsDialogs.set(field, { dialog, owner });
+                const element = dialog.element;
+                element.querySelector('.form-footer [data-action="reset"]').addEventListener("click", ev => {
+                    ev.stopPropagation();
+                    draw(element, {});
+                    if (picked()) write(element);
+                });
+                draw(element, picked() ? this.libraryDie.baseAppearance[values] : {});
+                DiceConfig._listenSettings(element);
+                element.addEventListener("change", () => write(element));
+            },
+            close: () => {
+                this._settingsDialogs.delete(field);
+                this._recordUndo();
+            }
+        });
+    }
+
+    _closeSettings() {
+        for (const { dialog } of this._settingsDialogs.values()) dialog.close();
     }
 
     _materialInk() {
@@ -952,6 +1056,7 @@ export class DiceEditor extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     close(options) {
+        this._closeSettings();
         for (const select of this.element?.querySelectorAll(".dsn-picker-select") ?? []) PicturePicker.of(select)?.destroy();
         if (this.preview) {
             this.preview.dispose();

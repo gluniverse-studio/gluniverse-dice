@@ -125,6 +125,7 @@ export class DiceScene {
 	}
 
 	static _offscreenScenes = {};
+	static _starting = {};
 
 	static needsFrames(object) {
 		let needed = false;
@@ -216,6 +217,13 @@ export class DiceScene {
 	}
 
 	initialize() {
+		if (!this.config.offscreen) return this._start();
+		//a renderer is only cached once its textures are loaded. Scenes that share one start one after the other, or each one would create its own
+		const cacheKey = this.config.rendererCacheKey;
+		return DiceScene._starting[cacheKey] = Promise.resolve(DiceScene._starting[cacheKey]).then(() => this._start());
+	}
+
+	_start() {
 		return new Promise(async resolve => {
 			this.scene = new Scene();
 			const cacheKey = this.config.rendererCacheKey;
@@ -223,7 +231,12 @@ export class DiceScene {
 			//antialias and tone mapping are only set when a renderer is made (below): a cached renderer made at another quality is replaced, unless it is in use
 			const cached = game.dice3d.dice3dRenderers[cacheKey];
 			const inUse = cached?.domElement.isConnected || DiceScene._offscreenScenes[cacheKey] > 0;
-			if (cached && !inUse && cached.scopedTextureCache?.quality !== DiceScene._rendererQuality(this.dicefactory)) {
+			if (cached?.getContext().isContextLost()) {
+				cached.dispose();
+				this.dicefactory.disposeCachedMaterials(cacheKey);
+				game.dice3d.dice3dRenderers[cacheKey] = null;
+			}
+			else if (cached && !inUse && cached.scopedTextureCache?.quality !== DiceScene._rendererQuality(this.dicefactory)) {
 				cached.forceContextLoss();
 				cached.dispose();
 				game.dice3d.dice3dRenderers[cacheKey] = null;
@@ -451,7 +464,7 @@ export class DiceScene {
 
 		this.display.aspect = Math.min(this.display.currentWidth / containerPxW, this.display.currentHeight / containerPxH);
 
-		this.updateScale(this.config.scale, this.config.autoscale);
+		this.updateScale();
 
 		this.renderer.setSize(this.display.currentWidth, this.display.currentHeight);
 
@@ -462,8 +475,9 @@ export class DiceScene {
 		this.cameraHeight.far = this.cameraHeight.max;
 		this.cameraHeight.close = this.cameraHeight.max / 2;
 
-		if (this.camera) this.scene.remove(this.camera);
-		this.camera = new PerspectiveCamera(cameraFovDeg, this.display.currentWidth / this.display.currentHeight, 0.01, this.cameraHeight.max * 1.3);
+		this.camera ??= new PerspectiveCamera();
+		Object.assign(this.camera, { fov: cameraFovDeg, aspect: this.display.currentWidth / this.display.currentHeight, near: 0.01, far: this.cameraHeight.max * 1.3 });
+		this.camera.updateProjectionMatrix();
 
 		//camera looks down -Y which is singular for the default up=(0,1,0),
 		//so override up to (0,0,-1) for a stable orientation
@@ -473,7 +487,10 @@ export class DiceScene {
 
 		const maxwidth = Math.max(this.display.containerWidth / 2, this.display.containerHeight / 2);
 
-		if (this.light) this.scene.remove(this.light);
+		if (this.light) {
+			this.scene.remove(this.light);
+			this.light.shadow.map?.dispose();
+		}
 		if (this.light_amb) this.scene.remove(this.light_amb);
 		if (this.light_rect) this.scene.remove(this.light_rect);
 
@@ -505,8 +522,11 @@ export class DiceScene {
 		this.scene.add(this.light);
 		this._applySceneLight();
 
-		if (this.desk)
+		if (this.desk) {
 			this.scene.remove(this.desk);
+			this.desk.material.dispose();
+			this.desk.geometry.dispose();
+		}
 
 		let shadowplane = new ShadowMaterial();
 		shadowplane.opacity = 0.5;
@@ -624,7 +644,7 @@ export class DiceScene {
 		};
 
 		this.updateInnerDimensions();
-		this.updateScale(this.config.scale, this.config.autoscale);
+		this.updateScale();
 
 		return {
 			width: this.display.containerWidth,
@@ -842,26 +862,15 @@ export class DiceScene {
 		this.compositorRender = null;
 	}
 
-	updateScale(scale = 100, autoscale = false) {
-		this.config.autoscale = autoscale;
-		this.config.scale = scale;
-		if (autoscale) {
-			this.display.scale = this.computeAutoScale();
-		} else {
-			const autoScaleReference = this.computeAutoScale();
-			const BASE = 75;
-			const pct = Math.min(100, Math.max(0, scale));
-			const normalizedScale = autoScaleReference * (pct / BASE) || 1;
-			this.display.scale = normalizedScale;
-		}
+	updateScale() {
+		const { containerWidth, containerHeight } = this.display;
+		const reference = this.config.dimensions?.sizeReference ?? { width: containerWidth / LEGACY_TO_METERS, height: containerHeight / LEGACY_TO_METERS };
+		this.display.scale = DiceScene.diceScale(reference, this.config.diceSize) || 1;
 	}
 
-	//the diagonal of the canvas, or of the roll area the box was built for when the dice size follows it
-	computeAutoScale() {
-		const reference = this.config.dimensions?.sizeReference;
-		const w = reference ? reference.width * LEGACY_TO_METERS : this.display.containerWidth;
-		const h = reference ? reference.height * LEGACY_TO_METERS : this.display.containerHeight;
-		return Math.sqrt(w * w + h * h) / 13;
+	//width and height in css pixels, diceSize in percent: at 100, a die is 1/13 of the diagonal
+	static diceScale({ width, height }, diceSize = 100) {
+		return Math.hypot(width, height) * LEGACY_TO_METERS / 13 * diceSize / 100;
 	}
 
 	updateInnerDimensions() {

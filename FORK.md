@@ -3,7 +3,7 @@
 ## Notice (AGPL-3.0 section 5)
 
 **GLUniverse Dice is a modified version of [Dice So Nice!](https://gitlab.com/riccisi/foundryvtt-dice-so-nice)
-by Simone (riccisi) and JDW.** It is based on Dice So Nice 7.0.1 (upstream commit `1a43f16`) and is
+by Simone (riccisi) and JDW.** It is based on Dice So Nice 7.1.0 (upstream commit `ce138f1`) and is
 distributed under the same licence, the GNU Affero General Public License v3
 ([LICENSE.md](./LICENSE.md)). Every upstream copyright notice and credit is kept; see
 [README.md](./README.md) and [CREDITS.md](./CREDITS.md).
@@ -19,13 +19,14 @@ Changes from Dice So Nice, newest last:
 | 2026-12-27 | Burn away: the dice leave the table by burning away, after a time the GM sets. See [Burn away](#burn-away). |
 | 2026-12-28 | Result glow made again: the groove of the number is a white light, whatever the colours of the die. |
 | 2026-12-28 | Damage dice: a material and a theme for each of the sixteen damage types of Pathfinder 2e. See [Damage dice](#damage-dice). |
+| 2026-12-29 | Moved to Dice So Nice 7.1.0. Nothing of ours changed or was dropped. |
 
 The AGPL requires the corresponding source to be offered to everyone who receives the module. The
 repository is public, so the source is offered next to every release.
 
 **Releases.** `.github/workflows/release.yml`, run by hand (Actions → Release → Run workflow).
 Versions are `<DSN base>-glu.N`. Blank bumps N from the latest such tag; after a move to a new Dice
-So Nice version, type the first one (for example `7.0.1-glu.1`). It stamps `package.json` and
+So Nice version, type the first one (for example `7.1.0-glu.1`). It stamps `package.json` and
 `module/module.json`, builds with `npm run build:prod`, runs the tests, commits the bump, and
 publishes `module.json` and `module.zip` (made from `dist/`, without source maps). Manifest URL:
 `https://github.com/gluniverse-studio/gluniverse-dice/releases/latest/download/module.json`.
@@ -74,7 +75,7 @@ The module id is `gluniverse-dice`. Systems and modules that integrate Dice So N
 
 | Lookup | Example | What we do |
 |---|---|---|
-| Package lookup | `game.modules.get("dice-so-nice")?.active`; the user's `gluniverse-foundry-modules` gates Spotlight Roll, Combat Intro, PF2e FX and the stream dice wait on it, and checks `version` major ≥ 6 | `module/glu/LegacyIdentity.js` overrides `get`/`has` **on the `game.modules` instance** to map `dice-so-nice` to our package. Iteration is untouched, so the package is never listed twice. Our version follows Dice So Nice's (`7.0.1-glu.N`), so gates on a major version pass. |
+| Package lookup | `game.modules.get("dice-so-nice")?.active`; the user's `gluniverse-foundry-modules` gates Spotlight Roll, Combat Intro, PF2e FX and the stream dice wait on it, and checks `version` major ≥ 6 | `module/glu/LegacyIdentity.js` overrides `get`/`has` **on the `game.modules` instance** to map `dice-so-nice` to our package. Iteration is untouched, so the package is never listed twice. Our version follows Dice So Nice's (`7.1.0-glu.N`), so gates on a major version pass. |
 | Flag scope | `user.getFlag("dice-so-nice", "settings")` throws unless the scope is an active package id | The shim adds `dice-so-nice` to `CONFIG.DatabaseBackend.getFlagScopes()`. The server does not validate flag scopes. |
 | Namespaces that are only strings | `game.settings.get("dice-so-nice", …)`, keybindings, tours, CSS classes `.dice-so-nice`, flags written as data, hook names | **Unchanged on purpose.** Foundry does not validate settings, keybinding or tour namespaces against package ids (checked in v14.370 `client-settings.mjs`, `client-keybindings.mjs`, and the server `Setting` document). Keeping them means an existing DSN world keeps every setting, appearance and role when it switches to GLUniverse Dice. The settings UI files them under our package because its category lookup goes through `game.modules.get`. |
 | Socket channel and asset URLs | `module.dice-so-nice`, `modules/dice-so-nice/sounds/…` | These **must** follow the real id: the server only relays `module.<id>`, and serves files at `modules/<id>/`. `tools/rollup-glu.js` rewrites both strings at bundle time, so the ~110 upstream source lines stay untouched. |
@@ -128,7 +129,7 @@ in the data Dice So Nice already sends.
 A client plays the throw with its own physics instead, as Dice So Nice does, when the shared one
 would look wrong there:
 
-- the roll area is too small for the table (dice set very large, a narrow window or a small tray);
+- the roll area is too small for the table (a Dice size over about 130% in a full HD window, a narrow window or a small tray);
 - a die already on the board, or a tabletop object, is in the way: dice never pass through each other;
 - the throw is of persistent dice, which start from where they lie, or has no seed.
 
