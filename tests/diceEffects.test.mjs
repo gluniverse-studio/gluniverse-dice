@@ -39,6 +39,8 @@ test('the faces of a die are found from its triangles', () => {
         assert.ok(Math.abs(centre.dot(normal) - 1) < 1e-6);
         assert.ok(Math.abs(radius - Math.SQRT2) < 1e-6);
     }
+    //a mesh of another module (addDiceMesh) can have far more triangles than ours
+    assert.equal(facesOf(new BoxGeometry(2, 2, 2, 160, 160, 1)).length, 6);
 });
 
 test('the effects find their places in the shader of the dice, and are off until used', () => {

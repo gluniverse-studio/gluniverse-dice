@@ -51,7 +51,7 @@ export function facesOf(geometry) {
     const largest = Math.max(...faces.map(face => face.area));
     faces = faces.filter(face => face.area > largest * 0.3).map(({ normal, area, centre, corners }) => {
         centre.divideScalar(area);
-        return { normal, centre, radius: Math.max(...corners.map(corner => corner.distanceTo(centre))) };
+        return { normal, centre, radius: corners.reduce((radius, corner) => Math.max(radius, corner.distanceTo(centre)), 0) };
     });
     facesOfGeometry.set(geometry, faces);
     return faces;
